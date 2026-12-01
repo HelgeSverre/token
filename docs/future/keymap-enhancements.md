@@ -12,23 +12,20 @@ The configurable keymapping system is complete and working. This document tracks
 
 ## Hot-Reload Keymap Files
 
-**Priority:** Medium  
-**Effort:** Medium (requires file watcher integration)
+**Priority:** Low  
+**Effort:** Small
 
-Automatically reload keymap when the configuration file changes:
+Saving `keymap.yaml` inside Token, or running **Reload Configuration**, already
+re-parses the file and rebuilds the keymap. A file that fails to parse keeps the
+current keymap and reports `keymap.yaml not applied: <error>` in the status bar.
 
-- Watch `~/.config/token-editor/keymap.yaml` for modifications
-- Watch project-local `keymap.yaml` if present (new feature: only `~/.config/token-editor/keymap.yaml` is loaded today)
-- Reload and re-merge bindings without restart
-- Show status bar notification on reload
+Remaining:
 
-**Dependencies:**
-- `notify` crate for file system watching (already a dependency; extend the existing watcher in `src/runtime/file_watch.rs` / `src/fs_watcher.rs`)
-
-**Implementation notes:**
-- Add file watcher to `App` struct
-- On change event, re-run `load_keymap_file` + `merge_bindings` (mirroring `KeymapSnapshot::parse` in `src/keymap/preferences.rs`, the Settings→Keymap reload path fed by `src/runtime/keymap_settings.rs`) and rebuild `Keymap`
-- Handle parse errors gracefully (keep old keymap, show error)
+- Reload when `keymap.yaml` is changed by another program (watch
+  `~/.config/token-editor/keymap.yaml` through the existing `notify` watcher in
+  `src/runtime/file_watch.rs` / `src/fs_watcher.rs`).
+- Load a project-local `keymap.yaml` if present; only the user file is loaded
+  today.
 
 ---
 
@@ -118,12 +115,6 @@ Move selection-clearing logic from `src/runtime/input.rs` into editor movement h
 - Support named profiles (e.g., "vim", "emacs", "vscode")
 - Switch profiles via command palette
 - Load from `~/.config/token-editor/keymaps/vim.yaml`
-
-### Keymap Editor UI
-
-Tracked in [Settings Keymap Tab](../archived/settings-keymap.md): merged binding search,
-chord capture/rebinding, conflict detection, override persistence and base-keymap
-selection. That plan remains active after Settings v1 archival.
 
 ### Platform-Specific User Configs
 - Support `keymap.macos.yaml`, `keymap.linux.yaml`, etc.

@@ -16,11 +16,11 @@ component framework. There are two independent implementations:
 | Component Gallery theme control | GalleryState.selected_theme        | GalleryState.theme_select                                 | view/select.rs Select |
 | Settings collection form choice | SettingsForm.choices[index].active | SettingsForm.open_select, select_cursor and select_scroll | view/select.rs Select |
 
-The shared anchor painter, render_select in [controls.rs:47](../../src/view/controls.rs#L47),
+The shared anchor painter, render_select in [controls.rs:47](../../../src/view/controls.rs#L47),
 receives a physical rectangle, label, open flag, scale, theme, and painters. It
 does not own labels, validate selection, hit-test, capture a pointer, mutate a
 value, or paint a popup. Both consumers paint the popup through
-[view/select.rs](../../src/view/select.rs) `Select`, a menu-anchored list on
+[view/select.rs](../../../src/view/select.rs) `Select`, a menu-anchored list on
 the shared overlay surface: as wide as its anchor, the committed value checked,
 the keyboard cursor selected, the pointer row washed, scrolling when the window
 is short. Settings borrows its transient fields into a `SelectState` for each
@@ -45,7 +45,7 @@ select painter is never authorized to perform that effect.
 
 ### Gallery state
 
-**Current excerpt** — [model/select.rs:3](../../src/model/select.rs#L3).
+**Current excerpt** — [model/select.rs:3](../../../src/model/select.rs#L3).
 
 ```rust
 #[derive(Default)]
@@ -74,8 +74,8 @@ pub struct GalleryState {
 }
 ```
 
-This is the current structure in [gallery.rs:527](../../src/model/gallery.rs#L527).
-Select in [select.rs:26](../../src/view/select.rs#L26) borrows labels and state
+This is the current structure in [gallery.rs:527](../../../src/model/gallery.rs#L527).
+Select in [select.rs:26](../../../src/view/select.rs#L26) borrows labels and state
 for one rendering call. It owns no cache. Its anchor Rect has f32 physical-pixel
 coordinates; render_anchor truncates them to usize WidgetRect coordinates.
 scale is physical pixels per logical pixel, f64. focused is a borrowed visual
@@ -83,8 +83,8 @@ fact from GalleryFocus, not SelectState.
 
 ### Settings state
 
-**Current excerpt** — [forms.rs:239](../../src/settings/forms.rs#L239) and
-[forms.rs:268](../../src/settings/forms.rs#L268).
+**Current excerpt** — [forms.rs:239](../../../src/settings/forms.rs#L239) and
+[forms.rs:268](../../../src/settings/forms.rs#L268).
 
 ```rust
 pub(crate) struct SettingsForm {
@@ -121,7 +121,7 @@ filtering. select_cursor identifies an option within that row. Confusing these
 two raw-index spaces selects the wrong field after a filter change. session
 makes late asynchronous replies attributable to the form that initiated them.
 saving blocks collection action mutation in
-[update/settings.rs:568](../../src/update/settings.rs#L568).
+[update/settings.rs:568](../../../src/update/settings.rs#L568).
 
 The other fields delimit the select boundary: fields/focused belong to text
 editing; dragging is modal movement; status/executable_status are feedback
@@ -154,7 +154,7 @@ count is zero, including after asynchronous replacement.
 
 ### Current index operations
 
-**Current algorithm** — equivalent to [model/select.rs:9](../../src/model/select.rs#L9).
+**Current algorithm** — equivalent to [model/select.rs:9](../../../src/model/select.rs#L9).
 
 ```rust
 fn scroll_to(state: &mut SelectState, first: usize, visible: usize, count: usize) {
@@ -220,7 +220,7 @@ content.
 ### Settings geometry
 
 Settings uses a different anchor, from
-[settings_page.rs:131](../../src/view/settings_page.rs#L131):
+[settings_page.rs:131](../../../src/view/settings_page.rs#L131):
 
 ```
 inset    = row.w >= round(440*scale) ? round(124*scale) : 0
@@ -231,7 +231,7 @@ anchor.h = round(29*scale)
 ```
 
 Option geometry is the shared helper
-[controls.rs:179](../../src/view/controls.rs#L179):
+[controls.rs:179](../../../src/view/controls.rs#L179):
 
 ```
 h       = min(round(28*scale), floor((bottom-top)/count))
@@ -350,11 +350,11 @@ form.
 ## Verification
 
 Existing tests cover SelectState clamping
-([model/select.rs:33](../../src/model/select.rs#L33)) and gallery last-row
+([model/select.rs:33](../../../src/model/select.rs#L33)) and gallery last-row
 mapping/shared segment hit geometry
-([gallery.rs:1567](../../src/view/gallery.rs#L1567)). Static gallery specimens are
+([gallery.rs:1567](../../../src/view/gallery.rs#L1567)). Static gallery specimens are
 select.closed, select.open-anchor, and select.open-options
-([model/gallery.rs:414](../../src/model/gallery.rs#L414)); they do not test an
+([model/gallery.rs:414](../../../src/model/gallery.rs#L414)); they do not test an
 input reducer.
 
 | Initial state                              | Action                                   | Expected output                                                                                          |

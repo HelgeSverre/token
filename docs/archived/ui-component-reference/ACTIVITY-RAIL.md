@@ -25,7 +25,7 @@ to add a right rail now.
 
 ## Proposed representation and ownership
 
-**Current excerpt** — [panel/dock.rs](../../src/panel/dock.rs#L9):
+**Current excerpt** — [panel/dock.rs](../../../src/panel/dock.rs#L9):
 
 ```rust
 pub enum DockPosition {
@@ -176,9 +176,9 @@ If adopted, extend the single shell/chrome solver with `ActivityRail(edge)` and
 target. The future panel-host reducer owns `RevealOrFocusPanel`; it delegates
 the docked case to `Msg::Dock(DockMsg)` and the floating case to Dockable Panel.
 Renderer input only returns that intent. This is compatible with the current shell
-in [src/layout/chrome.rs](../../src/layout/chrome.rs), current dock identities
-in [src/panel/dock.rs](../../src/panel/dock.rs), and current panel painting in
-[src/view/panels.rs](../../src/view/panels.rs), but none of those files currently
+in [src/layout/chrome.rs](../../../src/layout/chrome.rs), current dock identities
+in [src/panel/dock.rs](../../../src/panel/dock.rs), and current panel painting in
+[src/view/panels.rs](../../../src/view/panels.rs), but none of those files currently
 implements it.
 
 Invalidate on rail edge/visibility/order, host placement/open/active/focused
@@ -208,4 +208,4 @@ dock-command mapping, capture cancellation, and panel identity changes.
 - [Menu](MENU.md), [Icon](ICON.md), [Badge](BADGE.md), and
   [Foundations](FOUNDATIONS.md) cover reused behavior and accessibility basics.
 - This rail remains a later product choice alongside the typography proposals
-  in [editor visual polish](../feature/editor-visual-polish.md).
+  in [editor visual polish](../../feature/editor-visual-polish.md).

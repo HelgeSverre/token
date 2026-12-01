@@ -14,7 +14,7 @@ A dockable panel is one panel **inside Token's existing window** whose content
 can occupy one dock slot or a floating rectangle above the normal window
 layout. It lets an inspection or auxiliary tool stay available beside a
 document without making a second editor window. The first consumer is the
-performance panel described in [the feature plan](../feature/performance-panel.md).
+performance panel described in [the feature plan](../../feature/performance-panel.md).
 
 This is a placement and lifecycle component. It does not own the panel's rows,
 queries, terminal sessions, selection, timers, or asynchronous work. Its chrome
@@ -32,7 +32,7 @@ and an accessibility review; none is evidenced or proposed here.
 ## Current system and boundary
 
 Token already has an in-memory **dock layout**, but no floating dockable panel. The
-current representation is in [src/panel/dock.rs](../../src/panel/dock.rs):
+current representation is in [src/panel/dock.rs](../../../src/panel/dock.rs):
 
 ```rust
 // current excerpt — durable geometry is logical px, while focus and a drag
@@ -434,8 +434,8 @@ work-relative normalization contract above.
 
 ## Evidence
 
-- [Dock state and singleton IDs](../../src/panel/dock.rs), [dock reducer](../../src/update/dock.rs), and [dock messages](../../src/messages.rs)
-- [Focus and transient resize state](../../src/model/ui.rs), [shared Chrome layout](../../src/layout/chrome.rs), [layout keys](../../src/layout/keys.rs), and [floating layout primitives](../../src/layout/anchor.rs)
-- [Dock rendering](../../src/view/panels.rs), [dock hit testing](../../src/view/hit_test.rs), and [mouse routing](../../src/runtime/mouse.rs)
-- [Current document-session schema](../../src/session.rs) and [runtime session loading/saving](../../src/runtime/session.rs) are the proposed persistence integration boundary.
-- [UI gallery guide](../dev/ui-gallery.md), [existing Panel reference](PANEL.md), [Popup distinction](POPUP.md), and [Dialog distinction](DIALOG.md)
+- [Dock state and singleton IDs](../../../src/panel/dock.rs), [dock reducer](../../../src/update/dock.rs), and [dock messages](../../../src/messages.rs)
+- [Focus and transient resize state](../../../src/model/ui.rs), [shared Chrome layout](../../../src/layout/chrome.rs), [layout keys](../../../src/layout/keys.rs), and [floating layout primitives](../../../src/layout/anchor.rs)
+- [Dock rendering](../../../src/view/panels.rs), [dock hit testing](../../../src/view/hit_test.rs), and [mouse routing](../../../src/runtime/mouse.rs)
+- [Current document-session schema](../../../src/session.rs) and [runtime session loading/saving](../../../src/runtime/session.rs) are the proposed persistence integration boundary.
+- [UI gallery guide](../../dev/ui-gallery.md), [existing Panel reference](PANEL.md), [Popup distinction](POPUP.md), and [Dialog distinction](DIALOG.md)

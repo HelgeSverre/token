@@ -14,7 +14,7 @@ Use a future generic link only for internal help/settings navigation or a valida
 
 ## Current implementation: terminal hyperlinks
 
-**Current excerpt** — [src/terminal/links.rs](../../src/terminal/links.rs).
+**Current excerpt** — [src/terminal/links.rs](../../../src/terminal/links.rs).
 
 ```rust
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -40,7 +40,7 @@ left click under same modifier → resolve link_at again at click point
   → Cmd::OpenWebUrl(uri) → runtime validates again → background browser launch
 ```
 
-`runtime/mouse.rs::terminal_link_at_pointer` rejects missing/wrong modifiers, non-terminal targets, selection drag, absent viewport/session, and invalid grid points. Click resolves again, rather than trusting hover: changed session bytes, selection, pointer, or active session cannot launch a stale URI. Runtime resets hover as state changes, and [runtime `open_web_url`](../../src/runtime/mod.rs) repeats URL validation at the effect boundary.
+`runtime/mouse.rs::terminal_link_at_pointer` rejects missing/wrong modifiers, non-terminal targets, selection drag, absent viewport/session, and invalid grid points. Click resolves again, rather than trusting hover: changed session bytes, selection, pointer, or active session cannot launch a stale URI. Runtime resets hover as state changes, and [runtime `open_web_url`](../../../src/runtime/mod.rs) repeats URL validation at the effect boundary.
 
 **Worked traces.** In a 16-column terminal, `(https://example.com/a(b)).` wraps; clicking a URL cell returns `https://example.com/a(b)`, not `).`. An OSC-8 `file:///tmp/no` never hovers; `http://localhost:3000/path` does. During a selection drag, the same pointer returns `None`: selection wins. Existing terminal tests cover wrapped ranges, hidden cells, punctuation, and schemes.
 

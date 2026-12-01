@@ -14,7 +14,7 @@ editor columns.
 
 ## Current model, identities, and precedence
 
-The current representation in [src/model/status_bar.rs](../../src/model/status_bar.rs)
+The current representation in [src/model/status_bar.rs](../../../src/model/status_bar.rs)
 is fixed-schema state, despite being stored as a vector:
 
 ```rust
@@ -77,7 +77,7 @@ render                  → measured layout + paint (read-only)
 ```
 
 `UiMsg::{SetTransientMessage,ClearTransientMessage,UpdateSegment}` are reduced
-in [src/update/ui.rs](../../src/update/ui.rs) and return
+in [src/update/ui.rs](../../../src/update/ui.rs) and return
 `Cmd::redraw_status_bar()`. Runtime deadline selection includes the current
 `transient.expires_at`; expiry calls `UiState::expire_status_message` and emits
 status-bar damage. Replacing a _canonical_ flash replaces the one model object
@@ -192,5 +192,5 @@ basics. Preserve/add these vectors:
 
 ## Evidence
 
-- [model/layout/synchronization](../../src/model/status_bar.rs), [UI ownership](../../src/model/ui.rs), [UI reducer](../../src/update/ui.rs)
-- [deadline scheduling](../../src/runtime/app.rs), [renderer](../../src/view/mod.rs), [layout key](../../src/layout/keys.rs)
+- [model/layout/synchronization](../../../src/model/status_bar.rs), [UI ownership](../../../src/model/ui.rs), [UI reducer](../../../src/update/ui.rs)
+- [deadline scheduling](../../../src/runtime/app.rs), [renderer](../../../src/view/mod.rs), [layout key](../../../src/layout/keys.rs)

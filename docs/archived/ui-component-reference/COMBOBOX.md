@@ -932,8 +932,8 @@ options, field-local validation, and named Clear/arrow controls.
 
 ## Sources
 
-- Current finite Select: [state](../../src/model/select.rs), [view](../../src/view/select.rs)
-- Current gallery owner: [ui_gallery.rs](../../src/bin/ui_gallery.rs)
-- Current Settings finite popup: [controls](../../src/view/controls.rs),
-  [form](../../src/settings/forms.rs), [update](../../src/update/settings.rs)
+- Current finite Select: [state](../../../src/model/select.rs), [view](../../../src/view/select.rs)
+- Current gallery owner: [ui_gallery.rs](../../../src/bin/ui_gallery.rs)
+- Current Settings finite popup: [controls](../../../src/view/controls.rs),
+  [form](../../../src/settings/forms.rs), [update](../../../src/update/settings.rs)
 - Shared editable geometry: [Text Field](TEXT-FIELD.md)

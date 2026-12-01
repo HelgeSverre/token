@@ -189,6 +189,6 @@ panel, status overflow, scale/theme, and accessibility announcement tests.
 
 ## Evidence
 
-- [UI busy fields](../../src/model/ui.rs), [derived loading reconciliation](../../src/update/mod.rs), [file tests](../../tests/file_open.rs)
-- [status synchronization](../../src/model/status_bar.rs), [Usages model](../../src/model/usages.rs) and [reducer](../../src/update/usages.rs)
-- [Find async tests](../../tests/modal/find_async.rs), [inline stale-result test area](../../src/update/inline.rs)
+- [UI busy fields](../../../src/model/ui.rs), [derived loading reconciliation](../../../src/update/mod.rs), [file tests](../../../tests/file_open.rs)
+- [status synchronization](../../../src/model/status_bar.rs), [Usages model](../../../src/model/usages.rs) and [reducer](../../../src/update/usages.rs)
+- [Find async tests](../../../tests/modal/find_async.rs), [inline stale-result test area](../../../src/update/inline.rs)

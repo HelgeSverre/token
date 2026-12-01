@@ -1,7 +1,7 @@
 # UI mockup renderer
 
 This directory keeps the visual reference for each component chapter in
-[`docs/ui`](../README.md). Every catalogued component has a standalone HTML
+[component reference](../README.md). Every catalogued component has a standalone HTML
 page, two 2400 × 1520 PNG renders, and a short managed reference immediately
 under its chapter H1. Browse all of them in the generated [visual gallery](index.html),
 and use the [style guide](STYLE-GUIDE.md) when composing or reviewing a page.
@@ -43,7 +43,7 @@ minimal: a full Settings page is usually too much framing for one checkbox.
 Install the pinned dependency and Chromium once:
 
 ```sh
-cd docs/ui/mockups
+cd docs/archived/ui-component-reference/mockups
 npm ci
 npx playwright install chromium
 ```
@@ -92,7 +92,7 @@ different browser build or platform can legitimately require regeneration. If
 Default Dark changes, regenerate the shared theme data before rendering:
 
 ```sh
-cd ../../..
+cd ../../../..
 python3 prototypes/generate-performance-themes.py
 ```
 

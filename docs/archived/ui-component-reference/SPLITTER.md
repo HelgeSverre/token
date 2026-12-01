@@ -9,11 +9,11 @@
 A splitter is the movable boundary of an editor-area `SplitContainer`. It is not
 a generic divider: it owns neither panes, focus, nor persistence. This chapter
 specifies the current layout-tree implementation and its real constraint gap.
-See [the editor reference's split model](../EDITOR_UI_REFERENCE.md#chapter-2-structural-hierarchy-tabs-splits-and-editor-groups) for shared terminology.
+See [the editor reference's split model](../../EDITOR_UI_REFERENCE.md#chapter-2-structural-hierarchy-tabs-splits-and-editor-groups) for shared terminology.
 
 ## Representation and ownership
 
-**Current excerpt** — [`src/model/editor_area.rs`](../../src/model/editor_area.rs)
+**Current excerpt** — [`src/model/editor_area.rs`](../../../src/model/editor_area.rs)
 
 ```rust
 pub enum LayoutNode {
@@ -54,7 +54,7 @@ emission and lookup traversals disagree (documented under "Traversal mismatch").
 mutating layout traversal stores group/preview rects and `last_layout_rect`; the
 read-only traversal derives bars for input without cloning documents/undo data.
 
-**Current transient capture** — [`src/model/ui.rs`](../../src/model/ui.rs)
+**Current transient capture** — [`src/model/ui.rs`](../../../src/model/ui.rs)
 
 ```rust
 pub struct SplitterDragState {
@@ -137,7 +137,7 @@ source; none is made by this documentation update.
 
 ### Drag calculation
 
-[`src/update/layout.rs`](../../src/update/layout.rs) sets a 4 physical-pixel
+[`src/update/layout.rs`](../../../src/update/layout.rs) sets a 4 physical-pixel
 Euclidean threshold and `MIN_PANE_SIZE_PIXELS = 100.0`. Once active, only the
 split axis contributes:
 
@@ -235,7 +235,7 @@ physical geometry. A future persistence/sync feature must use structural or
 generation identity before applying asynchronous ratios; there is no such async
 owner today.
 
-Existing structural tests in [`tests/editor_area.rs`](../../tests/editor_area.rs)
+Existing structural tests in [`tests/editor_area.rs`](../../../tests/editor_area.rs)
 verify single/horizontal/vertical placement and edge containment. Static gallery
 specimens only test paint.
 

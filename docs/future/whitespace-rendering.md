@@ -28,8 +28,7 @@ Indent guides, tab markers, space markers, EOL markers, and trailing whitespace 
 
 The editor renders text with basic whitespace handling:
 - Tabs expanded to spaces for display
-- **Indent guides shipped in v0.7.0** (`config.indent_guides` toggle, default on, in
-  Settings > Appearance > Editor chrome; theme key `ui.editor.indent_guide`; rendered
+- **Indent guides shipped in v0.7.0** (`indent_guides` in `config.yaml`, default on; theme key `ui.editor.indent_guide`; rendered
   in `src/view/editor_text.rs`). Guide spacing is inferred from the document's
   indentation steps (2- and 4-space both work) rather than derived from `tab_size`.
   Guides render only in plain text view mode, are not extended through blank
@@ -141,7 +140,7 @@ The editor renders text with basic whitespace handling:
 ### Whitespace Configuration
 
 > Indent guides already ship as a flat `indent_guides: bool` on the main config
-> (`src/config.rs`, settings entry in `src/settings/catalog.rs`). Tab width comes
+> (`src/config.rs`). Tab width comes
 > from `text_settings`, and guide spacing is inferred, so the struct below only
 > proposes the *new* keys for markers and trailing highlight.
 
@@ -452,7 +451,7 @@ impl Renderer {
 | Toggle Whitespace | - | - | Via command palette |
 | Toggle Trailing WS | - | - | Via command palette |
 
-Note: These are typically configured in settings rather than keyboard shortcuts. Today the indent-guides toggle exists only in Settings (Appearance > Editor chrome); no toggle commands exist in `src/keymap/command.rs` yet (see Phase 8).
+Note: These are typically configured in settings rather than keyboard shortcuts. Today indent guides are toggled only by `indent_guides` in `config.yaml`; no toggle commands exist in `src/keymap/command.rs` yet (see Phase 8).
 
 ---
 
@@ -462,7 +461,7 @@ Note: These are typically configured in settings rather than keyboard shortcuts.
 
 **Files:** `src/config.rs`
 
-- [x] `indent_guides` toggle (flat bool on main config, settings catalog entry) - v0.7.0
+- [x] `indent_guides` toggle (flat bool on main config) - v0.7.0
 - [ ] Add `WhitespaceConfig` struct (markers + trailing highlight)
 - [ ] Add `WhitespaceVisibility` enum
 - [ ] Serialize/deserialize in config file
@@ -638,7 +637,7 @@ fn test_config_toggle() {
 
 - **Theme system:** `src/theme.rs` - Color definitions
 - **Rendering:** `src/view/editor_text.rs` - Text rendering and indent guides
-- **Config:** `src/config.rs` - Editor configuration (`indent_guides`); `src/settings/catalog.rs` - Settings entry
+- **Config:** `src/config.rs` - Editor configuration (`indent_guides`)
 - **Shipped design:** [indent-guides.md](../feature/indent-guides.md), `docs/CHANGELOG.md` v0.7.0
 - **VS Code:** Whitespace rendering settings
 - **Sublime Text:** Draw white space setting

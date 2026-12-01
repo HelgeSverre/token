@@ -23,7 +23,7 @@ Settings choice groups use choice_group_rects and standard buttons instead.
 
 ## Existing representation and ownership
 
-**Current excerpt** — [segmented_control.rs:8](../../src/view/segmented_control.rs#L8).
+**Current excerpt** — [segmented_control.rs:8](../../../src/view/segmented_control.rs#L8).
 
 ```rust
 pub fn segment_rects(bounds: Rect, count: usize) -> Vec<WidgetRect> { /* ... */ }
@@ -59,7 +59,7 @@ pub struct GalleryState {
 ```
 
 GalleryLayout creates its two rectangles from fixed header geometry on each
-layout ([gallery.rs:134](../../src/view/gallery.rs#L134)). The component owns no
+layout ([gallery.rs:134](../../../src/view/gallery.rs#L134)). The component owns no
 persistence, command, cache, identity, or collection-repair policy.
 
 ## Geometry and paint derivation
@@ -124,7 +124,7 @@ The component is passive; it has no event method.
 
 The existing gallery test passes centers of the _same_ width_segments vector to
 section_navigation::section_at and verifies the matching index
-([gallery.rs:973](../../src/view/gallery.rs#L973)). It proves shared geometry for
+([gallery.rs:973](../../../src/view/gallery.rs#L973)). It proves shared geometry for
 this gallery owner, not generic pointer or keyboard semantics.
 
 ## Proposed semantic control (not current API)

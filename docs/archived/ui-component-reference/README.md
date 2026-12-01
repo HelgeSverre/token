@@ -1,10 +1,15 @@
 # Token UI component reference
 
-> Completion menus, inline suggestions, hover/documentation cards, signature help,
-> code actions, inlay hints and workspace-symbol search were removed from Token
-> after these contracts were written. Passages in the component files that still
-> cite them (for example in Popup, Menu, Badge, Editor surface, Scroll area and
-> Progress) describe earlier code and are not requirements.
+> **Archived 2026-12-01.** This directory is the component contract catalog,
+> its HTML mockup set (`mockups/`) and the earlier
+> [UI component inventory](ui-component-inventory.md). They were written for the
+> September 2026 codebase, when Token had a Settings page with its form
+> controls, completion menus, inline AI suggestions, hover cards, signature
+> help, code actions, inlay hints and workspace-symbol search. All of that has
+> since been removed, so the catalog is kept as history, not as requirements.
+> Links into `src/` and `tests/` may point at files that no longer exist. The
+> maintained reference for shipped UI is the
+> [native gallery](../../dev/ui-gallery.md).
 
 Implementation and state-modeling reference for the 2026-09-13 codebase, with
 separately marked prototype-adoption proposals added on 2026-09-16.
@@ -24,7 +29,7 @@ Token retains its model → update → command → render architecture, and its 
 CPU renderer. IntelliJ is a vocabulary and interaction reference, not a framework
 dependency or a mandate to copy its appearance.
 
-The [native gallery](../dev/ui-gallery.md) currently has 77 static specimens
+The [native gallery](../../dev/ui-gallery.md) currently has 77 static specimens
 and one interactive selection/reset sandbox using production painters.
 Its live shell supports filtering, category navigation, theme selection, width
 selection and scrolling. Static visual coverage is not proof of production
@@ -54,9 +59,9 @@ order. The proposed contracts are [BreadcrumbBar](BREADCRUMBS.md),
 and [ActivityRail](ACTIVITY-RAIL.md). Activity rails remain deferred, including
 both left and right placements.
 
-The [editor visual-polish plan](../feature/editor-visual-polish.md) turns the
+The [editor visual-polish plan](../../feature/editor-visual-polish.md) turns the
 font, spacing, tab, and status-bar findings into controlled native experiments.
-The separate [performance-panel plan](../feature/performance-panel.md) defines
+The separate [performance-panel plan](../../feature/performance-panel.md) defines
 the right-docked and in-window floating feature, without the prototype's
 live/pause/reload row or decorative header icon. These are plans, not new native
 gallery specimens or implemented controls.
@@ -100,7 +105,7 @@ These distinctions align with the official [IntelliJ component catalog](https://
 and [UI overview](https://plugins.jetbrains.com/docs/intellij/ui-overview.html).
 The [full crosswalk](INTELLIJ-CROSSWALK.md) accounts for every entry in that
 component index and relevant application surfaces, including intentionally
-deferred variants. The archived [research brief](../archived/ui-RESEARCH-BRIEF.md) is the historical charter recording the questions,
+deferred variants. The archived [research brief](../ui-RESEARCH-BRIEF.md) is the historical charter recording the questions,
 sources, confidence rules and division of work.
 
 The research brief records the user-supplied local research snapshot's provenance;
@@ -137,7 +142,7 @@ the recommendations are proposed synthesis.
    do not merge editor, terminal, dock and overlay tab behavior.
 5. **Styling/accessibility:** current editable text, explorer and
    document/dock/terminal tab text use Code; overlay tabs and section navigation
-   use UI typography. The [visual-polish plan](../feature/editor-visual-polish.md)
+   use UI typography. The [visual-polish plan](../../feature/editor-visual-polish.md)
    explicitly proposes a later measured UI-font trial for non-editable chrome;
    it does not change the current source-text/input contract. Coordinate and semantic
    accessibility contracts are mandatory for new work, not retroactive claims.
@@ -155,6 +160,6 @@ separate preferences page. Keep `Renderer` as orchestrator. Do not invent a
 retained widget hierarchy, move I/O into painters, or duplicate editor visual-row
 loops. Native OS dialogs and webview content remain external rendering surfaces.
 
-Use the [editor reference](../EDITOR_UI_REFERENCE.md) for the extensive editor
+Use the [editor reference](../../EDITOR_UI_REFERENCE.md) for the extensive editor
 geometry treatment; `EDITOR-SURFACE.md` maps that vocabulary to current code
 rather than copying its mathematics into a competing source of truth.

@@ -19,15 +19,15 @@ tree; detailed contracts distinguish existing support from proposed behavior.
 | Tabs       | Four real painters/layouts already appear in the gallery                                                                          | Document close/save, terminal session lifetime, panel visibility, search category |
 | Scrolling  | Shared scrollbar geometry and viewport helpers                                                                                    | Surface-specific units, content extent, scroll-to-selection policy                |
 
-Evidence: [button](../../src/view/button.rs),
-[controls](../../src/view/controls.rs), [text field](../../src/view/text_field.rs),
-[select state](../../src/model/select.rs), [select view](../../src/view/select.rs),
-[Settings](../../src/view/settings_page.rs),
-[segmented control](../../src/view/segmented_control.rs),
-[overlay surface](../../src/view/overlay_surface.rs),
-[section navigation](../../src/view/section_navigation.rs),
-[tree traversal](../../src/view/tree_view.rs),
-[gallery chrome fixtures](../../src/view/gallery_chrome.rs).
+Evidence: [button](../../../src/view/button.rs),
+[controls](../../../src/view/controls.rs), [text field](../../../src/view/text_field.rs),
+[select state](../../../src/model/select.rs), [select view](../../../src/view/select.rs),
+[Settings](../../../src/view/settings_page.rs),
+[segmented control](../../../src/view/segmented_control.rs),
+[overlay surface](../../../src/view/overlay_surface.rs),
+[section navigation](../../../src/view/section_navigation.rs),
+[tree traversal](../../../src/view/tree_view.rs),
+[gallery chrome fixtures](../../../src/view/gallery_chrome.rs).
 
 ## Recommended slice 1: explicit form-control semantics
 
@@ -117,7 +117,7 @@ specimens. Use existing editor viewport and special-mode rendering paths.
 
 **Exit criteria:** fixtures expose visual-row and hit-test boundaries, not a
 gallery-local approximation of a document. Tie back to the
-[editor geometry reference](../EDITOR_UI_REFERENCE.md). A special-mode preview
+[editor geometry reference](../../EDITOR_UI_REFERENCE.md). A special-mode preview
 must not enter plain-text fast paths.
 
 ## Performance-study adoption: proposed parallel tracks
@@ -131,11 +131,11 @@ change the implementation status of the gallery slices above.
   `src/view/pane_chrome.rs`. Host integration remains: integrate
   actions alongside existing dock tabs without repeating the active title in a
   second header, and implement overflow menus and keyboard/capture routing.
-- **Performance:** follow the [feature plan](../feature/performance-panel.md)
+- **Performance:** follow the [feature plan](../../feature/performance-panel.md)
   for coherent completed-frame data, right-dock content and then generic
   [floating placement](DOCKABLE-PANEL.md). Keep existing instrumentation and
   omit the live/pause/reload row and decorative header icon. No rail is needed.
-- **Editor polish:** follow the separate [visual-polish plan](../feature/editor-visual-polish.md)
+- **Editor polish:** follow the separate [visual-polish plan](../../feature/editor-visual-polish.md)
   for native comparison fixtures, tab/status spacing, measured UI-font roles,
   and separately tested code line pitch. Preserve user-selected fonts and themes.
 - **Breadcrumbs:** implement the [editor-group contract](BREADCRUMBS.md) as a

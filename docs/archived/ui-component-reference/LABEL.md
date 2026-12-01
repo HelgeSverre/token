@@ -124,8 +124,8 @@ is read-only in the `Message → Update → Command → Render` flow.
 
 ## Verification and proposed boundary
 
-Existing behavior is exercised through [overlay_surface.rs](../../src/view/overlay_surface.rs),
-[find_bar.rs](../../src/view/find_bar.rs), and [settings_page.rs](../../src/view/settings_page.rs).
+Existing behavior is exercised through [overlay_surface.rs](../../../src/view/overlay_surface.rs),
+[find_bar.rs](../../../src/view/find_bar.rs), and [settings_page.rs](../../../src/view/settings_page.rs).
 Add deterministic-font vectors for the 128px trace; UI/Code baseline placement
 using their measured line boxes; no pixels after end/start ellipsis clip; stale
 match indices never panic; and disabled field/control resolve the same dim state.
@@ -144,5 +144,5 @@ struct LabelLayout { rect: WidgetRect, rendered: String, line_tops: Vec<usize> }
 Form would still own association/validation; renderer would only return measured
 lines and explicit link ranges. Links, not labels, would be focusable.
 
-Sources: [frame.rs](../../src/view/frame.rs), [overlay_surface.rs](../../src/view/overlay_surface.rs),
-[text_field.rs](../../src/view/text_field.rs), [settings_page.rs](../../src/view/settings_page.rs).
+Sources: [frame.rs](../../../src/view/frame.rs), [overlay_surface.rs](../../../src/view/overlay_surface.rs),
+[text_field.rs](../../../src/view/text_field.rs), [settings_page.rs](../../../src/view/settings_page.rs).

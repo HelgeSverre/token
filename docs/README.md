@@ -50,21 +50,23 @@ Language integration guide: [Adding Tree-sitter languages](feature/adding-langua
 | [automation-input.md](dev/automation-input.md)                   | Window-local pointer/wheel/focus injection and the native smoke check |
 | [contracts-selection.md](dev/contracts-selection.md)             | Selection semantics and multi-cursor rules (behavior contract)      |
 | [contracts-undo.md](dev/contracts-undo.md)                       | Undo/redo behavior and edit grouping (behavior contract)            |
-| [lsp-tools-overview.md](dev/lsp-tools-overview.md)               | Catalog of LSP servers and formatters, with Token rollout status    |
+| [lsp-tools-overview.md](dev/lsp-tools-overview.md)               | Survey of LSP servers and formatters, with Token's current defaults |
 | [ui-gallery.md](dev/ui-gallery.md)                               | Native UI gallery (`just ui-gallery`) for component specimens       |
-| [ui-component-inventory.md](dev/ui-component-inventory.md)       | UI component inventory and design discussion (2026-09-11)           |
-| [release-0.7.0-readiness.md](dev/release-0.7.0-readiness.md)      | 0.7.0 release preparation checklist                                 |
 | [agent-archive.md](dev/agent-archive.md)                         | Private agent-session archive tooling                                |
 | [agent-viewer.md](dev/agent-viewer.md)                           | Website agent-viewer design fixtures                                 |
 | [agent-transcript-research.md](dev/agent-transcript-research.md)  | Agent transcript viewer research (2026-09-16)                        |
 
-### UI Component Reference
+### UI Component Reference (archived)
 
-The native UI component manuals live in [ui/](ui/README.md), following the
-[technical standard](ui/TECHNICAL-STANDARD.md). Start at
-[FOUNDATIONS.md](ui/FOUNDATIONS.md); the adoption roadmap is in
-[IMPLEMENTATION-ROADMAP.md](ui/IMPLEMENTATION-ROADMAP.md), with an
-IntelliJ-feature crosswalk in [INTELLIJ-CROSSWALK.md](ui/INTELLIJ-CROSSWALK.md).
+The component contract catalog, its HTML mockups, the UI component inventory
+and the Settings HTML prototype were archived on 2026-12-01 in
+[archived/ui-component-reference/](archived/ui-component-reference/README.md).
+They describe the September 2026 codebase, before the Settings page and the
+completion and AI interface were removed. The maintained reference for shipped
+UI is the [native gallery](dev/ui-gallery.md). The 0.7.0 release checklist is
+archived at
+[archived/release-0.7.0-readiness.md](archived/release-0.7.0-readiness.md);
+0.7.0 was never tagged.
 
 ## Feature Design Documents
 
@@ -191,8 +193,7 @@ src/
 │   ├── keymap.rs        # Lookup engine
 │   └── defaults.rs      # Default bindings (embedded keymap.yaml)
 ├── layout/              # Clay-based declarative layout engine
-├── syntax/              # Highlighting
-│   └── worker.rs        # Background parser
+├── syntax/              # Highlighting, parsing, language registry
 ├── lsp/                 # Language Server Protocol client
 ├── terminal/            # Embedded terminal
 ├── csv/                 # CSV viewer/editor

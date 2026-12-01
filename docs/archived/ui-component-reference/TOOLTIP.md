@@ -10,7 +10,7 @@
 
 A tooltip is short, non-essential explanatory text for an already-visible control. It is not Token's LSP hover card, which is asynchronous editor documentation, nor a cursor popup, which is navigable/actionable.
 
-**No generic tooltip currently exists.** UiState.hover (HoverRegion) only carries broad pointer routing and visual-hover information; it has no text, target identity, timer, generation, or panel state ([model](../../src/model/ui.rs)). Runtime hover delay applies to LSP word hover and is document/revision owned, so it cannot be reused for UI controls. Everything below is **proposed**, not implemented.
+**No generic tooltip currently exists.** UiState.hover (HoverRegion) only carries broad pointer routing and visual-hover information; it has no text, target identity, timer, generation, or panel state ([model](../../../src/model/ui.rs)). Runtime hover delay applies to LSP word hover and is document/revision owned, so it cannot be reused for UI controls. Everything below is **proposed**, not implemented.
 
 ## Representation and ownership
 
@@ -138,7 +138,7 @@ y0 = below if below + ph <= wh
    = clamp(below, 0, wh - ph)
 ```
 
-The final clamp is saturating: clamp(a,0,b) means zero when b is negative before the panel-width cap, never unsigned subtraction. This resembles the existing cursor-anchor flip/clamp policy in [layout/anchor.rs](../../src/layout/anchor.rs), but a tooltip needs an element-rect anchor rather than a fabricated caret. Frame clips measured text to the panel; update never measures glyphs.
+The final clamp is saturating: clamp(a,0,b) means zero when b is negative before the panel-width cap, never unsigned subtraction. This resembles the existing cursor-anchor flip/clamp policy in [layout/anchor.rs](../../../src/layout/anchor.rs), but a tooltip needs an element-rect anchor rather than a fabricated caret. Frame clips measured text to the panel; update never measures glyphs.
 
 Normal trace at 1×: W=1200×800, R=(1100,200,24,24), P=180×44. x0=1020, below=226 fits, so result=(1020,226,180,44). Pathological trace: W=280×150, R=(260,130,20,18), P=200×80. x0=80, below fails, above=48, result=(80,48,200,80). Oversized trace: W=280×150, measured text asks for P=340×170; caps produce pw=280, x0=0, neither y side fits, so y=0 and Frame clips the 170px panel to window bounds.
 

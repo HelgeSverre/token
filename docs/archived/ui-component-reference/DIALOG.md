@@ -61,7 +61,7 @@ The table distinguishes a vector stored in dialog state from a live source inten
 
 ## Lifecycle, focus, async commands
 
-open_modal clears field/scrollbar capture and hover state, stores one ModalState, and sets FocusTarget::Modal. close_modal clears the same capture, removes state, and returns focus to Editor ([model](../../src/model/ui.rs)). Toggling the same ModalId closes it; a different one replaces it. Unsaved Changes and File Conflict are opened only from concrete pending file operations.
+open_modal clears field/scrollbar capture and hover state, stores one ModalState, and sets FocusTarget::Modal. close_modal clears the same capture, removes state, and returns focus to Editor ([model](../../../src/model/ui.rs)). Toggling the same ModalId closes it; a different one replaces it. Unsaved Changes and File Conflict are opened only from concrete pending file operations.
 
 | Event                         | Precondition                                     | Reducer/effect                                                                                |
 | ----------------------------- | ------------------------------------------------ | --------------------------------------------------------------------------------------------- |
@@ -74,7 +74,7 @@ open_modal clears field/scrollbar capture and hover state, stores one ModalState
 | Variant-specific async reply  | only where that workflow defines a request owner | apply its documented document/revision/session guard; no generic modal discard reducer exists |
 | Resize/focus loss/capture end | geometry/input boundary                          | end drag capture, remeasure next frame                                                        |
 
-update_ui/update_modal own state transitions ([update/ui.rs](../../src/update/ui.rs)). Runtime turns winit input into Msg, performs returned Cmd work (clipboard, theme, LSP, file/config), and renderer projects state in view/modal. overlay_surface layout and hit_test_modal use the same geometry. No painter or hit tester performs effects.
+update_ui/update_modal own state transitions ([update/ui.rs](../../../src/update/ui.rs)). Runtime turns winit input into Msg, performs returned Cmd work (clipboard, theme, LSP, file/config), and renderer projects state in view/modal. overlay_surface layout and hit_test_modal use the same geometry. No painter or hit tester performs effects.
 
 Async behavior is not uniform across every modal, so it must not be described as one existing modal-generation mechanism:
 
@@ -146,7 +146,7 @@ When an active modal is replaced, any outstanding work needs an owner token/sess
 
 Invalidate on variant, draft text, ordered results, selection/scroll/tab/form, window, scale, UI font/theme, settings category, and async session result. Filtering/ranking is feature-dependent, commonly O(candidates); layout is O(visible display rows plus measured text). Settings may traverse visible form records. Rendering cannot rebuild a divergent order or invoke I/O.
 
-**Existing tests** include modal layout/spec tests in [view/modal.rs](../../src/view/modal.rs), routing/capture in [runtime/mouse.rs](../../src/runtime/mouse.rs), and update/runtime modal paths. **Proposed tests:**
+**Existing tests** include modal layout/spec tests in [view/modal.rs](../../../src/view/modal.rs), routing/capture in [runtime/mouse.rs](../../../src/runtime/mouse.rs), and update/runtime modal paths. **Proposed tests:**
 
 | Setup                                      | Action                        | Expected                                               |
 | ------------------------------------------ | ----------------------------- | ------------------------------------------------------ |

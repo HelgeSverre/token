@@ -33,7 +33,7 @@ variable row heights, scrolling, compact width, and a popup change it.
 
 ## Current representation and ownership
 
-**Current excerpt** — [forms.rs](../../src/settings/forms.rs#L208):
+**Current excerpt** — [forms.rs](../../../src/settings/forms.rs#L208):
 
 ```rust
 pub(crate) struct FormField {
@@ -154,7 +154,7 @@ server/provider setting, not renderer-wide disabled state.
 > **Current ordering gap:** SettingsMsg::FormApplied calls
 > SettingsChange::apply(&mut model.config) whenever result is Ok, then filters
 > the current form with Arc::ptr_eq for saving/status/form.applied work
-> ([update/settings.rs](../../src/update/settings.rs#L737)). Thus the session
+> ([update/settings.rs](../../../src/update/settings.rs#L737)). Thus the session
 > token protects presentation state for that reply, but does **not** prevent a
 > stale successful apply reply from mutating durable config. This is documented
 > behavior/defect, not a claim that this documentation change fixes it. A
@@ -299,11 +299,11 @@ claim.
 ## Verification cases
 
 Existing catalog/rename/removal coverage is in the
-[formatter](../../src/settings/forms/formatter.rs#L157),
-[provider](../../src/settings/forms/provider.rs#L313) and
-[tooling](../../src/settings/forms/tooling.rs#L133) form tests plus
-[catalog.rs tests](../../src/settings/catalog.rs#L219); layout/hit agreement is in
-[settings-page tests](../../src/view/settings_page.rs#L1491). Add these update
+[formatter](../../../src/settings/forms/formatter.rs#L157),
+[provider](../../../src/settings/forms/provider.rs#L313) and
+[tooling](../../../src/settings/forms/tooling.rs#L133) form tests plus
+[catalog.rs tests](../../../src/settings/catalog.rs#L219); layout/hit agreement is in
+[settings-page tests](../../../src/view/settings_page.rs#L1491). Add these update
 and runtime vectors:
 
 | Initial                        | Action                                   | Expected                                                                                       |
@@ -324,8 +324,8 @@ entry; Escape/focus loss preserves the original buffer. Repeat narrow, 1.25×,
 
 ## Sources
 
-- [Draft models and validation](../../src/settings/forms.rs)
-- [Deterministic Settings update](../../src/update/settings.rs)
-- [Messages/commands](../../src/messages.rs)
-- [Settings paint and tests](../../src/view/settings_page.rs)
+- [Draft models and validation](../../../src/settings/forms.rs)
+- [Deterministic Settings update](../../../src/update/settings.rs)
+- [Messages/commands](../../../src/messages.rs)
+- [Settings paint and tests](../../../src/view/settings_page.rs)
 - [Shared text mechanics](TEXT-FIELD.md); [finite choice mechanics](COMBOBOX.md)

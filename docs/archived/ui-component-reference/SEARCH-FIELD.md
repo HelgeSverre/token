@@ -15,7 +15,7 @@ must not be represented as an unimplemented universal SearchField.
 
 ## Model, identity, and derived results
 
-**Current excerpt** — [model/ui.rs](../../src/model/ui.rs#L341):
+**Current excerpt** — [model/ui.rs](../../../src/model/ui.rs#L341):
 
 ```rust
 pub struct FindReplaceState {
@@ -68,7 +68,7 @@ FindResults.source is that same Arc. These three checks reject stale query
 edits, document edits, same-revision buffer replacement, close/reopen, and a
 worker returning results computed from another request.
 
-**Current excerpt** — [model/ui.rs](../../src/model/ui.rs#L456):
+**Current excerpt** — [model/ui.rs](../../../src/model/ui.rs#L456):
 
 ```rust
 pub struct FindResults {
@@ -174,7 +174,7 @@ pending.
 
 The bar docks at the **top** of the editor content, directly below the tab
 strip, not at the pane's bottom edge: `GroupLayout::from_rect`
-([view/geometry.rs](../../src/view/geometry.rs#L410)) places `find_bar_rect.y`
+([view/geometry.rs](../../../src/view/geometry.rs#L410)) places `find_bar_rect.y`
 at `group_rect.y + tab_bar_height`, then starts `content_rect` at the find
 bar's bottom edge. Opening Find therefore pushes the document down by the
 bar's height; it never overlays or sits beneath the visible text.
@@ -265,8 +265,8 @@ option controls. Token has no accessibility tree today.
 
 ## Verification vectors
 
-Existing interaction coverage: [find_bar.rs](../../tests/find_bar.rs); async
-ownership/failure coverage: [find_async.rs](../../tests/modal/find_async.rs).
+Existing interaction coverage: [find_bar.rs](../../../tests/find_bar.rs); async
+ownership/failure coverage: [find_async.rs](../../../tests/modal/find_async.rs).
 
 | Setup                           | Action                          | Expected                               |
 | ------------------------------- | ------------------------------- | -------------------------------------- |
@@ -288,8 +288,8 @@ query and prove close/rebind rejects late commit.
 
 ## Sources
 
-- [Find state, request validation, status](../../src/model/ui.rs)
-- [UI transitions and scheduling](../../src/update/ui.rs)
-- [Find layout and paint](../../src/view/find_bar.rs)
-- [Input routing](../../src/runtime/input.rs), [worker](../../src/runtime/find_worker.rs)
+- [Find state, request validation, status](../../../src/model/ui.rs)
+- [UI transitions and scheduling](../../../src/update/ui.rs)
+- [Find layout and paint](../../../src/view/find_bar.rs)
+- [Input routing](../../../src/runtime/input.rs), [worker](../../../src/runtime/find_worker.rs)
 - [Shared text projection](TEXT-FIELD.md)

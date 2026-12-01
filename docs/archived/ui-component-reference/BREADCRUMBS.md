@@ -21,7 +21,7 @@ one-physical-pixel boundary between navigation chrome and the editor surface;
 it is not a second tab bar. The real editor does **not** currently have this
 bar, and its tab strip is owned by `EditorTabBarLayout`, not by the prototype.
 See [Tabs](TABS.md) for that independent contract and
-[editor visual-polish proposal](../feature/editor-visual-polish.md) for the
+[editor visual-polish proposal](../../feature/editor-visual-polish.md) for the
 separate typography work.
 
 ## Representation, ownership, and invariants
@@ -164,7 +164,7 @@ reserve a breadcrumb rectangle, and add typed layout keys/hit targets for
 `BreadcrumbBar(GroupId)`, item IDs, and overflow. It must not independently
 subtract height in `editor_text`, hit testing, and painting. The existing
 window shell's `UiKey::EditorArea` is only the outer work area
-([layout/chrome.rs](../../src/layout/chrome.rs)); it is not breadcrumb layout.
+([layout/chrome.rs](../../../src/layout/chrome.rs)); it is not breadcrumb layout.
 
 The projection/layout invalidates on every group's active editor/document/path/
 symbol or symbol-revision/generation change, tab/group structure, workspace
@@ -189,11 +189,11 @@ or editor viewport geometry; those require reducer/layout and runtime tests.
 
 ## Evidence and related contracts
 
-- [src/layout/editor.rs](../../src/layout/editor.rs) owns current editor-tab
-  flow and clipping; [src/view/document_tabs.rs](../../src/view/document_tabs.rs)
+- [src/layout/editor.rs](../../../src/layout/editor.rs) owns current editor-tab
+  flow and clipping; [src/view/document_tabs.rs](../../../src/view/document_tabs.rs)
   paints it.
-- [src/layout/chrome.rs](../../src/layout/chrome.rs) defines only the current
-  outer `EditorArea`; [src/layout/keys.rs](../../src/layout/keys.rs) shows that
+- [src/layout/chrome.rs](../../../src/layout/chrome.rs) defines only the current
+  outer `EditorArea`; [src/layout/keys.rs](../../../src/layout/keys.rs) shows that
   no breadcrumb key yet exists.
 - [Panel](PANEL.md), [Menu](MENU.md), [Tabs](TABS.md), and
   [Foundations](FOUNDATIONS.md) supply the neighboring contracts.

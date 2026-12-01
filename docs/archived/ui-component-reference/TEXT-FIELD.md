@@ -15,7 +15,7 @@ without letting a renderer mutate configuration or decide what Enter means.
 
 ## Current representation
 
-**Current excerpt** — [editable/state.rs](../../src/editable/state.rs#L13):
+**Current excerpt** — [editable/state.rs](../../../src/editable/state.rs#L13):
 
 ```rust
 pub struct EditableState<B: TextBuffer> {
@@ -36,7 +36,7 @@ forging undo state. EditConstraints owns multiline, selection, multi-cursor,
 undo, maximum-character and character-filter policy. Most fields use
 single-line constraints; open-ended Settings fields opt into multiline.
 
-**Current excerpt** — [text_field.rs](../../src/view/text_field.rs#L16):
+**Current excerpt** — [text_field.rs](../../../src/view/text_field.rs#L16):
 
 ```rust
 pub struct TextFieldOptions {
@@ -110,7 +110,7 @@ visible_chars = ceil(96/8)+1 = 13. With two-column margin, scroll becomes
 20 - (13 - 3) = 10; caret x is x + round((20-10)*8) = x+80. At column 1,
 saturating subtraction returns zero rather than underflowing.
 
-**Current algorithm** — [text_field.rs](../../src/view/text_field.rs#L368):
+**Current algorithm** — [text_field.rs](../../../src/view/text_field.rs#L368):
 
 ```rust
 fn calculate_scroll(cursor_col: usize, scroll_x: usize, visible_chars: usize) -> usize {
@@ -168,7 +168,7 @@ explicitly scoped.
 
 ## Paint algorithm, clipping, and transitions
 
-**Current algorithm sketch** — [text_field.rs](../../src/view/text_field.rs#L226):
+**Current algorithm sketch** — [text_field.rs](../../../src/view/text_field.rs#L226):
 
 ```text
 split text into one line or logical lines
@@ -272,7 +272,7 @@ cancels preedit so a late platform callback cannot edit a different field.
 
 ## Verification vectors
 
-Existing scroll unit tests are in [text_field.rs](../../src/view/text_field.rs#L424).
+Existing scroll unit tests are in [text_field.rs](../../../src/view/text_field.rs#L424).
 Retain/add the following:
 
 | Setup                              | Input            | Expected                                   |
@@ -292,8 +292,8 @@ known limits until grapheme-aware shaping replaces this grid.
 
 ## Sources
 
-- [Editable state](../../src/editable/state.rs), [constraints](../../src/editable/constraints.rs)
-- [Options and renderer](../../src/view/text_field.rs)
-- [Field surfaces](../../src/view/controls.rs)
-- [Settings composition](../../src/view/settings_page.rs)
-- [Find composition](../../src/view/find_bar.rs)
+- [Editable state](../../../src/editable/state.rs), [constraints](../../../src/editable/constraints.rs)
+- [Options and renderer](../../../src/view/text_field.rs)
+- [Field surfaces](../../../src/view/controls.rs)
+- [Settings composition](../../../src/view/settings_page.rs)
+- [Find composition](../../../src/view/find_bar.rs)

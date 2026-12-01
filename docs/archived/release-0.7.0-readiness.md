@@ -98,7 +98,7 @@ use the production renderer, not OS file dialogs or physical pointer delivery.
 ## Separate or optional work
 
 - A native UI gallery is implemented (`just ui-gallery`); see
-  [UI gallery](ui-gallery.md) and the [UI inventory](ui-component-inventory.md).
+  [UI gallery](../dev/ui-gallery.md) and the [UI inventory](ui-component-reference/ui-component-inventory.md).
   Theme changes remain at discussion stage.
 - AI connection-test UI, font-family pickers and crash recovery are optional
   future work. Saved-file sessions do not recover unsaved buffers after a crash;

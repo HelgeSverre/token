@@ -47,7 +47,7 @@ shared foundations without omitting component-specific mechanics.
 - No production Rust changes are authorized by this documentation rewrite.
 - Describe current font roles accurately: inputs/editor/explorer/document/dock/
   terminal tabs use Code; other UI, including overlay tabs, uses explicit UI
-  scopes. The 2026-09-16 [visual-polish plan](../feature/editor-visual-polish.md)
+  scopes. The 2026-09-16 [visual-polish plan](../../feature/editor-visual-polish.md)
   proposes a later measured UI-font trial for non-editable chrome. Mark that
   policy change as proposed; preserve source/input geometry and do not imply
   that writing a component chapter has already changed a native font role.

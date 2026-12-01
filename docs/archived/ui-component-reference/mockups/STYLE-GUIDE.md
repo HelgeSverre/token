@@ -20,7 +20,7 @@ it, and a familiar-looking IDE workflow is not permission to add that workflow.
 ## One capture frame
 
 - Each component has an uppercase HTML basename matching its chapter, for example
-  BUTTON.html and BUTTON.md. All files live in docs/ui/mockups; renders are in
+  BUTTON.html and BUTTON.md. All files live in docs/archived/ui-component-reference/mockups; renders are in
   its renders subdirectory. Administrative chapters do not need component images.
 - The capture root is #specimen, exactly 1200 by 760 CSS pixels at the page origin.
   Chromium captures at device scale 2, producing a 2400 by 1520 PNG for every page.
@@ -117,7 +117,7 @@ local files and the renderer's loopback server.
 
 ## Palette and typography
 
-- Load ../../../prototypes/debug-performance-themes.js before shared.js. The
+- Load ../../../../prototypes/debug-performance-themes.js before shared.js. The
   shared helper selects Default Dark and applies its generated semantic colors.
   That palette comes from themes/dark.yaml and records its source SHA-256.
 - Use shared.css tokens for editor, tab, sidebar, overlay, selection, border,

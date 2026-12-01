@@ -127,7 +127,7 @@ src/
 ├── messages.rs          All Msg types (Editor, Document, Layout, Ui, App, etc.)
 ├── commands.rs          Cmd enum (side effects + damage tracking)
 ├── theme.rs             Theme, Color, YAML parsing
-├── config.rs            EditorConfig, user settings
+├── config.rs            EditorConfig (config.yaml)
 ├── config/              Formatter and language-server config
 ├── config_paths.rs      Config directory management
 ├── overlay.rs           Overlay rendering utilities
@@ -443,7 +443,7 @@ EditorArea
         ├── file_path: Option<PathBuf>
         ├── language: LanguageId             # For syntax highlighting (PlainText default)
         ├── syntax_highlights: Option<SyntaxHighlights>
-        ├── syntax_tree, outline, diagnostics, lsp_features
+        ├── syntax_tree, outline, diagnostics, folds
         ├── undo_stack: Vec<EditOperation>
         └── redo_stack: Vec<EditOperation>
 ```

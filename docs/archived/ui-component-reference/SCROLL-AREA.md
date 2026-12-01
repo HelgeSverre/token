@@ -14,14 +14,14 @@ physical pixels over _projected visual rows_, whereas a modal may scroll rows
 and the Settings form owns a measured pixel offset.
 
 For conceptual terminology, see [the editor reference's scrollable-region
-chapter](../EDITOR_UI_REFERENCE.md#chapter-1-foundational-concepts-the-scrollable-region).
+chapter](../../EDITOR_UI_REFERENCE.md#chapter-1-foundational-concepts-the-scrollable-region).
 This document specifies Token's real representations and conversions.
 
 ## Current representation and ownership
 
 ### Reusable axis geometry
 
-**Current excerpt** — [`src/view/scrollbar.rs`](../../src/view/scrollbar.rs)
+**Current excerpt** — [`src/view/scrollbar.rs`](../../../src/view/scrollbar.rs)
 
 ```rust
 pub struct ScrollbarState {
@@ -64,8 +64,8 @@ state. There are idle and hover colors today, not a pressed color.
 
 ### Editor durable state, transient state, and borrowed mapping
 
-**Current excerpt** — [`src/model/editor.rs`](../../src/model/editor.rs) and
-[`src/model/scroll.rs`](../../src/model/scroll.rs)
+**Current excerpt** — [`src/model/editor.rs`](../../../src/model/editor.rs) and
+[`src/model/scroll.rs`](../../../src/model/scroll.rs)
 
 ```rust
 pub struct Viewport {
@@ -111,7 +111,7 @@ presentation/mapping data, not durable state and not a live borrow of
 
 ### Input capture
 
-**Current excerpt** — [`src/model/ui.rs`](../../src/model/ui.rs)
+**Current excerpt** — [`src/model/ui.rs`](../../../src/model/ui.rs)
 
 ```rust
 pub struct ScrollbarDragState {
@@ -163,7 +163,7 @@ pixels are visible. `cell_origin` subtracts locally, avoiding large absolute
 pixel subtraction on long files. Pointer conversion in `cell_at_pixel` uses the
 matching offset rounding; do not replace it with row rounding.
 
-[`scrollbar_states`](../../src/view/editor_scrollbars.rs) converts editor state
+[`scrollbar_states`](../../../src/view/editor_scrollbars.rs) converts editor state
 to the primitive's integral **physical-pixel** units:
 
 ```text
@@ -280,10 +280,10 @@ existing shared `PerfStage` entries for evidence; do not add a component-local
 timer. Async producers must retain document identity/revision checks before
 their results alter cached projection input.
 
-Existing tests are in [`src/model/scroll.rs`](../../src/model/scroll.rs),
-[`src/view/scrollbar.rs`](../../src/view/scrollbar.rs),
-[`src/view/editor_scrollbars.rs`](../../src/view/editor_scrollbars.rs), and
-[`tests/scrolling.rs`](../../tests/scrolling.rs).
+Existing tests are in [`src/model/scroll.rs`](../../../src/model/scroll.rs),
+[`src/view/scrollbar.rs`](../../../src/view/scrollbar.rs),
+[`src/view/editor_scrollbars.rs`](../../../src/view/editor_scrollbars.rs), and
+[`tests/scrolling.rs`](../../../tests/scrolling.rs).
 
 | Coverage            | Initial state/action                                              | Required result                                                                                                                  |
 | ------------------- | ----------------------------------------------------------------- | -------------------------------------------------------------------------------------------------------------------------------- |

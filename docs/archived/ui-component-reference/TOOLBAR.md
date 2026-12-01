@@ -12,7 +12,7 @@ Token has no shared `Toolbar` model, painter, overflow menu, focus policy, or cu
 
 ## Existing terminal representation and geometry
 
-**Current excerpt** — [src/panels/terminal.rs](../../src/panels/terminal.rs).
+**Current excerpt** — [src/panels/terminal.rs](../../../src/panels/terminal.rs).
 
 ```rust
 tree.node(ElementDecl { key: Some(UiKey::TerminalTabs), dir: Dir::Row, clip: true, .. }, |tree| {

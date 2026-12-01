@@ -10,7 +10,7 @@ Token has four visually similar but mechanically different tab families. They
 must not converge into a generic `Tabs` state machine: they select different
 resources, use different geometry authorities, and have different effects.
 
-The [editor visual-polish plan](../feature/editor-visual-polish.md) proposes
+The [editor visual-polish plan](../../feature/editor-visual-polish.md) proposes
 taller document chrome and a measured UI-font trial. Those changes must preserve
 the four families below; a [BreadcrumbBar](BREADCRUMBS.md) is a separate optional
 editor-group region, not a replacement tab family. Current font and geometry

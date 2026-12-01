@@ -38,14 +38,14 @@ pub(crate) struct FormChoice {
 
 The raw active index is valid only relative to its static label slice. The
 form/update owner validates selection before writing it
-([update/settings.rs:151](../../src/update/settings.rs#L151)); no radio renderer
+([update/settings.rs:151](../../../src/update/settings.rs#L151)); no radio renderer
 borrows it today. FormChoice rows themselves now render as a compact select
-dropdown (`ChoicePresentation::Select`, [settings.rs:139](../../src/settings.rs#L139);
-open_select/select_cursor in [settings/forms.rs:254](../../src/settings/forms.rs#L254),
-reducer in [update/settings.rs:286](../../src/update/settings.rs#L286)). Preset
+dropdown (`ChoicePresentation::Select`, [settings.rs:139](../../../src/settings.rs#L139);
+open_select/select_cursor in [settings/forms.rs:254](../../../src/settings/forms.rs#L254),
+reducer in [update/settings.rs:286](../../../src/update/settings.rs#L286)). Preset
 rows with Choice/Picker controls and the gallery fixture instead derive button
 rectangles from choice_group_rects in
-[controls.rs:119](../../src/view/controls.rs#L119).
+[controls.rs:119](../../../src/view/controls.rs#L119).
 
 Given row physical rectangle and scale, control is row itself with h=32*scale on
 wide rows; narrow rows use x=row.x, y=row.y+26*scale, w=row.w, h=22*scale.

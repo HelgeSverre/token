@@ -41,7 +41,7 @@ must fit these boundaries without implying such a trait is necessary.
 
 ### 1.1 Stable identity and positional projection
 
-Current identifiers from [editor area](../../src/model/editor_area.rs):
+Current identifiers from [editor area](../../../src/model/editor_area.rs):
 
 ```rust
 // Current excerpt; derives and unrelated identifiers omitted.
@@ -88,7 +88,7 @@ Do not cache an index map without recording which ordering revision it indexes.
 
 ## 2. Coordinate representation and edge semantics
 
-Current [Rect](../../src/model/editor_area.rs) is a floating-point border box:
+Current [Rect](../../../src/model/editor_area.rs) is a floating-point border box:
 
 ```rust
 // Current excerpt.
@@ -109,7 +109,7 @@ contains no point. Callers must supply finite nonnegative dimensions; `Rect`
 does not encode those invariants in its fields.
 
 `WidgetRect { x: usize, y: usize, w: usize, h: usize }` in
-[geometry](../../src/view/geometry.rs) is already raster-positioned. It cannot
+[geometry](../../../src/view/geometry.rs) is already raster-positioned. It cannot
 represent negative offscreen origins. Do not cast a floating scrolled origin to
 an unsigned integer before clipping or snapping through the appropriate helper.
 
@@ -128,7 +128,7 @@ Double-scaling would select row 3 and make paint/hit testing disagree.
 
 ### 2.2 Snap edges, not origin and width independently
 
-Current [snapshot::snap](../../src/layout/snapshot.rs) computes:
+Current [snapshot::snap](../../../src/layout/snapshot.rs) computes:
 
 ```text
 x0 = max(0, round(x))
@@ -149,7 +149,7 @@ origin for text placement; the raster clip must not rewrite content coordinates.
 
 ## 3. Solve once, consume in three places
 
-Relevant current [layout snapshot](../../src/layout/snapshot.rs) fields:
+Relevant current [layout snapshot](../../../src/layout/snapshot.rs) fields:
 
 ```rust
 // Current excerpt; SolvedContent is defined in the same module.
@@ -243,7 +243,7 @@ boundary. This is the behavior implemented by the shared pixel-scroll adapter.
 
 ## 4. Input ownership and gesture cancellation
 
-Current [FocusTarget](../../src/model/ui.rs) is coarse:
+Current [FocusTarget](../../../src/model/ui.rs) is coarse:
 
 ```rust
 // Current excerpt; DockPosition comes from crate::panel.
@@ -343,13 +343,13 @@ For records_scroll13 and a track destination85, the model stores85, not row1.
 With64px records the next view decomposes85 as first1,remainder21. A click on a
 visible record must therefore use the new view's `row_at_y`; reusing the old
 row boxes would address a different record. This route is implemented in
-[UI update](../../src/update/ui.rs), [messages](../../src/messages.rs),
-[runtime mouse](../../src/runtime/mouse.rs), and
-[Settings geometry](../../src/view/settings_page.rs).
+[UI update](../../../src/update/ui.rs), [messages](../../../src/messages.rs),
+[runtime mouse](../../../src/runtime/mouse.rs), and
+[Settings geometry](../../../src/view/settings_page.rs).
 
 ## 5. Borrowed painter scope and typography
 
-Current [TextPainter](../../src/view/frame.rs) borrows font data and mutable
+Current [TextPainter](../../../src/view/frame.rs) borrows font data and mutable
 glyph caches. It holds the active font, size/ascent, code-grid advance/line
 metrics, an alternate font/cache, and a `FontRole`. `ScopedFont` borrows the
 painter and restores its previous role in `Drop`.
@@ -463,17 +463,17 @@ Token uses `Msg -> update -> Cmd -> runtime -> Renderer`.
 
 | Layer                                                            | Authority                               | Component rule                                     |
 | ---------------------------------------------------------------- | --------------------------------------- | -------------------------------------------------- |
-| [model](../../src/model/)                                        | durable document, editor and UI state   | owners retain state by stable domain IDs           |
-| [messages](../../src/messages.rs)                                | state-change requests                   | messages express intent/result, not drawing        |
-| [update](../../src/update/)                                      | deterministic transitions and commands  | no I/O, native focus or rendering effects          |
-| [commands](../../src/commands.rs), [runtime](../../src/runtime/) | winit input and platform/I/O effects    | translate physical input and execute commands      |
-| [view](../../src/view/)                                          | CPU painting and hit testing            | read state; do not become another state machine    |
-| [layout](../../src/layout/)                                      | pure chrome trees and `LayoutSnapshot`s | use its solved typed geometry where it owns chrome |
+| [model](../../../src/model/)                                        | durable document, editor and UI state   | owners retain state by stable domain IDs           |
+| [messages](../../../src/messages.rs)                                | state-change requests                   | messages express intent/result, not drawing        |
+| [update](../../../src/update/)                                      | deterministic transitions and commands  | no I/O, native focus or rendering effects          |
+| [commands](../../../src/commands.rs), [runtime](../../../src/runtime/) | winit input and platform/I/O effects    | translate physical input and execute commands      |
+| [view](../../../src/view/)                                          | CPU painting and hit testing            | read state; do not become another state machine    |
+| [layout](../../../src/layout/)                                      | pure chrome trees and `LayoutSnapshot`s | use its solved typed geometry where it owns chrome |
 
-[`layout/mod.rs`](../../src/layout/mod.rs) makes a queryable `LayoutSnapshot` the output for its surfaces:
+[`layout/mod.rs`](../../../src/layout/mod.rs) makes a queryable `LayoutSnapshot` the output for its surfaces:
 paint and hit testing query the same rect and clip chain. It owns shell/chrome,
 tab strips, previews, overlays and uniform virtual row lists.
-[`view/geometry.rs`](../../src/view/geometry.rs)'s `GroupLayout` is the editor-content geometry authority;
+[`view/geometry.rs`](../../../src/view/geometry.rs)'s `GroupLayout` is the editor-content geometry authority;
 `GutterLayout` and `pixel_to_cursor` preserve editor coordinate semantics. Do
 not add a feature-local line loop, gutter formula or alternate text hit test.
 
@@ -506,14 +506,14 @@ Component owners keep committed and transient state in the model. Shared code
 may calculate rectangles, paint an explicit visual state, map pointer to value,
 or build a typed drag payload. It does not save settings, load themes, mutate a
 document, open a file or decide policy. The gallery proves the boundary:
-[`model/gallery.rs`](../../src/model/gallery.rs) owns isolated state and
-[`bin/ui_gallery.rs`](../../src/bin/ui_gallery.rs) has no document,
+[`model/gallery.rs`](../../../src/model/gallery.rs) owns isolated state and
+[`bin/ui_gallery.rs`](../../../src/bin/ui_gallery.rs) has no document,
 session or settings persistence.
 
 ### Dispatch/capture — verified
 
-[`view/hit_test.rs`](../../src/view/hit_test.rs) returns typed `HitTarget`;
-[`runtime/mouse.rs`](../../src/runtime/mouse.rs) dispatches it
+[`view/hit_test.rs`](../../../src/view/hit_test.rs) returns typed `HitTarget`;
+[`runtime/mouse.rs`](../../../src/runtime/mouse.rs) dispatches it
 and calls update. Priority prevents an overlay, scrollbar, tab, gutter lane or
 splitter becoming a text click. `FocusTarget` is currently coarse (`Editor`,
 `Dock`, `FindBar`, `Modal`); `HoverRegion` separately drives cursor/wheel
@@ -538,7 +538,7 @@ keyboard-equivalent action in new contracts, but call it a gap until implemented
 
 ### Fonts — verified
 
-[`view/fonts.rs`](../../src/view/fonts.rs) loads a configured monospaced editor face and proportional UI
+[`view/fonts.rs`](../../../src/view/fonts.rs) loads a configured monospaced editor face and proportional UI
 face, falling back to embedded JetBrains Mono and Inter; a non-monospace editor
 font is rejected. `TextPainter::FontRole::{Code,Ui}` switches font plus an
 independent glyph cache/ascent. Editable text uses `Code`; Token also currently
@@ -551,7 +551,7 @@ truncate or position a `Ui` label: measure its glyph advances.
 
 ### Themes — verified
 
-[`theme.rs`](../../src/theme.rs) parses YAML and resolves compatibility fallbacks into `Theme`.
+[`theme.rs`](../../../src/theme.rs) parses YAML and resolves compatibility fallbacks into `Theme`.
 Existing semantic families are `editor`, `gutter`, `status_bar`, `overlay`,
 `tab_bar`, `splitter`, `sidebar`, `csv`, `button`, `image_preview`, `syntax`,
 and `scrollbar`. Select the surface's semantic role—not a hard-coded ARGB value
@@ -565,8 +565,8 @@ and dark theme; fallback behavior is part of compatibility.
 
 ### Icons — verified/proposed
 
-Token mostly paints UI icons as glyphs/badges; [workspace](../../src/model/workspace.rs)
-and [panel](../../src/panels/mod.rs) helpers explicitly
+Token mostly paints UI icons as glyphs/badges; [workspace](../../../src/model/workspace.rs)
+and [panel](../../../src/panels/mod.rs) helpers explicitly
 use Nerd Font code points. It has no general SVG registry, canonical size table,
 semantic accessible name or icon gallery. Before broad icon work, define an
 `Icon` asset/semantic contract. An icon-only action needs a text label/tooltip
@@ -578,12 +578,12 @@ constants. [Icon style guidance](https://plugins.jetbrains.com/docs/intellij/ico
 
 ## Reuse and acceptance
 
-Primary seams are [scrollbar](../../src/view/scrollbar.rs),
-[button](../../src/view/button.rs), [controls](../../src/view/controls.rs),
-[text field](../../src/view/text_field.rs),
-[overlay surface](../../src/view/overlay_surface.rs),
-[editor layout](../../src/layout/editor.rs), [chrome layout](../../src/layout/chrome.rs),
-[editor text](../../src/view/editor_text.rs), and [geometry](../../src/view/geometry.rs).
+Primary seams are [scrollbar](../../../src/view/scrollbar.rs),
+[button](../../../src/view/button.rs), [controls](../../../src/view/controls.rs),
+[text field](../../../src/view/text_field.rs),
+[overlay surface](../../../src/view/overlay_surface.rs),
+[editor layout](../../../src/layout/editor.rs), [chrome layout](../../../src/layout/chrome.rs),
+[editor text](../../../src/view/editor_text.rs), and [geometry](../../../src/view/geometry.rs).
 Extract only
 when production and gallery, or two production consumers, share true semantics
 and geometry.
@@ -592,12 +592,12 @@ and geometry.
 
 | Surface/mechanism   | Model owner                                       | Geometry/painter authority                                                              | Existing consumers                     | Do not generalize past                                 |
 | ------------------- | ------------------------------------------------- | --------------------------------------------------------------------------------------- | -------------------------------------- | ------------------------------------------------------ |
-| scrollbar           | target surface plus `ui.scrollbar_drag`           | [scrollbar](../../src/view/scrollbar.rs) and target layout                              | editor, overlays, Settings, gallery    | target-specific row selection and scroll units         |
-| editor group        | `EditorArea`, `EditorGroup`, `EditorState`        | [GroupLayout](../../src/view/geometry.rs), [editor text](../../src/view/editor_text.rs) | text, CSV, image, binary tabs          | generic text field or special-tab rendering            |
-| tab strip           | `EditorGroup::tabs`, active index, tab scroll     | [EditorTabBarLayout](../../src/layout/editor.rs)                                        | editor tabs, gallery chrome            | dock and terminal tab policies                         |
-| chrome row list     | feature panel/modal state                         | [layout snapshot](../../src/layout/snapshot.rs)                                         | Problems, Outline, Usages and overlays | editor's visual-row mapping                            |
-| splitter            | `EditorArea` layout ratios and `ui.splitter_drag` | [editor-area traversal](../../src/model/editor_area.rs)                                 | editor/preview tree, gallery swatch    | dock/sidebar resize persistence/units                  |
-| field/select/button | caller owns value/focus/commit                    | [controls](../../src/view/controls.rs), [button](../../src/view/button.rs)              | Settings, Find, gallery                | theme loading, validation or form persistence          |
+| scrollbar           | target surface plus `ui.scrollbar_drag`           | [scrollbar](../../../src/view/scrollbar.rs) and target layout                              | editor, overlays, Settings, gallery    | target-specific row selection and scroll units         |
+| editor group        | `EditorArea`, `EditorGroup`, `EditorState`        | [GroupLayout](../../../src/view/geometry.rs), [editor text](../../../src/view/editor_text.rs) | text, CSV, image, binary tabs          | generic text field or special-tab rendering            |
+| tab strip           | `EditorGroup::tabs`, active index, tab scroll     | [EditorTabBarLayout](../../../src/layout/editor.rs)                                        | editor tabs, gallery chrome            | dock and terminal tab policies                         |
+| chrome row list     | feature panel/modal state                         | [layout snapshot](../../../src/layout/snapshot.rs)                                         | Problems, Outline, Usages and overlays | editor's visual-row mapping                            |
+| splitter            | `EditorArea` layout ratios and `ui.splitter_drag` | [editor-area traversal](../../../src/model/editor_area.rs)                                 | editor/preview tree, gallery swatch    | dock/sidebar resize persistence/units                  |
+| field/select/button | caller owns value/focus/commit                    | [controls](../../../src/view/controls.rs), [button](../../../src/view/button.rs)              | Settings, Find, gallery                | theme loading, validation or form persistence          |
 | icon-like output    | feature/domain owner                              | current glyph/badge painter                                                             | file rows, overlays, gutter, buttons   | a registry until semantic IDs and fallback are defined |
 
 This is deliberately a matrix of seams, not a class hierarchy. Where an entry
@@ -610,10 +610,10 @@ effect; and a gallery specimen using its production painter where feasible.
 
 ## Evidence and confidence
 
-High-confidence implementation evidence: [model](../../src/model/),
-[messages](../../src/messages.rs), [update](../../src/update/),
-[runtime mouse](../../src/runtime/mouse.rs), [layout](../../src/layout/),
-[view](../../src/view/), [theme](../../src/theme.rs) and
-[gallery guide](../dev/ui-gallery.md), reviewed 2026-09-12. **Proposed** sections are not
+High-confidence implementation evidence: [model](../../../src/model/),
+[messages](../../../src/messages.rs), [update](../../../src/update/),
+[runtime mouse](../../../src/runtime/mouse.rs), [layout](../../../src/layout/),
+[view](../../../src/view/), [theme](../../../src/theme.rs) and
+[gallery guide](../../dev/ui-gallery.md), reviewed 2026-09-12. **Proposed** sections are not
 implemented. The local IntelliJ SDK material was a secondary cross-check;
 official pages above are primary UX reference.

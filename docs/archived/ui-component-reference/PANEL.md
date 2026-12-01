@@ -14,14 +14,14 @@ different owners and lifetimes.
 The proposed [DockablePanel](DOCKABLE-PANEL.md) extends this system with
 in-window floating placement and [pane header/footer chrome](PANE-CHROME.md).
 This chapter continues to describe the current dock-only implementation; the
-[performance feature plan](../feature/performance-panel.md) is its first planned
+[performance feature plan](../../feature/performance-panel.md) is its first planned
 consumer.
 
 ## Current representation and invariants
 
 `DockLayout` is serializable durable layout state. Pointer drag state and
 keyboard focus are deliberately elsewhere. This is an abridged current excerpt
-from [src/panel/dock.rs](../../src/panel/dock.rs):
+from [src/panel/dock.rs](../../../src/panel/dock.rs):
 
 ```rust
 // current excerpt — `size_logical` is logical px, not framebuffer px.
@@ -75,7 +75,7 @@ fn normalize_layout(layout: &mut DockLayout) {
 
 ## Update machine, capture, and effects
 
-`Msg::Dock(DockMsg)` is reduced in [src/update/dock.rs](../../src/update/dock.rs).
+`Msg::Dock(DockMsg)` is reduced in [src/update/dock.rs](../../../src/update/dock.rs).
 The reducer mutates model state, returns `Cmd`, and the runtime performs those
 effects before a later message; the renderer never mutates docking state.
 
@@ -211,6 +211,6 @@ Chat, and TODOs remain placeholders, not implementations of this contract.
 
 ## Evidence
 
-- [Dock model](../../src/panel/dock.rs), [dock reducer](../../src/update/dock.rs), [messages](../../src/messages.rs)
-- [shared chrome solver](../../src/layout/chrome.rs), [keys](../../src/layout/keys.rs), [dock renderers](../../src/view/panels.rs)
-- [Problems row authority](../../src/update/problems.rs), [Usages model](../../src/model/usages.rs), [Usages reducer](../../src/update/usages.rs)
+- [Dock model](../../../src/panel/dock.rs), [dock reducer](../../../src/update/dock.rs), [messages](../../../src/messages.rs)
+- [shared chrome solver](../../../src/layout/chrome.rs), [keys](../../../src/layout/keys.rs), [dock renderers](../../../src/view/panels.rs)
+- [Problems row authority](../../../src/update/problems.rs), [Usages model](../../../src/model/usages.rs), [Usages reducer](../../../src/update/usages.rs)

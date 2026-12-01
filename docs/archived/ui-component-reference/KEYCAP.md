@@ -123,8 +123,8 @@ five caps and therefore must project as dim text. `Ctrl++` must project as
 Flow is `keymap/config → modal::palette_accessory → binding_chips →
 Accessory::Keycaps → overlay_surface::render_list → frame::draw_keycap`.
 Model/update owns mutations; render only projects them. Existing parser and
-scale tests are in [overlay_surface.rs](../../src/view/overlay_surface.rs) and
-[frame.rs](../../src/view/frame.rs). Add deterministic-font tests for the 78px
+scale tests are in [overlay_surface.rs](../../../src/view/overlay_surface.rs) and
+[frame.rs](../../../src/view/frame.rs). Add deterministic-font tests for the 78px
 trace, 1.25x measure=paint width, and no cap `HitTarget`/focus entry. A clipping
 test belongs to Settings' viewport/control path; normal overlay list paint is
 not itself a clipping guarantee.

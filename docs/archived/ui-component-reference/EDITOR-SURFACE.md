@@ -13,15 +13,15 @@ loop. This chapter specifies the present model, derived geometry, projection,
 input routing, and known gaps.
 
 The conceptual foundations are also covered by the editor reference's
-[viewport chapter](../EDITOR_UI_REFERENCE.md#chapter-4-viewport-geometry-and-line-calculations)
-and [soft-wrap chapter](../EDITOR_UI_REFERENCE.md#chapter-6-soft-wrapping-the-coordinate-system-split).
+[viewport chapter](../../EDITOR_UI_REFERENCE.md#chapter-4-viewport-geometry-and-line-calculations)
+and [soft-wrap chapter](../../EDITOR_UI_REFERENCE.md#chapter-6-soft-wrapping-the-coordinate-system-split).
 Those chapters do not substitute for Token's implementation contracts below.
 
 ## Ownership and current representation
 
 ### Durable document versus pane-local view
 
-**Current excerpt** — [src/model/editor_area.rs](../../src/model/editor_area.rs)
+**Current excerpt** — [src/model/editor_area.rs](../../../src/model/editor_area.rs)
 
 ```rust
 pub struct EditorArea {
@@ -59,7 +59,7 @@ physical-pixel tab-strip offset, never editor text X scroll. In debug builds
 EditorArea::assert_invariants checks focused group, active tab indexes, and
 tab/editor/document links.
 
-**Current excerpt** — [src/model/editor.rs](../../src/model/editor.rs)
+**Current excerpt** — [src/model/editor.rs](../../../src/model/editor.rs)
 
 ```rust
 pub struct EditorState {
@@ -115,7 +115,7 @@ A group constructs GroupLayout from group rect, active document, scaled metrics,
 configured char width, applicable find inset, and whether the active editor is
 plain text. That object is shared source geometry for paint and pointer mapping.
 
-**Current excerpt** — [src/view/geometry.rs](../../src/view/geometry.rs)
+**Current excerpt** — [src/view/geometry.rs](../../../src/view/geometry.rs)
 
 ```rust
 pub struct GroupLayout {
@@ -257,9 +257,9 @@ Normal text painting is conceptually back-to-front:
 4. carets and owning gutter affordances in their respective clips;
 5. overlay scrollbars and vertical overview marks.
 
-The concrete owners are [editor_text.rs](../../src/view/editor_text.rs),
-[editor_scrollbars.rs](../../src/view/editor_scrollbars.rs), and
-[view/mod.rs](../../src/view/mod.rs). Renderer owns their order. Cursor-line-only
+The concrete owners are [editor_text.rs](../../../src/view/editor_text.rs),
+[editor_scrollbars.rs](../../../src/view/editor_scrollbars.rs), and
+[view/mod.rs](../../../src/view/mod.rs). Renderer owns their order. Cursor-line-only
 damage is guarded by is_plain_text_mode.
 
 hit_test_ui priority is cursor overlay, modal, shell/status/sidebar/docks,
@@ -353,8 +353,8 @@ rebuild/overview projection may traverse more when identities change. Use shared
 PerfStage instrumentation; the F2 overlay forces full redraw and cannot support
 release-equivalent timing claims.
 
-Existing evidence includes [tests/scrolling.rs](../../tests/scrolling.rs),
-[tests/folding.rs](../../tests/folding.rs), [tests/editor_area.rs](../../tests/editor_area.rs),
+Existing evidence includes [tests/scrolling.rs](../../../tests/scrolling.rs),
+[tests/folding.rs](../../../tests/folding.rs), [tests/editor_area.rs](../../../tests/editor_area.rs),
 and module tests for geometry/projection/overview. Gallery screenshots prove
 paint only, not pointer capture.
 

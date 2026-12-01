@@ -14,7 +14,7 @@ The central invariant is one **addressing space**: keyboard selection, pointer h
 
 ## Current representation, ownership, and lifetime
 
-**Current excerpt** — [src/context_menu/types.rs](../../src/context_menu/types.rs) and [src/model/ui.rs](../../src/model/ui.rs).
+**Current excerpt** — [src/context_menu/types.rs](../../../src/context_menu/types.rs) and [src/model/ui.rs](../../../src/model/ui.rs).
 
 ```rust
 pub enum ContextMenuTarget {
@@ -49,7 +49,7 @@ activation(index) = selectable_items(items).nth(index), never items[index]
 
 ## Builder, reducer, effects, and ordering
 
-**Current algorithm sketch** — faithful to [src/update/context_menu.rs](../../src/update/context_menu.rs).
+**Current algorithm sketch** — faithful to [src/update/context_menu.rs](../../../src/update/context_menu.rs).
 
 ```rust
 fn open_menu(model: &mut AppModel, target: ContextMenuTarget, anchor: (usize, usize, usize)) -> Option<Cmd> {

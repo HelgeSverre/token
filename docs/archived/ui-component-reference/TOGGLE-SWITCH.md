@@ -21,7 +21,7 @@ behaviour, not a switch implementation:
 The meaningful current flow is
 SettingsCollectionAction::ToggleMaster -> update/settings -> either LSP toggle
 command or inline-provider config mutation plus SaveConfiguration/Redraw
-([update/settings.rs:544](../../src/update/settings.rs#L544)). It must remain
+([update/settings.rs:544](../../../src/update/settings.rs#L544)). It must remain
 separate from any future visual control.
 
 ## Actual current representations

@@ -29,27 +29,27 @@ for drawing and hit testing. A gallery should retain these boundaries.
 
 The strongest reusable pieces are:
 
-- [Button](../../src/view/button.rs): `render_button`, `ButtonStyle`, `ButtonState`.
-- [Text field](../../src/view/text_field.rs): `TextFieldRenderer`,
+- [Button](../../../src/view/button.rs): `render_button`, `ButtonStyle`, `ButtonState`.
+- [Text field](../../../src/view/text_field.rs): `TextFieldRenderer`,
   `TextFieldOptions`, shared editable content, caret and selection rendering.
-- [Scrollbar](../../src/view/scrollbar.rs): geometry, track/drag mapping, paint.
-- [Overlay surface](../../src/view/overlay_surface.rs): common layout and paint
+- [Scrollbar](../../../src/view/scrollbar.rs): geometry, track/drag mapping, paint.
+- [Overlay surface](../../../src/view/overlay_surface.rs): common layout and paint
   for palettes, menus, forms, headers, rows, and accessories.
-- [Tree traversal](../../src/view/tree_view.rs): shared traversal and row metadata;
+- [Tree traversal](../../../src/view/tree_view.rs): shared traversal and row metadata;
   the caller still paints the particular kind of row.
-- [Frame/text painter](../../src/view/frame.rs): clipping, shapes, rounded masks,
+- [Frame/text painter](../../../src/view/frame.rs): clipping, shapes, rounded masks,
   text measurement, font roles, keycaps and symbol drawing.
 
 At the time of this inventory there was no central component catalog or
-component-state browser. The [native gallery](ui-gallery.md) now covers buttons,
+component-state browser. The [native gallery](../../dev/ui-gallery.md) now covers buttons,
 icon buttons, fields, settings choices/disclosures/select popups, form
 validation, overlay menus/list rows, surface swatches, all four tab families,
 populated Problems/Usages/Outline and terminal panels, explorer trees, editor compositions,
 scrollbars and splitters. The
-[screenshot generator](../../src/bin/screenshot.rs) already renders real
+[screenshot generator](../../../src/bin/screenshot.rs) already renders real
 application scenarios with theme/size/scale overrides and deterministic LSP and
 terminal fixtures. That is useful existing infrastructure, not a kitchen sink.
-The [HTML Settings prototype](../../prototypes/settings.html) is a design
+The [HTML Settings prototype](settings-prototype.html) is a design
 reference, not a substitute for native component previews.
 
 ## Inventory
@@ -152,7 +152,7 @@ These are concrete design limitations, not hypothetical runtime bugs:
 
 ## Theme inventory and gaps
 
-[Theme schema and fallbacks](../../src/theme.rs) have 12 UI groups: editor,
+[Theme schema and fallbacks](../../../src/theme.rs) have 12 UI groups: editor,
 gutter, status_bar, overlay, splitter, sidebar, tab_bar, csv, button,
 image_preview, syntax, scrollbar. Older themes can omit optional fields and use
 resolved defaults. Preserve that compatibility if the schema grows.
@@ -205,7 +205,7 @@ proof none exists elsewhere. Sources:
 
 The first native development slice is now implemented on `main` behind the
 `ui-gallery` cargo feature (`just ui-gallery`).
-See [UI Gallery](ui-gallery.md) for its 78 specimens, launch/screenshot commands,
+See [UI Gallery](../../dev/ui-gallery.md) for its 78 specimens, launch/screenshot commands,
 shared production painters, and explicit remaining scope. The broader proposal
 below remains a direction, not a claim that every inventoried component is covered.
 

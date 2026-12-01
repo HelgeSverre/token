@@ -346,7 +346,7 @@ and short labels remain source-owned by the existing stage registry.
 ## Presentation transitions and ownership
 
 The intended final docking/floating primitive is specified separately in
-`docs/ui/DOCKABLE-PANEL.md` and `docs/ui/PANE-CHROME.md`. This feature consumes
+`docs/archived/ui-component-reference/DOCKABLE-PANEL.md` and `docs/archived/ui-component-reference/PANE-CHROME.md`. This feature consumes
 that contract rather than inventing another overlay manager.
 
 | State | Event | Reduction/effect | Result |
@@ -363,7 +363,7 @@ schedule frames merely to collect data. F2's old `Damage::Full` behavior is
 removed only after the runtime no longer requests it for a hidden/closed panel.
 
 `PanelId::Performance` is a candidate new enum identity with default
-`DockPosition::Right`. It consumes the agreed [Dockable panel](../ui/DOCKABLE-PANEL.md)
+`DockPosition::Right`. It consumes the agreed [Dockable panel](../archived/ui-component-reference/DOCKABLE-PANEL.md)
 contract: docked membership means it occurs exactly once in `DockLayout`; a
 floating or hidden entry occurs exactly once in `NonDockedPanels` and in no
 dock, carrying its return slot/last presentation. The shared contract owns
@@ -375,8 +375,8 @@ ship a bespoke floating overlay.
 
 ### Phase 0 — confirm the agreed contract and add static chrome helpers
 
-- Confirm the agreed [Dockable panel](../ui/DOCKABLE-PANEL.md) and
-  [Pane chrome](../ui/PANE-CHROME.md) contracts at implementation start; do not
+- Confirm the agreed [Dockable panel](../archived/ui-component-reference/DOCKABLE-PANEL.md) and
+  [Pane chrome](../archived/ui-component-reference/PANE-CHROME.md) contracts at implementation start; do not
   reopen their membership, persistence, focus or Escape product decisions.
 - Add production chrome helpers and gallery tiles for docked title/actions and
   static pane-header/footer packing. Full floating layout/painter specimens
@@ -502,5 +502,5 @@ tests that already exist. This documentation-only change adds no Rust test code.
   `src/update/dock.rs` — dock identity/state/focus/update boundaries.
 - `src/layout/chrome.rs`, `src/layout/keys.rs`, `src/view/panels.rs` — shared
   Clay geometry, typed keys, and dock paint integration.
-- `docs/ui/DOCKABLE-PANEL.md`, `docs/ui/PANE-CHROME.md` — planned generic host
+- `docs/archived/ui-component-reference/DOCKABLE-PANEL.md`, `docs/archived/ui-component-reference/PANE-CHROME.md` — planned generic host
   contract consumed by this feature.

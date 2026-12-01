@@ -34,7 +34,7 @@ It stores neither ID nor interaction. [Button](BUTTON.md) describes its
 rounding and outset-ring behavior. Context-menu machinery is the reusable
 popup precedent: `ContextMenuState` owns a `Vec<MenuItem>` and an open-time
 pixel anchor, `CursorOverlayState` owns selection/hover, and
-[overlay-surface](../../src/view/overlay_surface.rs) derives exactly the same
+[overlay-surface](../../../src/view/overlay_surface.rs) derives exactly the same
 layout for paint and hit test. That code is **not** a split-button API and has
 no way to identify a particular disclosure trigger.
 

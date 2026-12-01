@@ -26,13 +26,13 @@ to a user's font, theme, or layout configuration.
 
 Related documents define the proposed chrome primitives:
 
-- [breadcrumbs](../ui/BREADCRUMBS.md) describes the optional context bar above
+- [breadcrumbs](../archived/ui-component-reference/BREADCRUMBS.md) describes the optional context bar above
   an editor viewport.
-- [pane chrome](../ui/PANE-CHROME.md) describes the shared top and bottom
+- [pane chrome](../archived/ui-component-reference/PANE-CHROME.md) describes the shared top and bottom
   surfaces that carry document context or pane-local information.
-- [activity rail](../ui/ACTIVITY-RAIL.md) describes the future slim rail that
+- [activity rail](../archived/ui-component-reference/ACTIVITY-RAIL.md) describes the future slim rail that
   can appear on either workspace edge.
-- [dockable panel](../ui/DOCKABLE-PANEL.md) describes a panel that can move
+- [dockable panel](../archived/ui-component-reference/DOCKABLE-PANEL.md) describes a panel that can move
   between a dock and an in-window floating panel.
 - [performance panel](performance-panel.md) contains the feature plan for the
   prototype's dock/floating diagnostic content.
@@ -336,9 +336,9 @@ trial bounds.
 
 After the component docs and gallery specimens are accepted, implement the
 optional pane surfaces rather than inventing feature-local strips. This phase
-ships `PaneFooter` only; [`PaneHeader`](../ui/PANE-CHROME.md) is not adopted
+ships `PaneFooter` only; [`PaneHeader`](../archived/ui-component-reference/PANE-CHROME.md) is not adopted
 until Phase 5 alongside the dockable panel, so "pane header/footer" in
-[PROTOTYPE-COMPONENTS.md](../ui/PROTOTYPE-COMPONENTS.md#work-tracks-and-dependency-order)
+[PROTOTYPE-COMPONENTS.md](../archived/ui-component-reference/PROTOTYPE-COMPONENTS.md#work-tracks-and-dependency-order)
 is one proposed primitive family, not one atomic implementation slice.
 
 - a breadcrumb/context bar above a compatible text editor, with a thin bottom

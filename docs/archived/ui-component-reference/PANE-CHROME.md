@@ -49,9 +49,9 @@ both hosts.
 ## Representation and ownership
 
 Current Token has `Dock { position, panel_ids, active_index, is_open,
-size_logical }` in [src/panel/dock.rs](../../src/panel/dock.rs). The layout
+size_logical }` in [src/panel/dock.rs](../../../src/panel/dock.rs). The layout
 declares a `UiKey::DockHeader(position)` tab-strip header and
-`UiKey::PanelContent(active)`; [src/view/panels.rs](../../src/view/panels.rs)
+`UiKey::PanelContent(active)`; [src/view/panels.rs](../../../src/view/panels.rs)
 derives and paints panel scenes. That header is currently dock tabs, not a
 general title/action pane header, and there is no current pane footer. The
 proposed docked assembly keeps those tabs as the leading navigation; it adds
@@ -147,7 +147,7 @@ dock-header default, and it is not the same figure as the mockup's rendered
 ([mockups/PANE-CHROME.html](mockups/PANE-CHROME.html)): the mockup is a hand-set
 illustrative size chosen for visual comfort, the trace demonstrates this
 section's derivation formula with example numbers, and neither is binding
-until Phase 1 of the [visual-polish plan](../feature/editor-visual-polish.md)
+until Phase 1 of the [visual-polish plan](../../feature/editor-visual-polish.md)
 picks trial metrics from real measurement. The content rectangle is:
 
 ```text
@@ -212,7 +212,7 @@ working. No prototype hex colors enter the native contract.
 
 Measurement and paint use the same scoped font role. Existing dock-tab text
 keeps its current Code role until the separate
-[typography trial](../feature/editor-visual-polish.md) changes that measured
+[typography trial](../../feature/editor-visual-polish.md) changes that measured
 layout deliberately. Footer UI labels may use the configured UI face; numeric
 details may use the Code face with explicit measured run advances. This is a
 proposed composition, not evidence of an already-implemented font-role change.
@@ -250,11 +250,11 @@ generation checks, and floating/docking transitions.
 
 ## Evidence
 
-- [src/panel/dock.rs](../../src/panel/dock.rs) owns current dock placement and
+- [src/panel/dock.rs](../../../src/panel/dock.rs) owns current dock placement and
   active tab state.
-- [src/layout/chrome.rs](../../src/layout/chrome.rs),
-  [src/layout/keys.rs](../../src/layout/keys.rs), and
-  [src/view/panels.rs](../../src/view/panels.rs) show the current header/content
+- [src/layout/chrome.rs](../../../src/layout/chrome.rs),
+  [src/layout/keys.rs](../../../src/layout/keys.rs), and
+  [src/view/panels.rs](../../../src/view/panels.rs) show the current header/content
   split and its typed layout identity.
 - The prototype's `dock-header` and `dock-footer` are visual exploration only;
   their live/pause/reload controls and header icon are intentionally outside

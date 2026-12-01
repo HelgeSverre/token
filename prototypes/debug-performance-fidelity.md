@@ -92,7 +92,7 @@ try Inter for explorer/tab/dock labels, then tune line spacing separately. That
 tests the clearest source of the perceived improvement before considering any
 change to the text rasterizer. No native appearance settings were changed here.
 
-The follow-up [component decisions](../docs/ui/PROTOTYPE-COMPONENTS.md),
+The follow-up [component decisions](../docs/archived/ui-component-reference/PROTOTYPE-COMPONENTS.md),
 [editor polish plan](../docs/feature/editor-visual-polish.md), and
 [performance-panel plan](../docs/feature/performance-panel.md) turn this evidence
 into proposed native work. The polish plan separately derives current tab/status

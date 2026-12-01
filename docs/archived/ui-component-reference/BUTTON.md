@@ -23,7 +23,7 @@ already-derived visual state. Calling the painter must never change the model.
 
 ## Current representation and ownership
 
-**Current excerpt** — [src/view/button.rs](../../src/view/button.rs) is the
+**Current excerpt** — [src/view/button.rs](../../../src/view/button.rs) is the
 complete shared button contract.
 
 ```rust
@@ -75,15 +75,15 @@ The painter's state mapping is precise:
 make a toggle, add a boolean, or change activation behavior. Likewise,
 `Disabled` is visual only: an owner that emits an action for a disabled visual
 button has a real bug. Two representative consumers make this division visible:
-Settings passes hover-derived styles to [its form action painter](../../src/view/settings_page.rs), while terminal chrome derives its hover from
+Settings passes hover-derived styles to [its form action painter](../../../src/view/settings_page.rs), while terminal chrome derives its hover from
 `TerminalState::hovered_tab` before calling the same painter in
-[src/panels/terminal.rs](../../src/panels/terminal.rs). The other callers
-follow the same shape: the [find bar](../../src/view/find_bar.rs) paints its
+[src/panels/terminal.rs](../../../src/panels/terminal.rs). The other callers
+follow the same shape: the [find bar](../../../src/view/find_bar.rs) paints its
 active control as `Selected`, the
-[segmented control](../../src/view/segmented_control.rs) wraps the painter per
-segment, the [binary-placeholder button](../../src/view/editor_special_tabs.rs)
+[segmented control](../../../src/view/segmented_control.rs) wraps the painter per
+segment, the [binary-placeholder button](../../../src/view/editor_special_tabs.rs)
 derives hover from `HoverRegion::Button`, and the
-[gallery](../../src/view/gallery.rs) samples are visual fixtures only.
+[gallery](../../../src/view/gallery.rs) samples are visual fixtures only.
 
 ### Existing geometry and its invariants
 
@@ -103,7 +103,7 @@ one-physical-pixel outset ring at `[x-1, y-1, w+2, h+2]`, with saturating
 origins. It clips text to the original unrounded `rect`; consequently a label
 may be clipped, but paint cannot escape the button surface. The ring is
 intentionally drawn even for `0×0`, `2×2`, and `3×3` input rectangles; the
-regression tests in [button.rs](../../src/view/button.rs) lock this down.
+regression tests in [button.rs](../../../src/view/button.rs) lock this down.
 
 `button_rect(center_x, y, label, char_width, line_height, padding_h,
 padding_v)` is a convenience derivation, not text layout:
@@ -117,7 +117,7 @@ x = saturating_sub(center_x, floor(w / 2))
 
 It is safe only where the supplied average width intentionally represents the
 font; the binary-placeholder layout in
-[src/view/geometry.rs](../../src/view/geometry.rs) is its one legitimate
+[src/view/geometry.rs](../../../src/view/geometry.rs) is its one legitimate
 `char_width` caller today. Do not use it for proportional UI text, emoji, or non-ASCII labels;
 measure through `TextPainter` once and use that measurement for both visual
 placement and hit geometry.
@@ -247,7 +247,7 @@ below that reducer; it must not call `Cmd` or inspect Settings state.
 
 ## Verification vectors
 
-Existing coverage in [button.rs](../../src/view/button.rs) verifies selected
+Existing coverage in [button.rs](../../../src/view/button.rs) verifies selected
 fallback, disabled focus suppression, and tiny/zero-size ring behavior. Add
 owner-level interaction tests before claiming semantic button behavior:
 

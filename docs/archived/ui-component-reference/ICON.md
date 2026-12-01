@@ -95,7 +95,7 @@ A collapsed Problems file projects `▸` in its 8px cell and first extension gly
 in the adjacent 14px cell. If Nerd Font lacks it, its fallback codepoint (usually
 `?`, otherwise potentially `.notdef`) still stays within that second cell and
 cannot expand/move the chevron target. A one-pixel cell returns before
-rasterization. Existing [frame.rs](../../src/view/frame.rs) tests verify centered
+rasterization. Existing [frame.rs](../../../src/view/frame.rs) tests verify centered
 contained ink at scales and missing-primary glyph fallback. Add vectors for the
 7×10/14px calculation above, nonzero bearings under clip, scale 1→1.25 distinct
 cache keys, and chevron hit testing unchanged by a file icon.
@@ -127,5 +127,5 @@ not a guarantee of readable ink, and
 `color` is a resolved frame value. `resolve_icon` belongs at the view adapter
 boundary; model must not depend on fonts or a glyph cache.
 
-Sources: [frame.rs](../../src/view/frame.rs), [workspace.rs](../../src/model/workspace.rs),
-[panels.rs](../../src/view/panels.rs), [modal.rs](../../src/view/modal.rs).
+Sources: [frame.rs](../../../src/view/frame.rs), [workspace.rs](../../../src/model/workspace.rs),
+[panels.rs](../../../src/view/panels.rs), [modal.rs](../../../src/view/modal.rs).

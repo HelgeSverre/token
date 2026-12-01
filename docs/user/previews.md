@@ -12,11 +12,11 @@ the workspace root. For a standalone document, both the access boundary and the
 URL root are its containing directory. Untitled previews have no filesystem
 access. Files outside these boundaries are unavailable to the preview.
 
-For example, in `docs/ui/COMBOBOX.md`, this image and link retain their ordinary
+For example, in `docs/guide/layout.md`, this image and link retain their ordinary
 browser-relative meaning:
 
 ```markdown
-[![ComboBox](../ui/mockups/renders/COMBOBOX.png)](../ui/mockups/COMBOBOX.html)
+[![Layout](../assets/layout.png)](../reference/layout.html)
 ```
 
 Local links open existing files in the preview's attached editor group, using

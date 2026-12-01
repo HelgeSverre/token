@@ -2,8 +2,8 @@
 
 **Decision record, 2026-09-16.** The user selected the performance study as a
 direction for native editor polish and requested component specifications before
-implementation. This inventory connects the [prototype](../../prototypes/debug-performance.html),
-[fidelity findings](../../prototypes/debug-performance-fidelity.md), existing
+implementation. This inventory connects the [prototype](../../../prototypes/debug-performance.html),
+[fidelity findings](../../../prototypes/debug-performance-fidelity.md), existing
 component reference, and two implementation plans. It does not describe new
 native components as already shipped.
 
@@ -51,7 +51,7 @@ semantics; it should not be hidden in a quiet metadata strip.
 | Taller document tabs and active treatment | [Document tabs](TABS.md) | Polish the existing family. Keep stable TabId, close/save semantics, overflow, drag, and reveal behavior. |
 | Taller application-wide lower bar | [StatusBar](STATUS-BAR.md) | Polish existing height, alignment, and overflow. It remains separate from PaneFooter; the prototype's F2 button does not automatically authorize making native segments interactive. |
 | Frame/cache number, unit, and secondary description | [Label](LABEL.md) and [GroupHeader](GROUP-HEADER.md) composition | Feature-local metric readout initially. Align numeric values consistently; no general dashboard/card framework is required. |
-| Frame history and miniature stage histories | Performance time-series helpers | Start inside the [performance feature](../feature/performance-panel.md). Share pure plot geometry among its charts; promote a general TimeSeriesPlot only with another real consumer. |
+| Frame history and miniature stage histories | Performance time-series helpers | Start inside the [performance feature](../../feature/performance-panel.md). Share pure plot geometry among its charts; promote a general TimeSeriesPlot only with another real consumer. |
 | Stacked stage contribution strip | Performance accounting visualization | Feature-specific composition. This is not Progress: it does not represent completed/total work. Stage sums and measured frame boundaries must agree. |
 | Small dot plus a state label | [Icon](ICON.md), [Label](LABEL.md), optional [Badge](BADGE.md) | Reuse a labelled status accessory. A dot conveys no state without accompanying text; a count badge and a chart-series key have different meanings. |
 | Section dividers, headings, and small metadata | [GroupHeader](GROUP-HEADER.md), pane/section layout | Reuse spacing and semantic border/text roles. A border alone does not justify a new component. |
@@ -108,11 +108,11 @@ splitters, and floating hit order must consume the same solved rectangles.
 Two implementation plans can progress independently after these contracts are
 reviewed:
 
-1. [Editor visual polish](../feature/editor-visual-polish.md): establish native
+1. [Editor visual polish](../../feature/editor-visual-polish.md): establish native
    comparison fixtures; refine existing tab/status spacing; trial measured UI
    typography; test source line pitch separately; then adopt optional context
    chrome. Preserve user-selected source size and all theme palettes.
-2. [Performance panel](../feature/performance-panel.md): define one completed
+2. [Performance panel](../../feature/performance-panel.md): define one completed
    frame projection from the existing collector; share pane chrome; implement
    the right-dock body; add generic floating placement; validate actual sampling
    and observer cost. This does not wait for a global editor typography rollout.
@@ -124,14 +124,14 @@ editor integration because it changes viewport origin and needs document/symbol
 identity. Activity rails do not block either track.
 
 "Pane header/footer" names one proposed primitive family, not one atomic slice:
-[editor-visual-polish.md](../feature/editor-visual-polish.md) ships `PaneFooter`
+[editor-visual-polish.md](../../feature/editor-visual-polish.md) ships `PaneFooter`
 in Phase 4 (with breadcrumbs) and `PaneHeader` in Phase 5 (with the dockable
 panel), since a footer has no docked-vs-floating title-composition rule to
 resolve first.
 
 ## Gallery and verification
 
-The [native gallery](../dev/ui-gallery.md) remains the place to compare named
+The [native gallery](../../dev/ui-gallery.md) remains the place to compare named
 visual states in actual Token fonts and themes. Add specimens only when they
 call production helpers. The names below are planned families, not claims about
 the current specimen catalog:

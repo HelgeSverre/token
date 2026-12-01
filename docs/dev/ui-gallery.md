@@ -1,30 +1,26 @@
 # Native UI Gallery
 
 Run `just ui-gallery` from the repository. This opens an isolated native
-development window: no documents, language servers, session restore, or settings
+development window: no documents, language servers, session restore, or config
 writes. Normal builds do not include it; the launcher requires the `ui-gallery`
 Cargo feature. All build artifacts stay under `target/`.
 
 ## Current slice
 
-The catalog currently contains 77 static specimens and one interactive sandbox:
+The catalog currently contains 58 static specimens and one interactive sandbox:
 
 - `selection.interactive`: live Off/Auto/On segmented selection and a reset button.
   Click an option or Tab from the shell into the sandbox; Left/Right and Home/End
   change the selection. Tab reaches Reset, activated with Enter or Space.
   Shift+Tab reverses focus, and Escape returns to the filter without clearing it.
   Focus reveals the sandbox if scrolled out of view. Its state survives filtering
-  and theme/width changes but is never written to editor settings.
+  and theme/width changes but is never written to `config.yaml`.
 
 - Buttons: normal, hovered, pressed, focused, selected, disabled, long label.
 - Icon button: a glyph-label close action, using the standard button painter.
-- Fields: single-line unfocused/focused/selection, multiline editing, and a
-  focused overlay search header.
-- Checkboxes: off/on. Select anchors: closed/open and an open option list.
-- Settings choices: selected choice group and collapsed/expanded disclosures.
-- Form fields: a validation message paired with its input geometry.
-- A production Settings composition with typed checkbox, select and disclosure
-  presentation; visible labels no longer determine the control kind.
+- Fields: single-line unfocused/focused/selection, and a focused overlay
+  search header.
+- Select anchors: closed/open and an open option list.
 - Menus and rows: selected/hovered menu rows with shortcut keycaps and a
   separator.
 - Search Everywhere: grouped Commands and Files, and a
@@ -45,14 +41,11 @@ The catalog currently contains 77 static specimens and one interactive sandbox:
 - Terminal content: a headless session fed deterministic ANSI (prompt, SGR
   colors, bold, an OSC-8 link and a bare URL), a text selection, a hovered link
   underline and the block cursor, rendered through the dock with its tab strip.
-- Editor: seven real editor-group renders of a 28-line Rust sample: multiple
+- Editor: six real editor-group renders of a 28-line Rust sample: multiple
   cursors with a selection and matched brackets, indent guides, a collapsed
   fold, error/warning/hint diagnostics with the marks lane, a docked Find bar with match tints, and a soft-wrapped selection
   ending with a continuation-row caret. The wrap fixture preserves the same
   source text at wide/narrow widths and tests caret-to-text hit mapping.
-- Settings records: selected language-server records, the production empty
-  collection state, and an open template dropdown, including the narrow two-pane
-  Settings layout.
 - Scrollbars: vertical/horizontal, normal/hovered, end position and content fitting,
   shown in small dummy-content viewports so the thumb position has context.
   Splitters: horizontal and vertical boundaries.
@@ -84,23 +77,19 @@ move the active option, Enter/Space commits, and Escape cancels. Clicking outsid
 or losing window focus dismisses it. The list supports pointer hover, wheel
 scrolling, and scrollbar dragging. Width uses Left/Right or Home/End.
 
-The select popup and choice group share Settings geometry, and menu/list examples
-render through the production overlay surface. The gallery is not a replacement
+Menu and list examples render through the production overlay surface. The gallery is not a replacement
 for production interaction testing.
 
 Specimen dimensions are independent of row spacing: single-line fields stay
-34 logical pixels high, Settings buttons are 22 pixels high, and icon buttons
-are square. Narrow mode changes width, not scale. Each row is painted into a
+34 logical pixels high and icon buttons are square. Narrow mode changes width, not scale. Each row is painted into a
 reused local surface and clipped into the scrolling viewport, so popup anchoring
 does not flip or shift when a row reaches the window edge. Metadata and previews
 use consistent columns rather than opposite edges of a wide window. Every
 specimen sits inside a padded, darker canvas with a dotted boundary; that boundary
 also makes the specimen's hard clipping area visible. List-like fixtures show at
-least five entries. Metadata for full-width Settings
-compositions is stacked above the canvas instead of competing for horizontal room.
+least five entries.
 
-This remains an increment of the [component inventory](ui-component-inventory.md),
-not coverage of every editor component. Complex pickers, additional interactive
+The gallery does not cover every editor component. Complex pickers, additional interactive
 sandboxes and live theme editing remain subsequent slices.
 
 Chrome specimens build an isolated `AppModel` and use the real editor/dock/terminal
@@ -148,25 +137,21 @@ as Token. Run `just ui-gallery --help` for options.
   gallery composition. Reuses production font loading and raster caches.
 - `src/bin/ui_gallery.rs`: native window, input translation, theme loading, PNG
   output. No editor-state persistence.
-- `src/view/button.rs`: shared button painter, used by Settings and Find.
-- `src/view/controls.rs`: checkbox, select-anchor, field-surface, disclosure,
-  choice-group and select-popup geometry used by Settings and the gallery.
-  Production callers retain interaction state and hit geometry; this is not a
-  widget framework.
-- `src/view/overlay_surface.rs`: production menu/list and form-label rendering,
-  used directly by the gallery's static menu, row, search, and validation
-  specimens.
+- `src/view/button.rs`: shared button painter, used by Find and the gallery.
+- `src/view/controls.rs`: select-anchor and field-surface painting. Callers
+  retain interaction state and hit geometry; this is not a widget framework.
+- `src/view/overlay_surface.rs`: production menu/list rendering, used directly
+  by the gallery's static menu, row and search specimens.
 - `src/view/text_field.rs`: shared code-font field content/selection/caret.
 - `src/view/scrollbar.rs`: gallery and application scrollbar geometry/painting.
-- `src/view/section_navigation.rs`: Settings and gallery category navigation;
-  shared row/grid spacing, active state, label truncation and optional divider.
-  The gallery sidebar is itself a live use of this component.
+- `src/view/section_navigation.rs`: gallery category navigation; row/grid
+  spacing, active state, label truncation and optional divider.
 - `src/view/select.rs` and `src/model/select.rs`: select anchor, menu composition,
   measured popup hit geometry, and transient selection/scroll state. Owners commit
-  values and perform effects; the shared control does not load themes or settings.
+  values and perform effects; the shared control does not load themes or configuration.
 - `src/view/segmented_control.rs`: equal-width segment layout and themed painting.
   The owner supplies labels, selected index, and focus; painting and clicks use
-  the same rectangles. Both selection components are available outside the gallery.
+  the same rectangles.
 - `src/view/document_tabs.rs`: production document-tab painter; geometry stays in
   `src/layout/editor.rs`. `Renderer` remains the application orchestrator.
 - `src/view/gallery_chrome.rs`: isolated chrome fixtures and native-size cropping;
@@ -186,9 +171,9 @@ both production and the gallery will actually use it.
 
 ## Planned performance-study coverage
 
-The [prototype component decision record](../ui/PROTOTYPE-COMPONENTS.md) defines
-new proposed families. Six shared pane-chrome specimens are now part of the
-78-specimen catalog: title-only, optional icon/actions, overflow, hint footer,
+The archived [prototype component decision record](../archived/ui-component-reference/PROTOTYPE-COMPONENTS.md)
+defines new proposed families. Six shared pane-chrome specimens are part of the
+59-specimen catalog: title-only, optional icon/actions, overflow, hint footer,
 status/footer metadata, and narrow-footer priority. They call the ordinary
 `view::pane_chrome` helpers, but are static: no dock/float/overflow-menu interaction
 is implied. An absent footer is shown in the title-only specimen.

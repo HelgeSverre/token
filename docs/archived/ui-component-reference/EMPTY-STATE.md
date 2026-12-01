@@ -138,5 +138,5 @@ Gallery panel.bottom-empty and panel.right-empty cover static chrome only. Add f
 
 ## Evidence
 
-- [Problems derivation](../../src/update/problems.rs), [render branches](../../src/view/panels.rs), [chrome rows](../../src/layout/chrome.rs)
-- [Usages data](../../src/model/usages.rs), [async reducer](../../src/update/usages.rs), [placeholder source](../../src/panels/placeholder.rs)
+- [Problems derivation](../../../src/update/problems.rs), [render branches](../../../src/view/panels.rs), [chrome rows](../../../src/layout/chrome.rs)
+- [Usages data](../../../src/model/usages.rs), [async reducer](../../../src/update/usages.rs), [placeholder source](../../../src/panels/placeholder.rs)

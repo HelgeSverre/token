@@ -114,8 +114,8 @@ The dual-view renderer now manages both PNGs and the chapter image links.
 Reproduce the full gallery and validation with:
 
 ```sh
-npm --prefix docs/ui/mockups run render
-npm --prefix docs/ui/mockups run check
+npm --prefix docs/archived/ui-component-reference/mockups run render
+npm --prefix docs/archived/ui-component-reference/mockups run check
 ```
 
 Temporary contact sheets belong under `target/verification/ui-mockups-ide/`;

@@ -99,8 +99,8 @@ activates its row, not a badge-specific action. Unknown kind uses `Other`/`?`,
 never prior-row color. A settings viewport clip constrains a Settings badge-like
 row, but a normal overlay list requires its caller to establish clipping.
 
-Existing mapping/gallery coverage is in [overlay_surface.rs](../../src/view/overlay_surface.rs)
-and [gallery.rs](../../src/model/gallery.rs). Add exact 1.25x rectangle, opaque
+Existing mapping/gallery coverage is in [overlay_surface.rs](../../../src/view/overlay_surface.rs)
+and [gallery.rs](../../../src/model/gallery.rs). Add exact 1.25x rectangle, opaque
 alpha, r5-mask-reuse across colors, `Other` fallback, and no badge `HitTarget`
 tests.
 
@@ -123,5 +123,5 @@ A count pill needs a digit policy such as `99+`, measured width, owner clip, and
 text alternative; it cannot reuse a 16px completion slot. Token lacks a platform
 accessibility tree, so current row text must name a kind rather than color alone.
 
-Sources: [overlay_surface.rs](../../src/view/overlay_surface.rs),
-[frame.rs](../../src/view/frame.rs), [modal.rs](../../src/view/modal.rs).
+Sources: [overlay_surface.rs](../../../src/view/overlay_surface.rs),
+[frame.rs](../../../src/view/frame.rs), [modal.rs](../../../src/view/modal.rs).

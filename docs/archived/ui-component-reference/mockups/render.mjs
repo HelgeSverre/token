@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 /**
- * Render deterministic visual references for docs/ui component chapters.
+ * Render deterministic visual references for archived UI component chapters.
  *
  * Each source page owns a fixed 1200 × 760 #specimen. This script serves the
  * repository on a temporary loopback port, permits that origin only, and uses
@@ -16,7 +16,7 @@ import vm from 'node:vm';
 import { chromium } from 'playwright';
 
 const here = path.dirname(fileURLToPath(import.meta.url));
-const repositoryRoot = path.resolve(here, '../../..');
+const repositoryRoot = path.resolve(here, '../../../..');
 const renderDirectory = path.join(here, 'renders');
 const catalog = JSON.parse(await readFile(path.join(here, 'catalog.json'), 'utf8'));
 const { cssWidth, cssHeight, deviceScaleFactor } = catalog.viewport;
@@ -28,7 +28,7 @@ const args = process.argv.slice(2);
 const supportedArguments = new Set(['--check', '--update-docs', '--determinism', '--help']);
 const usage = `Usage: npm run render -- [--only ID[,ID...]] [--check] [--update-docs] [--determinism]
 
-Without --check, writes PNGs to docs/ui/mockups/renders/.
+Without --check, writes PNGs to docs/archived/ui-component-reference/mockups/renders/.
 --check validates every selected source page, its rendered bounds and its existing PNG.
 --update-docs writes the idempotent visual-reference block immediately after each H1.
 --determinism captures a fixed subset twice and compares their SHA-256 checksums.
@@ -121,7 +121,7 @@ function visualIndexSource() {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Token UI mockup gallery</title>
   <link rel="stylesheet" href="shared.css">
-  <script src="../../../prototypes/debug-performance-themes.js"></script>
+  <script src="../../../../prototypes/debug-performance-themes.js"></script>
   <script src="shared.js"></script>
   <style>
     html, body { min-inline-size: 0; }
@@ -303,7 +303,7 @@ async function readExistingPng(component, variant) {
 
 function sourceUrl(origin, component, view = 'normal') {
   const query = new URLSearchParams({ view, capture: '1' });
-  return `${origin}/docs/ui/mockups/${encodeURIComponent(component.basename)}.html?${query}`;
+  return `${origin}/docs/archived/ui-component-reference/mockups/${encodeURIComponent(component.basename)}.html?${query}`;
 }
 
 async function inspectPage(page, component) {

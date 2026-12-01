@@ -8,7 +8,7 @@
 
 ## Boundary and current representation
 
-Token has a cursor-overlay family, not a generic Popup widget. A visible popup combines shared interaction state with feature-owned payload. OverlaySpec is a borrowed render/hit-test projection, never a store. Current kinds are Completion, Hover, References, Code Actions, and Context Menu, plus debug fixtures ([model](../../src/model/ui.rs)). Signature help is a sibling float and may coexist with completion.
+Token has a cursor-overlay family, not a generic Popup widget. A visible popup combines shared interaction state with feature-owned payload. OverlaySpec is a borrowed render/hit-test projection, never a store. Current kinds are Completion, Hover, References, Code Actions, and Context Menu, plus debug fixtures ([model](../../../src/model/ui.rs)). Signature help is a sibling float and may coexist with completion.
 
 ```rust
 // Current excerpt; selected/scroll are row indices, not physical px.
@@ -149,4 +149,4 @@ feature or LSP event -> update validates owner, changes UiState -> Cmd::Redraw
 
 Production paths use glyph-backed layout_measured; monospace layout is fallback/test-only. Invalidate on payload/order, selection/scroll/docs state, caret/dwell anchor, window/viewport, scale, theme/font, and side space. Projection is O(rows); layout/paint is O(visible rows plus measured docs glyphs).
 
-**Existing tests** cover flip/clamp/spec in [view/modal.rs](../../src/view/modal.rs), drag/click/wheel in [runtime/mouse.rs](../../src/runtime/mouse.rs), and stale LSP paths in [update/lsp.rs](../../src/update/lsp.rs). **Proposed regressions:** numeric trace at 1×/2×; context menu keeps captured anchor after caret mutation; filtering sectioned rows preserves painted/clicked/Enter identity; dismiss each async kind then deliver old reply and assert nothing reappears.
+**Existing tests** cover flip/clamp/spec in [view/modal.rs](../../../src/view/modal.rs), drag/click/wheel in [runtime/mouse.rs](../../../src/runtime/mouse.rs), and stale LSP paths in [update/lsp.rs](../../../src/update/lsp.rs). **Proposed regressions:** numeric trace at 1×/2×; context menu keeps captured anchor after caret mutation; filtering sectioned rows preserves painted/clicked/Enter identity; dismiss each async kind then deliver old reply and assert nothing reappears.

@@ -213,5 +213,5 @@ text); timer scheduling scans expiring notices or uses a deadline heap.
 
 ## Evidence
 
-- [transient/status data](../../src/model/status_bar.rs), [UI ownership](../../src/model/ui.rs), [messages/reducer](../../src/messages.rs) and [src/update/ui.rs](../../src/update/ui.rs)
-- [runtime wake selection](../../src/runtime/app.rs), [status renderer](../../src/view/mod.rs)
+- [transient/status data](../../../src/model/status_bar.rs), [UI ownership](../../../src/model/ui.rs), [messages/reducer](../../../src/messages.rs) and [src/update/ui.rs](../../../src/update/ui.rs)
+- [runtime wake selection](../../../src/runtime/app.rs), [status renderer](../../../src/view/mod.rs)

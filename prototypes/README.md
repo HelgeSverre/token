@@ -29,7 +29,7 @@ resizable divider, frame-budget chart, stage sparklines, and glyph-cache summary
 The HTML uses CSS layout as a visual reference for a future native panel. It does
 not run the Rust Clay-inspired layout engine or change the application.
 
-The [component decision record](../docs/ui/PROTOTYPE-COMPONENTS.md) names the
+The [component decision record](../docs/archived/ui-component-reference/PROTOTYPE-COMPONENTS.md) names the
 proposed breadcrumbs, pane headers/footers, dockable panels, and deferred rails.
 The [native Performance plan](../docs/feature/performance-panel.md) omits the
 demo's live/pause/reload row and decorative header icon; those remain in this
@@ -51,25 +51,8 @@ See [the Study theme mapping](study-theme-mapping.md) for the native-role invent
 and the intentional choices where the visual study had more surfaces than Token's
 theme schema.
 
-## Settings
+## Settings (archived)
 
-Open [settings.html](settings.html) directly in a browser. No server, build, or
-network connection is needed. The fonts use the repository's existing assets.
-
-Following Zest's `prototypes/` approach, this is a clickable design reference,
-not an application implementation. All state is held in the browser tab.
-
-- One list and editor for all language servers. No privileged built-in entries.
-- Presets prefill an ordinary draft; every resulting field remains editable.
-- Add, edit, disable, remove, validate, save, and discard drafts.
-- Persistent Save/Cancel/Remove actions, with advanced fields collapsed initially.
-- AI providers use the same list/detail pattern and remain opt-in.
-- Preview controls switch between populated, empty, add, and missing-executable
-  states. Dark/light themes and narrower browser widths can be compared.
-
-Executable browsing and setup/connection checks are explicitly simulated. The
-configuration preview is illustrative, not an export. This does not install
-servers, read credentials, launch processes, or write Token's configuration.
-
-Deep links: `?view=lsp`, `?view=add`, `?view=empty`, `?view=missing`, `?view=ai`,
-`?view=editor`, optionally with `&theme=light`.
+The Settings prototype was archived with the Settings page it modelled. It is
+kept at
+[docs/archived/ui-component-reference/settings-prototype.html](../docs/archived/ui-component-reference/settings-prototype.html).

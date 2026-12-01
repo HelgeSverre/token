@@ -99,7 +99,7 @@ row assembly, settings-page layout, and `render_disclosure`.
 It is `Message → Update → Command →
 Render`: the painter has no mutation or input side effect. Existing modal tests
 exercise selecting the literal `Advanced` row and updates in
-[tests/modal/settings.rs](../../tests/modal/settings.rs).
+[tests/modal/settings.rs](../../../tests/modal/settings.rs).
 
 ## Invalidation, cost, and edge cases
 
@@ -154,6 +154,6 @@ inside header; and overlay `Section` remains non-selectable. Preserve gallery
 `disclosure.collapsed`/`.expanded` as static paint coverage, but do not mistake
 it for interaction coverage.
 
-Sources: [controls.rs](../../src/view/controls.rs), [settings.rs](../../src/settings.rs),
-[update/settings.rs](../../src/update/settings.rs), [settings_page.rs](../../src/view/settings_page.rs),
-[overlay_surface.rs](../../src/view/overlay_surface.rs).
+Sources: [controls.rs](../../../src/view/controls.rs), [settings.rs](../../../src/settings.rs),
+[update/settings.rs](../../../src/update/settings.rs), [settings_page.rs](../../../src/view/settings_page.rs),
+[overlay_surface.rs](../../../src/view/overlay_surface.rs).
