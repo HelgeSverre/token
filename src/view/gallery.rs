@@ -6,15 +6,14 @@ use super::controls::{
 use super::frame::RoundedRectMaskCache;
 use super::geometry::WidgetRect;
 use super::overlay_surface::{
-    self, Accessory, Anchor, Body, ChoicePresentation, Documentation, Field, FlatIndex, Header,
-    OverlaySpec, Row, RowIcon, Section, WidthRule, Zones,
+    self, Accessory, Anchor, Body, ChoicePresentation, Field, FlatIndex, Header, OverlaySpec, Row,
+    RowIcon, Section, WidthRule,
 };
 use super::scrollbar::{render_scrollbar, ScrollbarColors, ScrollbarGeometry, ScrollbarState};
 use super::{FontRole, Frame, GlyphCache, TextFieldOptions, TextFieldRenderer, TextPainter};
-use crate::completion::menu::MenuItemKind;
 use crate::editable::{EditConstraints, EditableState, Position, StringBuffer};
 use crate::model::gallery::{GalleryFocus, GalleryState, Preview, Specimen, CATEGORIES};
-use crate::model::{Rect, Span, SpanStyle, StyledText};
+use crate::model::Rect;
 use crate::theme::Theme;
 
 /// One layout snapshot drives drawing, wheel limits, and pointer handling.
@@ -86,7 +85,6 @@ fn preview_pad_x(preview: Preview) -> f32 {
         Preview::SettingsForm
             | Preview::SettingsRecords(_)
             | Preview::SearchCollection(_)
-            | Preview::CompletionDocumentation { .. }
             | Preview::Editor(_)
     ) {
         48.0
@@ -101,7 +99,6 @@ fn metadata_above(preview: Preview) -> bool {
         Preview::SettingsForm
             | Preview::SettingsRecords(_)
             | Preview::SearchCollection(_)
-            | Preview::CompletionDocumentation { .. }
             | Preview::Editor(_)
     )
 }
@@ -147,20 +144,15 @@ pub(super) fn specimen_size(preview: Preview, compact: bool) -> (f32, f32) {
         Preview::PaneChrome(_) => (popup_width, 140.0),
         Preview::Disclosure { .. } => (field_width, 22.0),
         Preview::SearchField => (popup_width, 184.0),
-        Preview::ListRow => (popup_width, 176.0),
         Preview::FormValidation => (popup_width, 96.0),
         Preview::SettingsForm => (if compact { 400.0 } else { 580.0 }, 600.0),
         Preview::SettingsRecords(_) => (if compact { 500.0 } else { 580.0 }, 600.0),
         Preview::SearchCollection(crate::model::gallery::SearchCollectionPreview::Grouped) => {
             (if compact { 500.0 } else { 580.0 }, 420.0)
         }
-        Preview::SearchCollection(
-            crate::model::gallery::SearchCollectionPreview::Loading
-            | crate::model::gallery::SearchCollectionPreview::Empty,
-        ) => (if compact { 500.0 } else { 580.0 }, 220.0),
-        Preview::CompletionDocumentation { .. } => (if compact { 500.0 } else { 580.0 }, 320.0),
-        Preview::HoverDocumentation { near_bottom: true } => (popup_width, 220.0),
-        Preview::HoverDocumentation { .. } | Preview::SignatureHelp => (popup_width, 150.0),
+        Preview::SearchCollection(crate::model::gallery::SearchCollectionPreview::Empty) => {
+            (if compact { 500.0 } else { 580.0 }, 220.0)
+        }
         Preview::MenuRows { .. } => (popup_width, 168.0),
         Preview::Chrome(
             crate::model::gallery::ChromePreview::BottomPanel
@@ -674,7 +666,6 @@ fn paint_search_collection(
     let mut state = crate::model::ui::CommandPaletteState::default();
     state.set_input(match preview {
         SearchCollectionPreview::Grouped => "render",
-        SearchCollectionPreview::Loading => "workspace",
         SearchCollectionPreview::Empty => "definitely-no-match",
     });
     match preview {
@@ -706,12 +697,6 @@ fn paint_search_collection(
             state.files = Some(files);
             state.all_selected = 2;
         }
-        SearchCollectionPreview::Loading => {
-            state.active_tab = SearchTab::Symbols;
-            state.files_available = true;
-            state.symbols.available = true;
-            state.symbols.searching = true;
-        }
         SearchCollectionPreview::Empty => {
             state.active_tab = SearchTab::All;
             state.matches.clear();
@@ -720,7 +705,6 @@ fn paint_search_collection(
                 Vec::new(),
                 PathBuf::from("/workspace/token"),
             ));
-            state.symbols.available = true;
         }
     }
     model.ui.active_modal = Some(ModalState::CommandPalette(state));
@@ -931,7 +915,6 @@ fn paint_specimen(
                 },
                 footer: None,
                 hover_row: None,
-                docs: None,
             };
             render_overlay(frame, painter, masks, theme, &overlay, size, scale);
         }
@@ -1140,7 +1123,6 @@ fn paint_specimen(
                 label,
                 match_indices: &[0, 1, 2, 3, 4],
                 detail: Some(detail),
-                detail_style: None,
                 accessory: Accessory::None,
             });
             let sections = [Section {
@@ -1166,7 +1148,6 @@ fn paint_specimen(
                 },
                 footer: None,
                 hover_row: None,
-                docs: None,
             };
             render_overlay(frame, painter, masks, theme, &overlay, size, scale);
         }
@@ -1186,7 +1167,6 @@ fn paint_specimen(
                 },
                 footer: None,
                 hover_row: None,
-                docs: None,
             };
             render_overlay(frame, painter, masks, theme, &overlay, size, scale);
             if let Some(field) = overlay_surface::layout_measured(
@@ -1222,10 +1202,9 @@ fn paint_specimen(
             let rows = [
                 Row {
                     icon: RowIcon::None,
-                    label: "Code completion",
+                    label: "Bracket matching",
                     match_indices: &[],
-                    detail: Some("Enable completion requests"),
-                    detail_style: None,
+                    detail: Some("Highlight the paired bracket"),
                     accessory: Accessory::Choices {
                         labels: &["Disabled", "Enabled"],
                         active: Some(1),
@@ -1237,7 +1216,6 @@ fn paint_specimen(
                     label: "Auto-save",
                     match_indices: &[],
                     detail: Some("When modified files are saved"),
-                    detail_style: None,
                     accessory: Accessory::Choices {
                         labels: &["Off", "Focus", "Idle", "Both"],
                         active: Some(1),
@@ -1249,7 +1227,6 @@ fn paint_specimen(
                     label: "Advanced settings",
                     match_indices: &[],
                     detail: None,
-                    detail_style: None,
                     accessory: Accessory::Choices {
                         labels: &["Reveal"],
                         active: None,
@@ -1261,7 +1238,6 @@ fn paint_specimen(
                     label: "Cursor blink",
                     match_indices: &[],
                     detail: Some("Caret animation speed"),
-                    detail_style: None,
                     accessory: Accessory::Choices {
                         labels: &["Off", "Slow", "Fast"],
                         active: Some(2),
@@ -1273,7 +1249,6 @@ fn paint_specimen(
                     label: "Indent guides",
                     match_indices: &[],
                     detail: Some("Show vertical indentation lines"),
-                    detail_style: None,
                     accessory: Accessory::Choices {
                         labels: &["Hidden", "Visible"],
                         active: Some(1),
@@ -1308,170 +1283,6 @@ fn paint_specimen(
                 },
                 footer: None,
                 hover_row: None,
-                docs: None,
-            };
-            render_overlay(frame, painter, masks, theme, &overlay, size, scale);
-        }
-        Preview::CompletionDocumentation { scrolled } => {
-            let rows = [
-                Row {
-                    icon: RowIcon::KindBadge(MenuItemKind::Method),
-                    label: "render_component",
-                    match_indices: &[0, 1, 2, 3, 4, 5],
-                    detail: Some("fn(&Theme) -> Frame"),
-                    detail_style: Some(SpanStyle::Code),
-                    accessory: Accessory::None,
-                },
-                Row {
-                    icon: RowIcon::KindBadge(MenuItemKind::Function),
-                    label: "render_overlay",
-                    match_indices: &[0, 1, 2, 3, 4, 5],
-                    detail: None,
-                    detail_style: None,
-                    accessory: Accessory::None,
-                },
-                Row {
-                    icon: RowIcon::KindBadge(MenuItemKind::Function),
-                    label: "render_gallery",
-                    match_indices: &[0, 1, 2, 3, 4, 5],
-                    detail: Some("fn(&GalleryState)"),
-                    detail_style: Some(SpanStyle::Code),
-                    accessory: Accessory::None,
-                },
-                Row {
-                    icon: RowIcon::KindBadge(MenuItemKind::Field),
-                    label: "render_cache",
-                    match_indices: &[0, 1, 2, 3, 4, 5],
-                    detail: Some("GlyphCache"),
-                    detail_style: Some(SpanStyle::Code),
-                    accessory: Accessory::None,
-                },
-                Row {
-                    icon: RowIcon::KindBadge(MenuItemKind::Module),
-                    label: "renderer",
-                    match_indices: &[0, 1, 2, 3, 4, 5],
-                    detail: Some("crate::view"),
-                    detail_style: Some(SpanStyle::Code),
-                    accessory: Accessory::None,
-                },
-            ];
-            let sections = [Section {
-                title: Some("Completions"),
-                rows: &rows,
-            }];
-            let mut docs = StyledText::default();
-            docs.push_styled(
-                "fn render_component(theme: &Theme) -> Frame\n",
-                SpanStyle::Code,
-            );
-            docs.push_str(
-                "\nRenders a component with production layout, clipping, and theme roles.\n\n",
-            );
-            docs.push_str(
-                "The returned frame uses the same geometry for painting and hit testing.",
-            );
-            docs.push_str(
-                "\n\nClipping\nContent stays within the supplied pane rectangle, including long labels and wrapped documentation.\n\n\
-                 Font roles\nCode signatures retain the configured code face. Explanatory prose uses the UI face.\n\n\
-                 Scrolling\nDocumentation scrolls independently of the completion list. Reading further does not select another item.\n\n\
-                 Theme changes\nColors come from the active resolved theme; no prototype palette is embedded in the renderer.",
-            );
-            let logical_width = rect.width / scale as f32;
-            let menu_width = if logical_width <= 500.0 { 180.0 } else { 210.0 };
-            let overlay = OverlaySpec {
-                tabs: None,
-                anchor: Anchor::Cursor {
-                    x: (rect.x + rect.width - menu_width * scale as f32) as usize,
-                    y: rect.y as usize,
-                    h: (18.0 * scale) as usize,
-                    prefer_below: true,
-                    width: WidthRule {
-                        pct: 0.0,
-                        min: menu_width,
-                        max: menu_width,
-                    },
-                },
-                header: None,
-                body: Body::List {
-                    sections: &sections,
-                    selected: FlatIndex(0),
-                    scroll: 0,
-                    max_visible: rows.len(),
-                },
-                footer: None,
-                hover_row: None,
-                docs: Some(Documentation {
-                    text: &docs,
-                    state: crate::model::ui::DocumentationState {
-                        scroll: if scrolled { 8 } else { 0 },
-                        expanded: false,
-                    },
-                }),
-            };
-            render_overlay(frame, painter, masks, theme, &overlay, size, scale);
-        }
-        Preview::HoverDocumentation { .. } | Preview::SignatureHelp => {
-            let near_bottom = matches!(
-                spec.preview,
-                Preview::HoverDocumentation { near_bottom: true }
-            );
-            let signature = if matches!(spec.preview, Preview::SignatureHelp) {
-                "render(frame: &mut Frame, theme: &Theme)"
-            } else {
-                "pub fn render_component(theme: &Theme) -> Frame"
-            };
-            let active_start = signature.find("theme").unwrap_or(0);
-            let code_spans = [Span {
-                range: active_start..active_start + "theme".len(),
-                style: SpanStyle::Accent,
-            }];
-            let zones = Zones {
-                banner: matches!(spec.preview, Preview::HoverDocumentation { .. }).then_some((
-                    overlay_surface::Severity::Info,
-                    "Production renderer",
-                    "Token",
-                )),
-                code: Some(signature),
-                code_spans: &code_spans,
-                text: Some(if matches!(spec.preview, Preview::SignatureHelp) {
-                    "Theme values are resolved before painting. (1 of 2)"
-                } else {
-                    "Uses shared layout and painter paths. Inline code and prose retain their font roles."
-                }),
-                ..Default::default()
-            };
-            let anchor_y = if near_bottom {
-                (rect.y + rect.height - 18.0 * scale as f32) as usize
-            } else {
-                rect.y as usize
-            };
-            if near_bottom {
-                frame.fill_rect_px(
-                    rect.x as usize,
-                    anchor_y,
-                    (scale.round() as usize).max(1),
-                    (18.0 * scale) as usize,
-                    theme.editor.cursor_color.to_argb_u32(),
-                );
-            }
-            let overlay = OverlaySpec {
-                tabs: None,
-                anchor: Anchor::Cursor {
-                    x: rect.x as usize,
-                    y: anchor_y,
-                    h: (18.0 * scale) as usize,
-                    prefer_below: true,
-                    width: WidthRule {
-                        pct: 0.0,
-                        min: (rect.width / scale as f32).max(240.0),
-                        max: (rect.width / scale as f32).max(240.0),
-                    },
-                },
-                header: None,
-                body: Body::Zones(zones),
-                footer: None,
-                hover_row: None,
-                docs: None,
             };
             render_overlay(frame, painter, masks, theme, &overlay, size, scale);
         }
@@ -1484,7 +1295,7 @@ fn paint_specimen(
                 frame,
                 r.x + (26.0 * scale) as usize,
                 r.y,
-                "Inlay hints",
+                "Indent guides",
                 (12.0 * scale) as f32,
                 0.0,
                 theme.overlay.text_primary.to_argb_u32(),
@@ -1575,7 +1386,6 @@ fn paint_specimen(
                     label: "Format Document",
                     match_indices: &[],
                     detail: None,
-                    detail_style: None,
                     accessory: Accessory::Keycaps(&keycaps),
                 },
                 Row {
@@ -1583,7 +1393,6 @@ fn paint_specimen(
                     label: "Rename Symbol",
                     match_indices: &[],
                     detail: None,
-                    detail_style: None,
                     accessory: Accessory::None,
                 },
                 Row {
@@ -1591,7 +1400,6 @@ fn paint_specimen(
                     label: "Go to Definition",
                     match_indices: &[],
                     detail: None,
-                    detail_style: None,
                     accessory: Accessory::None,
                 },
             ];
@@ -1601,7 +1409,6 @@ fn paint_specimen(
                     label: "Copy Path",
                     match_indices: &[],
                     detail: None,
-                    detail_style: None,
                     accessory: Accessory::None,
                 },
                 Row {
@@ -1609,7 +1416,6 @@ fn paint_specimen(
                     label: "Reveal in File Explorer",
                     match_indices: &[],
                     detail: None,
-                    detail_style: None,
                     accessory: Accessory::None,
                 },
             ];
@@ -1635,43 +1441,6 @@ fn paint_specimen(
                 },
                 footer: None,
                 hover_row: hover.then_some(FlatIndex(1)),
-                docs: None,
-            };
-            render_overlay(frame, painter, masks, theme, &overlay, size, scale);
-        }
-        Preview::ListRow => {
-            let rows = [
-                (MenuItemKind::Method, "render_component", "fn(&Theme)"),
-                (MenuItemKind::Function, "render_overlay", "fn(&OverlaySpec)"),
-                (MenuItemKind::Field, "render_cache", "GlyphCache"),
-                (MenuItemKind::Module, "renderer", "crate::view"),
-                (MenuItemKind::Type, "RenderTarget", "struct"),
-            ]
-            .map(|(kind, label, detail)| Row {
-                icon: RowIcon::KindBadge(kind),
-                label,
-                match_indices: &[0, 1, 2, 3, 4, 5],
-                detail: Some(detail),
-                detail_style: None,
-                accessory: Accessory::None,
-            });
-            let sections = [Section {
-                title: Some("Completions"),
-                rows: &rows,
-            }];
-            let overlay = OverlaySpec {
-                tabs: None,
-                anchor: menu_anchor(rect, scale),
-                header: None,
-                body: Body::List {
-                    sections: &sections,
-                    selected: FlatIndex(0),
-                    scroll: 0,
-                    max_visible: rows.len(),
-                },
-                footer: None,
-                hover_row: None,
-                docs: None,
             };
             render_overlay(frame, painter, masks, theme, &overlay, size, scale);
         }
@@ -1727,89 +1496,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn bottom_edge_hover_leaves_its_anchor_uncovered() {
-        let mut renderer = GalleryRenderer::new().unwrap();
-        let theme = Theme::default_dark();
-        let panel_background = theme.overlay.panel_background.to_argb_u32() | 0xFF00_0000;
-        for scale in [1.0, 1.5, 2.0] {
-            for compact in [false, true] {
-                let mut state = GalleryState {
-                    compact,
-                    ..Default::default()
-                };
-                state.query.insert_text("hover.documentation-bottom-edge");
-                let size = ((1100.0 * scale) as usize, (780.0 * scale) as usize);
-                let mut pixels = vec![0; size.0 * size.1];
-                let layout = renderer.render(&mut pixels, size, scale, &state, &theme);
-                assert_eq!(layout.rows.len(), 1);
-                let width = layout.rows[0].preview.width as usize;
-                let height = layout.rows[0].preview.height as usize;
-                let anchor_x = (24.0 * scale) as usize;
-                // Canvas inset + specimen height - caret height: 24 + 220 - 18.
-                let anchor_y = (226.0 * scale) as usize;
-                let tile = &renderer.specimen_buffer;
-                // Sample the caret midpoint, beyond the panel's soft shadow.
-                assert_eq!(
-                    tile[(anchor_y + (9.0 * scale) as usize) * width + anchor_x],
-                    theme.editor.cursor_color.to_argb_u32()
-                );
-                assert!(
-                    (0..anchor_y).any(|y| tile[y * width + width / 2] == panel_background),
-                    "hover card must be painted above anchor"
-                );
-                // The production shadow may extend past the panel edge.
-                assert!(
-                    (anchor_y..height).all(|y| tile[y * width + width / 2] != panel_background),
-                    "hover card must not extend below anchor"
-                );
-            }
-        }
-    }
-
-    #[test]
-    fn documentation_scroll_changes_card_but_not_completion_rows() {
-        let mut renderer = GalleryRenderer::new().unwrap();
-        for scale in [1.0, 1.5, 2.0] {
-            for compact in [false, true] {
-                let mut captures = Vec::new();
-                for id in [
-                    "completion.with-documentation",
-                    "completion.documentation-scrolled",
-                ] {
-                    let mut state = GalleryState {
-                        compact,
-                        ..Default::default()
-                    };
-                    state.query.insert_text(id);
-                    let size = ((1100.0 * scale) as usize, (800.0 * scale) as usize);
-                    let mut pixels = vec![0; size.0 * size.1];
-                    let layout =
-                        renderer.render(&mut pixels, size, scale, &state, &Theme::default_dark());
-                    assert_eq!(layout.rows.len(), 1);
-                    let width = layout.rows[0].preview.width as usize;
-                    captures.push((width, renderer.specimen_buffer.clone()));
-                }
-                assert_eq!(captures[0].0, captures[1].0);
-                assert_ne!(captures[0].1, captures[1].1, "docs must visibly scroll");
-                // The card is on the left; the right third contains menu labels
-                // and selection, but no documentation. Ignore gallery metadata.
-                let width = captures[0].0;
-                for (top, scrolled) in captures[0]
-                    .1
-                    .chunks_exact(width)
-                    .zip(captures[1].1.chunks_exact(width))
-                {
-                    assert_eq!(
-                        &top[width * 2 / 3..],
-                        &scrolled[width * 2 / 3..],
-                        "documentation scrolling must not alter the menu"
-                    );
-                }
-            }
-        }
-    }
-
-    #[test]
     fn production_compositions_render_at_compact_width_and_hidpi() {
         let mut renderer = GalleryRenderer::new().unwrap();
         let theme = Theme::default_dark();
@@ -1819,8 +1505,6 @@ mod tests {
                     s.preview,
                     Preview::Chrome(_)
                         | Preview::Editor(_)
-                        | Preview::CompletionDocumentation { .. }
-                        | Preview::HoverDocumentation { .. }
                         | Preview::SettingsRecords(_)
                         | Preview::SearchCollection(_)
                         | Preview::OverlayTabs

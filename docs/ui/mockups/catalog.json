@@ -10,7 +10,6 @@
     { "id": "COMBOBOX", "basename": "COMBOBOX", "title": "Editable ComboBox", "doc": "../COMBOBOX.md" },
     { "id": "DIALOG", "basename": "DIALOG", "title": "Dialog (modal)", "doc": "../DIALOG.md" },
     { "id": "DOCKABLE-PANEL", "basename": "DOCKABLE-PANEL", "title": "Dockable panel", "doc": "../DOCKABLE-PANEL.md" },
-    { "id": "DOCUMENTATION-CARD", "basename": "DOCUMENTATION-CARD", "title": "Documentation card", "doc": "../DOCUMENTATION-CARD.md" },
     { "id": "EDITOR-SURFACE", "basename": "EDITOR-SURFACE", "title": "Editor surface", "doc": "../EDITOR-SURFACE.md" },
     { "id": "EMPTY-STATE", "basename": "EMPTY-STATE", "title": "Empty states: feature-owned passive projections", "doc": "../EMPTY-STATE.md" },
     { "id": "FORM", "basename": "FORM", "title": "Form", "doc": "../FORM.md" },

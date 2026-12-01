@@ -112,7 +112,7 @@ const optimizedSlides = await Promise.all(
         <span>Syntax aware.</span>
         <span class="accent">Native by design.</span>
       </h1>
-      <p class="hero-desc">Token combines multi-cursor editing and split views with language-server completion, documentation, and optional inline suggestions. A native editor UI written in Rust, without Electron.</p>
+      <p class="hero-desc">Token is a text editor with multi-cursor editing, Tree-sitter syntax highlighting, and split views. A native editor UI written in Rust, without Electron.</p>
       <div class="hero-actions">
         <a href="#download" class="btn-primary">Download <span class="arrow">↓</span></a>
         <a href="https://github.com/HelgeSverre/token" class="btn-ghost" target="_blank">View source →</a>
@@ -207,15 +207,9 @@ const optimizedSlides = await Promise.all(
     </div>
     <div class="feature-card">
       <span class="feature-num">06</span>
-      <h3>Language-aware assistance</h3>
-      <p>Complete methods, read documentation, inspect diagnostics, and navigate definitions with your installed language server. Go uses gopls; Rust uses rust-analyzer.</p>
-      <div class="feature-keys"><kbd>Ctrl</kbd>+<kbd>Space</kbd> complete &nbsp; <kbd>⌘</kbd>+<kbd>B</kbd> definition</div>
-    </div>
-    <div class="feature-card">
-      <span class="feature-num">07</span>
-      <h3>Suggestions you control</h3>
-      <p>Connect an inline-suggestion provider to preview code as ghost text. Accept all of it, take one word, or dismiss it without changing your file.</p>
-      <div class="feature-keys"><kbd>Tab</kbd> accept &nbsp; <kbd>Esc</kbd> dismiss</div>
+      <h3>Diagnostics and navigation</h3>
+      <p>Inspect diagnostics, jump to definitions, find usages, rename symbols, and format with your installed language server. Go uses gopls; Rust uses rust-analyzer.</p>
+      <div class="feature-keys"><kbd>⌘</kbd>+<kbd>B</kbd> definition &nbsp; <kbd>F2</kbd> next diagnostic</div>
     </div>
   </div>
 </section>

@@ -119,14 +119,6 @@ impl SyntaxHighlights {
         self.lines.get(&line)
     }
 
-    /// Get highlight tokens for a line, or empty slice if none
-    pub fn get_line_tokens(&self, line: usize) -> &[HighlightToken] {
-        self.lines
-            .get(&line)
-            .map(|lh| lh.tokens.as_slice())
-            .unwrap_or(&[])
-    }
-
     /// Shift highlights to account for a text edit, keeping old highlights
     /// visually aligned while the background parser catches up.
     ///

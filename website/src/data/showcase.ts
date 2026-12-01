@@ -27,12 +27,8 @@ import imgCsvSplit from '../assets/screenshots/screenshot-showcase-csv-split.png
 import imgMarkdownPreview from '../assets/screenshots/screenshot-showcase-markdown-preview.png';
 import imgHtmlPreview from '../assets/screenshots/screenshot-showcase-html-preview.png';
 import imgFractalSplits from '../assets/screenshots/screenshot-showcase-fractal-splits.png';
-import imgDocumentation from '../assets/screenshots/screenshot-showcase-documentation.png';
 import imgSettings from '../assets/screenshots/screenshot-showcase-settings.png';
-import imgCompletion from '../assets/screenshots/screenshot-showcase-completion.png';
-import imgSignatureHelp from '../assets/screenshots/screenshot-showcase-signature-help.png';
 import imgDiagnostics from '../assets/screenshots/screenshot-showcase-diagnostics.png';
-import imgGhostText from '../assets/screenshots/screenshot-showcase-ghost-text.png';
 import imgFolding from '../assets/screenshots/screenshot-showcase-folding.png';
 import imgLanguageServers from '../assets/screenshots/screenshot-showcase-language-servers.png';
 import imgFileConflict from '../assets/screenshots/screenshot-file-conflict.png';
@@ -49,45 +45,6 @@ export interface ShowcaseItem {
 }
 
 export const showcase: ShowcaseItem[] = [
-  {
-    id: 'showcase-completion',
-    src: imgCompletion,
-    title: 'Completions That Know Your Code',
-    description:
-      'Explore methods for a Rust HashMap with signatures and documentation beside the selected completion. Language-server results keep their semantic ordering instead of mixing in unrelated buffer words.',
-    tags: ['LSP', 'Languages'],
-    feature: 'Ctrl+Space complete · Enter accept',
-    homepageLabel: 'Completion',
-  },
-  {
-    id: 'showcase-ghost-text',
-    src: imgGhostText,
-    title: 'Preview the Next Edit',
-    description:
-      'Inline suggestions preview several lines of code without changing your file. Accept the whole suggestion, take the next word, or cycle alternatives. Requires a configured inline-suggestion provider; the example shown is a reproducible fixture.',
-    tags: ['Inline suggestions', 'Languages'],
-    feature: 'Tab accept · ⌘+→ next word · ⌥+[ / ] alternatives',
-    homepageLabel: 'Ghost text',
-  },
-  {
-    id: 'showcase-documentation',
-    src: imgDocumentation,
-    title: 'Documentation at the Cursor',
-    description:
-      'Read signatures, syntax-highlighted examples, and formatted language-server documentation without leaving your code. Longer cards scroll and expand.',
-    tags: ['LSP', 'UI', 'Languages'],
-    feature: '⌘+⇧+D show documentation · F1 expand long cards',
-    homepageLabel: 'Documentation',
-  },
-  {
-    id: 'showcase-signature-help',
-    src: imgSignatureHelp,
-    title: 'The Right Argument, in Context',
-    description:
-      'Go signature help highlights the active parameter and explains the values a function expects. A compact calltip keeps the call and surrounding code visible, here in GitHub Light.',
-    tags: ['LSP', 'Languages', 'Themes'],
-    feature: '⌘+P signature help',
-  },
   {
     id: 'showcase-diagnostics',
     src: imgDiagnostics,

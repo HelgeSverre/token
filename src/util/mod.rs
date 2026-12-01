@@ -12,7 +12,7 @@ pub use byte_size::ByteSize;
 /// Only web URLs may be sent from rendered content to the system browser.
 pub fn is_web_url(value: &str) -> bool {
     !value.chars().any(|c| c.is_whitespace() || c.is_control())
-        && reqwest::Url::parse(value)
+        && url::Url::parse(value)
             .is_ok_and(|url| matches!(url.scheme(), "http" | "https") && url.host_str().is_some())
 }
 

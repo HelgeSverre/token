@@ -15,8 +15,6 @@ const BOOL_LABELS: &[&str] = &["Off", "On"];
 #[derive(Debug, Clone)]
 pub(crate) enum RowKind {
     AddServer,
-    AddProvider,
-    Provider(String),
     FormField(usize),
     FormChoice(usize),
     FormEnabled,
@@ -54,7 +52,6 @@ impl SettingRow {
     pub(crate) fn category(&self) -> Option<CategoryId> {
         match self.kind {
             RowKind::Preset(setting) => pages::placement(setting).map(|(category, _)| category),
-            RowKind::AddProvider | RowKind::Provider(_) => Some(CategoryId::AiProviders),
             RowKind::AddServer
             | RowKind::LspMaster
             | RowKind::ServerEnabled(_)
@@ -146,8 +143,6 @@ impl SettingRow {
     pub fn choices(&self) -> &'static [&'static str] {
         match self.kind {
             RowKind::AddServer => &["Add language server…"],
-            RowKind::AddProvider => &["Add AI provider…"],
-            RowKind::Provider(_) => &["Configure…"],
             RowKind::FormField(_) | RowKind::FormChoice(_) => &[],
             RowKind::FormEnabled => BOOL_LABELS,
             RowKind::FormAdvanced => &["Show"],
@@ -187,7 +182,7 @@ impl SettingRow {
 
     pub fn active(&self, config: &EditorConfig) -> Option<usize> {
         match &self.kind {
-            RowKind::AddServer | RowKind::AddProvider | RowKind::Provider(_) => None,
+            RowKind::AddServer => None,
             RowKind::FormField(_)
             | RowKind::FormChoice(_)
             | RowKind::FormEnabled
@@ -262,28 +257,6 @@ fn settings_rows(config: &EditorConfig) -> Vec<SettingRow> {
         .iter()
         .flat_map(|&category| pages::preference_rows(category))
         .collect();
-    rows.push(SettingRow {
-        kind: RowKind::AddProvider,
-        section: "AI",
-        name: "AI providers".into(),
-        description: "Connect an existing service or manage a local llama-server model".into(),
-    });
-    let mut providers: Vec<_> = config.completion.providers.keys().collect();
-    providers.sort_unstable();
-    for id in providers {
-        rows.push(SettingRow {
-            kind: RowKind::Provider(id.clone()),
-            section: "AI",
-            name: format!("{id} AI provider").into(),
-            description: if *id == config.completion.inline.provider {
-                "Selected for inline completion · inline suggestions have a separate enable switch"
-                    .into()
-            } else {
-                "Configure this provider; choose Save & Use to select it for inline completion"
-                    .into()
-            },
-        });
-    }
     rows.push(SettingRow {
         kind: RowKind::LspMaster,
         section: "LSP",
@@ -528,7 +501,7 @@ mod tests {
     #[test]
     fn settings_all_and_search_keep_each_category_contiguous() {
         let mut state = SettingsState::default();
-        for query in ["", "save", "format", "completion"] {
+        for query in ["", "save", "format", "indent"] {
             state.editable.set_content(query);
             state.resolve_rows();
             let sections = state.sections();
@@ -632,11 +605,9 @@ mod tests {
         let config = EditorConfig {
             cursor_blink_ms: 777,
             status_bar_font_size: 12.5,
-            hover_delay_ms: 444,
             ..EditorConfig::default()
         };
-        for d in [Setting::Blink, Setting::StatusFont, Setting::HoverDelay].map(Setting::descriptor)
-        {
+        for d in [Setting::Blink, Setting::StatusFont].map(Setting::descriptor) {
             assert_eq!(d.active(&config), None);
         }
     }
@@ -646,9 +617,9 @@ mod tests {
         use crate::view::overlay_surface::ChoicePresentation;
 
         let toggle = SettingRow {
-            kind: RowKind::Preset(Setting::CompletionEnabled),
-            section: "Completion",
-            name: "Enabled".into(),
+            kind: RowKind::Preset(Setting::Scrollbar),
+            section: "Appearance",
+            name: "Scrollbar".into(),
             description: "".into(),
         };
         let choice_with_off_label = SettingRow {

@@ -16,7 +16,6 @@ pub(crate) enum PageKind {
     Preferences,
     Formatters,
     LanguageServers,
-    AiProviders,
     Keymap,
 }
 
@@ -80,7 +79,7 @@ pages! {
     Editor => Page {
         key: "editor", label: "Editor", kind: PageKind::Preferences,
         groups: &[
-            Group { id: GroupId("editor.assistance"), title: "Editing assistance", settings: &[Setting::Surround, Setting::Brackets, Setting::Hover, Setting::HoverDelay, Setting::InlayHints] },
+            Group { id: GroupId("editor.assistance"), title: "Editing assistance", settings: &[Setting::Surround, Setting::Brackets] },
             Group { id: GroupId("editor.indentation"), title: "Indentation", settings: &[Setting::EditorConfig, Setting::IndentStyle, Setting::IndentSize, Setting::TabWidth] },
         ],
     },
@@ -97,17 +96,7 @@ pages! {
         key: "formatting", label: "Formatting", kind: PageKind::Formatters,
         groups: &[Group { id: GroupId("formatting.saving"), title: "Save behavior", settings: &[Setting::FormatOnSave, Setting::AutoSaveFormatting] }],
     },
-    Completion => Page {
-        key: "completion", label: "Completion", kind: PageKind::Preferences,
-        groups: &[
-            Group { id: GroupId("completion.general"), title: "General", settings: &[Setting::CompletionEnabled, Setting::CompletionMenu] },
-            Group { id: GroupId("completion.local"), title: "Local suggestions", settings: &[Setting::CompletionWords, Setting::CompletionMinLength] },
-            Group { id: GroupId("completion.inline"), title: "Inline suggestions", settings: &[Setting::InlineEnabled, Setting::InlineDelay, Setting::InlineSuffix] },
-            Group { id: GroupId("completion.privacy"), title: "Privacy", settings: &[Setting::InlineStatistics] },
-        ],
-    },
     LanguageServers => Page { key: "LSP", label: "Language servers", kind: PageKind::LanguageServers, groups: &[] },
-    AiProviders => Page { key: "AI", label: "AI Providers", kind: PageKind::AiProviders, groups: &[] },
     Keymap => Page { key: "keymap", label: "Keymap", kind: PageKind::Keymap, groups: &[] },
 }
 

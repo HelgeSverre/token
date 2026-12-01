@@ -1,5 +1,5 @@
 //! `FeatureSlot<P>` — one generic LSP per-feature in-flight request
-//! bookkeeping mechanism (definition, hover, references), extracted from
+//! bookkeeping mechanism (definition, references, rename, formatting), extracted from
 //! the near-identical map trios `LspManager` used to hand-roll per
 //! feature. Pure map bookkeeping — no server handles, no I/O — so it
 //! unit-tests without a process and borrow-splits cleanly from

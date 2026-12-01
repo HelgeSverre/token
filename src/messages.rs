@@ -346,13 +346,6 @@ pub enum SettingsCollectionAction {
 /// UI-specific messages (status bar, cursor blink, modals)
 #[derive(Debug, Clone)]
 pub enum UiMsg {
-    /// Scroll documentation using the runtime's measured layout.
-    PageDocumentation {
-        forward: bool,
-    },
-    /// Measured destination; changes no selection or document content.
-    DocumentationScrolled(usize),
-    ToggleDocumentation,
     /// Open or focus the docked search bar, optionally expanding replacement.
     OpenFind {
         replace: bool,
@@ -1166,8 +1159,6 @@ pub enum Msg {
     Usages(UsagesMsg),
     /// Terminal panel messages
     Terminal(TerminalMsg),
-    /// Menu completion messages (autocomplete.md Phase 1)
-    Completion(CompletionMsg),
     /// Language server messages (lsp-integration.md)
     Lsp(LspMsg),
     Formatting(FormattingMsg),
@@ -1175,54 +1166,10 @@ pub enum Msg {
     ContextMenu(ContextMenuMsg),
 }
 
-/// Language server lifecycle messages (lsp-integration.md Phase 1).
-/// Feature messages (diagnostics, definition, hover, completion) are
-/// added by later phases once there is data to route.
+/// Language server lifecycle, diagnostics, definition, rename, formatting
+/// and references messages.
 #[derive(Debug, Clone)]
 pub enum LspMsg {
-    SemaEvalResponse {
-        server_id: LspServerId,
-        root: std::path::PathBuf,
-        generation: u64,
-        output: Box<crate::lsp::document_features::EvalOutput>,
-    },
-    SemaEvalResolved {
-        document_id: crate::model::DocumentId,
-        revision: u64,
-        output: Box<crate::lsp::document_features::EvalOutput>,
-    },
-    DocumentFeatureResponse {
-        server_id: LspServerId,
-        root: std::path::PathBuf,
-        generation: u64,
-        request_id: i64,
-        result: serde_json::Value,
-        abandoned: bool,
-    },
-    DocumentFeatureResolved {
-        document_id: crate::model::editor_area::DocumentId,
-        revision: u64,
-        language: crate::syntax::LanguageId,
-        feature: crate::lsp::document_features::Feature,
-        result: serde_json::Value,
-        capabilities: Box<lsp_types::ServerCapabilities>,
-    },
-    WorkspaceSymbolProviders(Vec<crate::lsp::workspace_symbols::SymbolProvider>),
-    WorkspaceSymbolsReady {
-        request: crate::lsp::workspace_symbols::SymbolSearchRequest,
-        results: crate::lsp::workspace_symbols::SymbolResults,
-    },
-    WorkspaceSymbolsResponseFromServer {
-        server_id: LspServerId,
-        root: std::path::PathBuf,
-        generation: u64,
-        request_id: i64,
-        result: Result<
-            crate::lsp::workspace_symbols::SymbolResults,
-            crate::lsp::workspace_symbols::SymbolResponseError,
-        >,
-        abandoned: bool,
-    },
     /// Worker -> update: drives the `LspUiState` model mirror. `root`
     /// identifies which `(server_id, root)` instance changed state — the
     /// model mirror (keyed by `server_id` only) ignores it, but the
@@ -1313,86 +1260,6 @@ pub enum LspMsg {
         abandoned: bool,
     },
 
-    // ==== Hover (lsp-integration.md Phase 4) ====
-    /// User intent (keybinding / palette). `update_lsp` reads the focused
-    /// document + cursor synchronously and captures
-    /// `(document_id, revision, position)` into `Cmd::LspRequestHover`,
-    /// mirroring `GotoDefinition`'s message flow.
-    ShowHover,
-    /// Dismiss displayed and pending documentation without moving the caret.
-    DismissHover,
-    /// Mouse-dwell intent (the Zed-style hover-on-mouse feature): the
-    /// runtime fires this from `about_to_wait` once the pointer has sat
-    /// still over editor text for `hover_delay_ms`, carrying the hovered
-    /// text position rather than reading the caret. Shares
-    /// `Cmd::LspRequestHover`'s request path with `ShowHover` — only the
-    /// captured position differs.
-    ShowHoverAt {
-        line: usize,
-        col: usize,
-    },
-    /// Runtime -> update: the outcome of a `textDocument/hover` request
-    /// issued from `(document_id, revision, cursor)`. Revision- *and*
-    /// cursor-guarded: dropped if the document has been edited, or the
-    /// cursor has moved, since the request was sent — a late reply must
-    /// never open a card anchored at a position it wasn't computed for.
-    HoverResolved {
-        document_id: crate::model::editor_area::DocumentId,
-        revision: u64,
-        cursor: crate::model::editor::Position,
-        outcome: HoverOutcome,
-    },
-    /// Worker -> runtime only: the raw response (or discard-worthy
-    /// supersession) to a `textDocument/hover` request, keyed by
-    /// `(server_id, root, request_id)` — the runtime's `LspManager` looks
-    /// up the request's `(document_id, revision, cursor)` context (only it
-    /// has that mapping) and translates this into `HoverResolved` before
-    /// `update()` ever sees it, mirroring `DefinitionResponseFromServer`.
-    /// Never reaches `update_lsp` in practice, but the match must stay
-    /// exhaustive.
-    HoverResponseFromServer {
-        server_id: LspServerId,
-        root: std::path::PathBuf,
-        request_id: i64,
-        /// Already reduced to plaintext (markdown lightly stripped) by
-        /// `lsp::client::parse_hover_result` — `None` for a `null` or
-        /// unparseable result, matching the definition parser's
-        /// permissive-and-collapsed handling.
-        content: Option<crate::model::StyledText>,
-        abandoned: bool,
-    },
-
-    // ==== Signature help ====
-    /// User intent (keybinding / palette): request `textDocument/
-    /// signatureHelp` at the caret with `triggerKind: Invoked`.
-    ShowSignatureHelp,
-    /// Worker -> update: the `signatureHelpProvider` trigger and retrigger
-    /// characters a server advertised, sent right after
-    /// `ServerCompletionTriggers` (both empty clears the mirror entry).
-    ServerSignatureTriggers {
-        server_id: LspServerId,
-        trigger: Vec<String>,
-        retrigger: Vec<String>,
-    },
-    /// Runtime -> update: a `textDocument/signatureHelp` reply, already
-    /// flattened to `SignatureHelpState` by the interception pass.
-    /// Revision-guarded; `help: None` (or no signatures) closes the float.
-    SignatureHelpResolved {
-        document_id: crate::model::editor_area::DocumentId,
-        revision: u64,
-        cursor: crate::model::editor::Position,
-        help: Option<crate::model::SignatureHelpState>,
-    },
-    /// Worker -> runtime only: the raw `textDocument/signatureHelp`
-    /// response, keyed like `HoverResponseFromServer`.
-    SignatureHelpResponseFromServer {
-        server_id: LspServerId,
-        root: std::path::PathBuf,
-        request_id: i64,
-        help: Option<Box<lsp_types::SignatureHelp>>,
-        abandoned: bool,
-    },
-
     // ==== Rename symbol ====
     /// User intent (Shift+F6 / palette): rename the symbol under the caret.
     /// Runs `textDocument/prepareRename` first when the server supports
@@ -1408,7 +1275,7 @@ pub enum LspMsg {
         placeholder: Option<String>,
     },
     /// Worker -> runtime only: the raw `textDocument/prepareRename`
-    /// response, keyed like `HoverResponseFromServer`.
+    /// response, keyed like `DefinitionResponseFromServer`.
     PrepareRenameResponseFromServer {
         server_id: LspServerId,
         root: std::path::PathBuf,
@@ -1432,40 +1299,8 @@ pub enum LspMsg {
         abandoned: bool,
     },
 
-    // ==== Code actions ====
-    /// User intent (Alt+Enter / palette): `textDocument/codeAction` for
-    /// the active selection (or the caret) of the focused document.
-    ShowCodeActions,
-    /// Enter on a popup row / a row click — applies or executes
-    /// `ui.code_action_list[index]` and dismisses the popup. Routed
-    /// through `update()` like `ActivateReference`.
-    ActivateCodeAction {
-        index: usize,
-    },
-    /// Runtime -> update: the outcome of a `textDocument/codeAction`
-    /// request, revision- and cursor-guarded like `ReferencesResolved`
-    /// (and reusing `ReferencesOutcome` for the gate/timeout statuses).
-    /// `actions` is empty unless `outcome` is `Found`.
-    CodeActionsResolved {
-        document_id: crate::model::editor_area::DocumentId,
-        revision: u64,
-        cursor: crate::model::editor::Position,
-        actions: Vec<crate::model::CodeActionItem>,
-        outcome: ReferencesOutcome,
-    },
-    /// Worker -> runtime only: the raw `textDocument/codeAction` response,
-    /// already flattened to `CodeActionItem`s, keyed like
-    /// `HoverResponseFromServer`.
-    CodeActionsResponseFromServer {
-        server_id: LspServerId,
-        root: std::path::PathBuf,
-        request_id: i64,
-        actions: Vec<crate::model::CodeActionItem>,
-        abandoned: bool,
-    },
-
     /// Worker -> runtime only: the raw `textDocument/formatting` /
-    /// `rangeFormatting` response, keyed like `HoverResponseFromServer`.
+    /// `rangeFormatting` response, keyed like `DefinitionResponseFromServer`.
     FormattingResponseFromServer {
         server_id: LspServerId,
         root: std::path::PathBuf,
@@ -1478,7 +1313,7 @@ pub enum LspMsg {
     /// User intent (Alt+F7 / Alt+Cmd+F7 / palette). `update_lsp` reads the
     /// focused document + cursor synchronously and captures
     /// `(document_id, revision, position)` into `Cmd::LspRequestReferences`,
-    /// mirroring `ShowHover`'s message flow.
+    /// mirroring `GotoDefinition`'s message flow.
     FindReferences,
     /// Persistent grouped results, distinct from the Show Usages popup.
     FindUsagesInPanel,
@@ -1486,14 +1321,13 @@ pub enum LspMsg {
     /// `ui.reference_list[index]` and dismisses the popup. Routed through
     /// `update()` (rather than called directly) because the popup's
     /// activation is driven from `runtime::input`/`runtime::mouse`, which
-    /// only see this crate's `pub` surface — mirrors
-    /// `CompletionMsg::AcceptMenuItem`.
+    /// only see this crate's `pub` surface.
     ActivateReference {
         index: usize,
     },
     /// Runtime -> update: the outcome of a `textDocument/references`
     /// request issued from `(document_id, revision, cursor)`. Revision-
-    /// and cursor-guarded exactly like `HoverResolved`. `items` is built
+    /// and cursor-guarded. `items` is built
     /// runtime-side (it may read unopened files off disk for previews —
     /// `update()` must not do I/O) and is empty unless `outcome` is
     /// `Found`.
@@ -1507,7 +1341,7 @@ pub enum LspMsg {
     },
     /// Worker -> runtime only: the raw response (or discard-worthy
     /// supersession) to a `textDocument/references` request, keyed by
-    /// `(server_id, root, request_id)` — mirrors `HoverResponseFromServer`.
+    /// `(server_id, root, request_id)` — mirrors `DefinitionResponseFromServer`.
     /// Never reaches `update_lsp` in practice, but the match must stay
     /// exhaustive.
     ReferencesResponseFromServer {
@@ -1516,81 +1350,6 @@ pub enum LspMsg {
         request_id: i64,
         locations: Vec<lsp_types::Location>,
         abandoned: bool,
-    },
-
-    // ==== Completion (lsp-integration.md Phase 5) ====
-    /// Worker -> update: the trigger characters a server advertised in its
-    /// `completionProvider` capabilities, sent once right after the
-    /// `initialize` response is parsed (empty clears any previous entry).
-    /// The model mirror keeps them keyed by server id so
-    /// `update/completion.rs` can keep the menu open across a trigger
-    /// character (`.`) and tag the re-request with it — information only
-    /// the protocol layer has at parse time.
-    ServerCompletionTriggers {
-        server_id: LspServerId,
-        characters: Vec<String>,
-    },
-    /// Worker -> runtime only: the raw response to a
-    /// `textDocument/completion` request, keyed by `(server_id, root,
-    /// request_id)` — mirrors `HoverResponseFromServer`. `is_incomplete`
-    /// is `CompletionList.isIncomplete` (false for a bare item array per
-    /// spec: an array response is always complete).
-    CompletionResponseFromServer {
-        server_id: LspServerId,
-        root: std::path::PathBuf,
-        request_id: i64,
-        items: Vec<lsp_types::CompletionItem>,
-        is_incomplete: bool,
-        abandoned: bool,
-    },
-    /// Runtime -> update: a completion response survived supersession and
-    /// staleness guards and was converted into menu items. Revision-guarded
-    /// again in `update/completion.rs` against the *menu's* revision — a
-    /// keystroke between request and response bumps both.
-    CompletionResolved {
-        document_id: crate::model::editor_area::DocumentId,
-        session: crate::completion::session::SessionId,
-        position: lsp_types::Position,
-        revision: u64,
-        items: Vec<crate::completion::menu::MenuItem>,
-        is_incomplete: bool,
-    },
-    /// Worker -> runtime only: the raw response to a
-    /// `completionItem/resolve` request — mirrors
-    /// `CompletionResponseFromServer`. `None` for a null/unparseable
-    /// result (the deferred accept then proceeds with what was known).
-    /// Boxed: `CompletionItem` is a very large struct (dozens of optional
-    /// fields) and would otherwise balloon every `LspMsg`.
-    ResolveResponseFromServer {
-        server_id: LspServerId,
-        root: std::path::PathBuf,
-        request_id: i64,
-        item: Option<Box<lsp_types::CompletionItem>>,
-        abandoned: bool,
-    },
-    /// Runtime -> update: a `completionItem/resolve` round trip finished
-    /// (or, for a deferred accept, timed out / failed — the extra fields
-    /// are then empty and accept proceeds with what the original item
-    /// carried). `candidate` echoes the stable candidate the resolve was
-    /// issued for; `update/completion.rs` merges the fields into that item
-    /// and applies the accept only if one is still pending on it.
-    CompletionItemResolved {
-        document_id: crate::model::editor_area::DocumentId,
-        revision: u64,
-        candidate: crate::completion::session::CandidateId,
-        detail: Option<String>,
-        documentation: Option<crate::model::StyledText>,
-        additional_text_edits: Vec<(lsp_types::Range, String)>,
-    },
-    /// Worker -> update: the server asked us to apply a `WorkspaceEdit`
-    /// (`workspace/applyEdit`, a server -> client *request*). `update_lsp`
-    /// applies it and answers through `Cmd::LspRespondToServer`.
-    ApplyEditRequested {
-        server_id: LspServerId,
-        root: std::path::PathBuf,
-        request_id: serde_json::Value,
-        edit: Box<lsp_types::WorkspaceEdit>,
-        label: Option<String>,
     },
 }
 
@@ -1605,18 +1364,6 @@ pub enum ReferencesOutcome {
     NotSupported,
     NoResult,
     TimedOut,
-}
-
-/// The result of a `textDocument/hover` request, distinguishing the two
-/// status transients the design doc calls for from an actual result. A
-/// server that supports hover but genuinely has nothing to say for this
-/// position (`result: null`) is `Content(None)`, not `NoResult` — the card
-/// can still open showing diagnostics-only content in that case.
-#[derive(Debug, Clone)]
-pub enum HoverOutcome {
-    Content(Option<crate::model::StyledText>),
-    StillIndexing,
-    NotSupported,
 }
 
 /// The result of a `textDocument/definition` request, distinguishing the
@@ -1638,65 +1385,6 @@ pub enum DefinitionOutcome {
     StillIndexing,
     NotSupported,
     NoResult,
-}
-
-/// Menu completion messages (autocomplete.md Phase 1: "words + snippets,
-/// fully offline"; lsp-integration.md Phase 5 adds the LSP source) and the
-/// inline-suggestion messages of Phase 2.
-#[derive(Debug, Clone)]
-pub enum CompletionMsg {
-    /// Speculative directory listing; request identity is checked on arrival.
-    PathsReady {
-        request: std::sync::Arc<crate::completion::path::PathRequest>,
-        result: Result<crate::completion::path::PathResults, String>,
-    },
-    /// Ordered background statistics persistence completed; errors are non-modal.
-    InlineStatisticsSaved(Result<(), String>),
-    /// Ask for a ghost-text suggestion now (`explicit`) or after the
-    /// debounce.
-    TriggerInline {
-        explicit: bool,
-    },
-    /// Insert all, the leading word run, or the next line of visible ghost text.
-    AcceptInline(crate::completion::inline::AcceptGranularity),
-    /// Choose another visible alternative without changing the document.
-    CycleInline {
-        forward: bool,
-    },
-    /// Escape while ghost text is visible.
-    DismissInline,
-    /// The runtime's debounce elapsed for this document/revision.
-    InlineDeadlineFired {
-        snapshot: crate::completion::inline::RequestSnapshot,
-        explicit: bool,
-    },
-    /// Background context collection completed; validate identity before HTTP.
-    InlineContextReady {
-        job: Box<crate::completion::provider::InlineJob>,
-        root: Option<std::path::PathBuf>,
-    },
-    /// The completion worker produced ordered, post-processed alternatives.
-    InlineReady {
-        snapshot: crate::completion::inline::RequestSnapshot,
-        texts: Vec<String>,
-    },
-    /// The completion worker failed; never modal.
-    InlineFailed {
-        snapshot: crate::completion::inline::RequestSnapshot,
-        error: String,
-    },
-    /// Ctrl+Space or any other explicit-trigger binding.
-    TriggerMenu,
-    MenuNext,
-    MenuPrev,
-    /// PageUp/PageDown while the menu is visible — jumps by a full visible
-    /// window (8 rows), wrapping like MenuNext/MenuPrev.
-    MenuPageUp,
-    MenuPageDown,
-    /// Enter/Tab while the menu is visible.
-    AcceptMenuItem,
-    /// Escape, or any dismiss-causing edit/cursor-move.
-    Dismiss,
 }
 
 // Convenience constructors for common messages

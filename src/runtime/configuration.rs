@@ -109,8 +109,6 @@ pub(super) fn prepare_resource(
             fs::create_dir_all(&logs).with_context(|| format!("Creating {}", logs.display()))?;
             latest_log_file(&logs)?.context("No log file is available yet")
         }
-        ConfigResource::InlineStatistics => super::inline_statistics::update(config_dir, None)
-            .context("Could not open inline completion statistics"),
     }
 }
 
@@ -163,7 +161,6 @@ mod tests {
         let config: token::config::EditorConfig =
             serde_yaml::from_str(&fs::read_to_string(&path).unwrap()).unwrap();
         assert!(config.lsp.enabled);
-        assert!(!config.lsp.inlay_hints);
         for content in ["# keep my comments\nlsp:\n  enabled: false\n", ""] {
             fs::write(&path, content).unwrap();
             prepare_resource(resource, Some(dir.path())).unwrap();

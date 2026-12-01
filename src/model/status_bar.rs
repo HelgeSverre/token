@@ -27,8 +27,6 @@ pub enum SegmentId {
     /// Language server for the focused document's language (e.g.
     /// "rust-analyzer: ready"), hidden when the language has no server.
     LspServer,
-    /// Inline provider request progress, hidden when no request is running.
-    InlineSuggestion,
     TextPolicy,
 }
 
@@ -103,7 +101,6 @@ impl StatusSegment {
             | SegmentId::LineCount
             | SegmentId::CaretCount
             | SegmentId::Diagnostics
-            | SegmentId::InlineSuggestion
             | SegmentId::TextPolicy
             | SegmentId::LspServer => SegmentPosition::Right,
         };
@@ -159,8 +156,6 @@ impl StatusBar {
                 // Right segments
                 StatusSegment::new(SegmentId::Diagnostics, SegmentContent::Empty).with_priority(70),
                 StatusSegment::new(SegmentId::LspServer, SegmentContent::Empty).with_priority(65),
-                StatusSegment::new(SegmentId::InlineSuggestion, SegmentContent::Empty)
-                    .with_priority(66),
                 StatusSegment::new(SegmentId::CaretCount, SegmentContent::Empty).with_priority(45),
                 StatusSegment::new(SegmentId::TextPolicy, SegmentContent::Empty).with_priority(35),
                 StatusSegment::new(SegmentId::Selection, SegmentContent::Empty).with_priority(40),
@@ -423,27 +418,6 @@ pub fn sync_status_bar(model: &mut AppModel) {
         .ui
         .status_bar
         .update_segment(SegmentId::TextPolicy, text_policy);
-    let inline_content = if model.ui.completion.inline_in_flight
-        && model
-            .editor_area
-            .focused_editor()
-            .is_some_and(|editor| editor.is_plain_text_mode())
-    {
-        SegmentContent::Text(
-            if model.ui.cursor_visible {
-                "◌ Inline"
-            } else {
-                "◍ Inline"
-            }
-            .to_owned(),
-        )
-    } else {
-        SegmentContent::Empty
-    };
-    model
-        .ui
-        .status_bar
-        .update_segment(SegmentId::InlineSuggestion, inline_content);
     // Image mode: show image-specific info in status bar
     if let Some(image_state) = model
         .editor_area

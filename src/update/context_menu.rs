@@ -25,8 +25,7 @@ pub(super) fn update_context_menu(model: &mut AppModel, msg: ContextMenuMsg) -> 
 }
 
 /// Guard: don't open while a modal is active, or another cursor overlay is
-/// already open (close the old one first, matching Completion's re-open
-/// behavior) — Phase 2's checklist.
+/// already open (close the old one first) — Phase 2's checklist.
 fn open_menu(
     model: &mut AppModel,
     target: ContextMenuTarget,
@@ -36,16 +35,9 @@ fn open_menu(
         return None;
     }
     let menu = ContextMenuState::new(model, &target, anchor);
-    // Another cursor overlay already open -> close it first (Phase 2's
-    // guard, matching the mouse click-away path at
-    // `runtime/mouse.rs::handle_mouse_press`): a sibling left populated
-    // but unrendered would otherwise be mistaken for still-open by
-    // whatever reads it next (e.g. completion re-triggering on the next
-    // edit via `sync_after_document_edit`'s `menu_open` check).
-    model.ui.completion.completion_menu = None;
-    model.ui.hover_card = None;
+    // The usages popup shares the cursor overlay slot; close it first so its
+    // rows are never left populated but unrendered.
     model.ui.reference_list = None;
-    model.ui.code_action_list = None;
     let mut overlay = CursorOverlayState::new(CursorOverlayKind::ContextMenu);
     overlay.selected = menu.initial_selection();
     model.ui.cursor_overlay = Some(overlay);
@@ -55,7 +47,7 @@ fn open_menu(
 
 /// Shift+F10 / `CommandId::ShowContextMenu`: open the editor menu for the
 /// live cursor/selection state, anchored at the text caret rect (the same
-/// geometry the caret and completion popup use) instead of a click point —
+/// geometry the caret uses) instead of a click point —
 /// context-menu.md's "Keyboard Trigger".
 ///
 /// `clipboard_has_content` is resolved by the caller: `App::
@@ -203,29 +195,13 @@ mod tests {
     }
 
     #[test]
-    fn open_menu_closes_a_sibling_completion_popup_left_open() {
-        // Phase 2's guard: opening the context menu while another cursor
-        // overlay (e.g. completion, reachable via Shift+F10 passthrough)
-        // is already open must close the sibling's state too, not just
-        // overwrite `cursor_overlay` — otherwise `completion_menu` stays
-        // populated but unrendered and `sync_after_document_edit` treats
-        // completion as still open on the next edit.
+    fn open_menu_closes_a_sibling_usages_popup_left_open() {
+        // Opening the context menu while the usages popup is already open
+        // must clear the sibling's rows too, not just overwrite
+        // `cursor_overlay`.
         let mut model = AppModel::new(800, 600, 1.0);
-        let document_id = model.document().id.unwrap();
-        model.ui.completion.completion_menu = Some(crate::completion::menu::CompletionMenuState {
-            identity: crate::completion::menu::MenuIdentity::default(),
-            document_id,
-            revision: 0,
-            query_start: crate::model::Cursor::at(0, 0),
-            query: String::new(),
-            items: vec![],
-            filtered: vec![],
-            is_incomplete: false,
-            pending_resolve: None,
-            context: Default::default(),
-            selection_changed: false,
-        });
-        model.ui.cursor_overlay = Some(CursorOverlayState::new(CursorOverlayKind::Completion));
+        model.ui.reference_list = Some(Vec::new());
+        model.ui.cursor_overlay = Some(CursorOverlayState::new(CursorOverlayKind::References));
 
         let target = ContextMenuTarget::FileTreeItem {
             path: "/tmp/x".into(),
@@ -234,8 +210,8 @@ mod tests {
         open_menu(&mut model, target, (0, 0, 0));
 
         assert!(
-            model.ui.completion.completion_menu.is_none(),
-            "the sibling completion popup's state must be cleared, not just overwritten"
+            model.ui.reference_list.is_none(),
+            "the sibling usages popup's state must be cleared, not just overwritten"
         );
         assert_eq!(
             model.ui.cursor_overlay.map(|s| s.kind),

@@ -367,8 +367,6 @@ fn all_bundled_themes_clear_overlay_text_contrast() {
                 overlay.severity_warning_text,
                 panel,
             ),
-            ("severity_info_text", overlay.severity_info_text, panel),
-            ("severity_hint_text", overlay.severity_hint_text, panel),
         ];
 
         for (label, fg, ground) in checks {

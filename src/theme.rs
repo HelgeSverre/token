@@ -619,11 +619,6 @@ fn resolve_overlay_theme(
         let ground = banner_ground(severity_warning);
         ensure_min_contrast(severity_warning, ground, max_contrast_pole(ground), 4.5)
     });
-    let severity_info_text = parsed(&data.severity_info_text)?.unwrap_or_else(|| {
-        let ground = banner_ground(severity_info);
-        ensure_min_contrast(severity_info, ground, max_contrast_pole(ground), 4.5)
-    });
-    let severity_hint_text = parsed(&data.severity_hint_text)?.unwrap_or(text_dim);
 
     Ok(OverlayTheme {
         border,
@@ -655,8 +650,6 @@ fn resolve_overlay_theme(
         severity_hint,
         severity_error_text,
         severity_warning_text,
-        severity_info_text,
-        severity_hint_text,
     })
 }
 
@@ -711,10 +704,6 @@ pub struct EditorThemeData {
     pub secondary_cursor_color: Option<String>,
     #[serde(default)]
     pub bracket_match_background: Option<String>,
-    /// Inline suggestion (ghost text) colour; derived from the foreground
-    /// and background when absent.
-    #[serde(default)]
-    pub ghost_text: Option<String>,
     /// Indentation guide color; derived from editor colors when absent.
     #[serde(default)]
     pub indent_guide: Option<String>,
@@ -802,10 +791,6 @@ pub struct OverlayThemeData {
     pub severity_error_text: Option<String>,
     #[serde(default)]
     pub severity_warning_text: Option<String>,
-    #[serde(default)]
-    pub severity_info_text: Option<String>,
-    #[serde(default)]
-    pub severity_hint_text: Option<String>,
 }
 
 /// Splitter bar colors (all optional for backward compatibility)
@@ -995,7 +980,6 @@ pub struct EditorTheme {
     pub secondary_cursor_color: Color,
     /// Background color for matching bracket highlight
     pub bracket_match_background: Color,
-    pub ghost_text: Color,
     /// Vertical indentation guides, optionally translucent.
     pub indent_guide: Color,
 }
@@ -1061,8 +1045,6 @@ pub struct OverlayTheme {
     pub severity_hint: Color,
     pub severity_error_text: Color,
     pub severity_warning_text: Color,
-    pub severity_info_text: Color,
-    pub severity_hint_text: Color,
 }
 
 impl OverlayTheme {
@@ -1098,8 +1080,6 @@ impl OverlayTheme {
             severity_hint: Color::rgb(0x8D, 0x91, 0x98),
             severity_error_text: Color::rgb(0xE8, 0xA0, 0xA0),
             severity_warning_text: Color::rgb(0xE0, 0xC8, 0x80),
-            severity_info_text: Color::rgb(0xA0, 0xCC, 0xFF),
-            severity_hint_text: Color::rgb(0x8D, 0x91, 0x98),
         }
     }
 }
@@ -1526,14 +1506,6 @@ impl Theme {
                 .map(|s| Color::from_hex(s))
                 .transpose()?
                 .unwrap_or(Color::rgba(0x58, 0xA6, 0xFF, 0x40)),
-            ghost_text: match data.ui.editor.ghost_text.as_ref() {
-                Some(s) => Color::from_hex(s)?,
-                None => mix(
-                    Color::from_hex(&data.ui.editor.foreground)?,
-                    Color::from_hex(&data.ui.editor.background)?,
-                    0.55,
-                ),
-            },
             indent_guide: match data.ui.editor.indent_guide.as_ref() {
                 Some(s) => Color::from_hex(s)?,
                 None => mix(
@@ -2022,7 +1994,6 @@ impl Theme {
                         selection_background: Color::rgb(0x26, 0x4F, 0x78),
                         secondary_cursor_color: Color::rgba(0xFF, 0xFF, 0xFF, 0x80),
                         bracket_match_background: Color::rgba(0x58, 0xA6, 0xFF, 0x40),
-                        ghost_text: Color::rgb(0x80, 0x80, 0x80),
                         indent_guide: Color::rgb(0x39, 0x39, 0x39),
                     },
                     gutter: GutterTheme {

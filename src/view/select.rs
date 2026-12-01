@@ -86,7 +86,6 @@ impl Select<'_> {
                 label,
                 match_indices: &[],
                 detail: None,
-                detail_style: None,
                 accessory: if i == self.selected {
                     Accessory::Check
                 } else {
@@ -126,7 +125,6 @@ impl Select<'_> {
             },
             footer: None,
             hover_row,
-            docs: None,
         };
         Some(f(&spec, &viewport))
     }

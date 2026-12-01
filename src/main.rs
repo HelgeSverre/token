@@ -161,7 +161,6 @@ mod tests {
             soft_wrap: false,
             wrap_cache: token::wrap::WrapCache::new(),
             folds: Default::default(),
-            ghost_text: Default::default(),
             overview_cache: Default::default(),
         };
         let editor_area = EditorArea::single_document(document, editor);
@@ -770,7 +769,6 @@ mod tests {
             soft_wrap: false,
             wrap_cache: token::wrap::WrapCache::new(),
             folds: Default::default(),
-            ghost_text: Default::default(),
             overview_cache: Default::default(),
         };
         let editor_area = EditorArea::single_document(document, editor);

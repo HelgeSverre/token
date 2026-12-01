@@ -6,6 +6,40 @@ All notable changes to Token are documented in this file.
 
 ## Unreleased
 
+### Removed
+
+Token returns to being a text editor: multi-cursor editing, Tree-sitter syntax
+highlighting, split views and fast rendering. The features below are gone from
+the application, not hidden behind a setting. The previous implementation is
+preserved on the `snapshot/before-ai-removal` branch.
+
+- Remove AI inline suggestions: ghost text, partial and full acceptance,
+  alternative cycling, the llama.cpp, Ollama, OpenAI-compatible, Mistral and
+  Tabby providers, the managed local server, prompt and context collection,
+  local suggestion statistics, and the **AI Providers** settings page.
+- Remove the completion menu and every source behind it: language-server
+  completion, buffer words, snippets and file-path suggestions, together with
+  the **Completion** settings page.
+- Remove language-server hover cards (keyboard and mouse), signature help, code
+  actions, code lens, semantic tokens, inlay hints and Sema evaluation output.
+- Remove workspace-symbol search. Search Everywhere now has the All, Commands
+  and Files tabs; the `@` prefix is no longer special.
+- Remove the related commands and default shortcuts: Ctrl+Space, Alt+\,
+  Cmd+Shift+D (Show Hover), Cmd+P (Signature Help), Alt+Enter (Code Actions),
+  and the Tab, Escape, Cmd+Right, Alt+[ and Alt+] bindings that applied while
+  a suggestion or menu was visible.
+- Remove the `completion` configuration block and the `hover_on_mouse`,
+  `hover_delay_ms` and `lsp.inlay_hints` settings. Existing `config.yaml` files
+  that still contain them load normally; the keys are ignored and left in place
+  when Token saves. Bindings in `keymap.yaml` that name a removed command or
+  condition are skipped, and the rest of the file keeps working.
+
+Language servers remain for diagnostics and the Problems panel, Go to
+Definition with jump history, Show Usages and Find Usages, Rename Symbol, and
+document or selection formatting. External command formatters, the Language
+servers and Formatting settings pages, and the automation and MCP interface for
+external tools are unchanged.
+
 ### Interface
 
 - Replace the debug F2 performance overlay with a Performance panel (debug
@@ -21,10 +55,9 @@ All notable changes to Token are documented in this file.
   keeps its header.
 
 - Keep cursor-line, status-bar and Problems-panel redraws independent when
-  combined. Limit cursor movement, text edits and ghost-text changes to affected
-  panes; completion and signature-help popups no longer force full-window
-  repaints on cursor blink. Preserve popup backgrounds and shadows across
-  movement, updates and dismissal.
+  combined. Limit cursor movement and text edits to affected panes; the usages
+  popup no longer forces full-window repaints on cursor blink. Preserve popup
+  backgrounds and shadows across movement, updates and dismissal.
 - Prepare only visible Problems rows instead of copying the entire diagnostic
   list on each repaint, and skip dock/tree layout preparation on narrow redraws.
 
@@ -53,15 +86,6 @@ All notable changes to Token are documented in this file.
 - Give document tabs a 32-logical-pixel minimum height without increasing code
   line spacing or dock, terminal and preview headers. Larger fonts retain the
   space they need, including at fractional display scales.
-
-### Completion
-
-- Make completion-menu navigation, acceptance and dismissal rebindable through
-  the normal keymap. Completion acceptance now rejects malformed, overlapping or
-  unsupported multi-cursor language-server edits instead of silently dropping
-  required edits; rejected commit-character completions still insert the typed
-  character once. Delayed resolutions cannot edit a tab or pane the user has
-  left, and language-server ranges remain aligned while refining a prefix.
 
 ### Platform integration
 
@@ -94,12 +118,6 @@ All notable changes to Token are documented in this file.
   requests, retaining shared snapshots when LSP synchronization also needs text.
 - Stream case-sensitive Unicode literal Find queries and avoid retaining
   out-of-selection matches in scoped searches.
-
-- Raise workspace-symbol results from 2,000 to 20,000 while preserving ranking,
-  duplicate removal and the truncation indicator.
-
-- Raise the Sema semantic-token, inlay-hint and code-lens document budget from
-  8 MiB to 64 MiB, retaining request cancellation and stale-response checks.
 
 - Add bounded automation and MCP document-range reads for files of any size,
   including Unicode character offsets and revision metadata for paged reads.
@@ -162,10 +180,9 @@ All notable changes to Token are documented in this file.
 ### Development
 
 - Expand the native UI gallery with a production Settings composition,
-  documentation and signature overlays, a populated Outline tree, grouped
+  a populated Outline tree, grouped
   Problems and Search Everywhere collections, and Settings record lists.
-- Give every gallery specimen a padded, darker, dotted preview canvas; keep
-  narrow completion/documentation layouts contained and use representative
+- Give every gallery specimen a padded, darker, dotted preview canvas; use representative
   five-entry data sets for list-like previews. Show scrollbar states inside
   representative content viewports and improve spacing between specimen rows.
 

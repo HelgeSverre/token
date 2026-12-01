@@ -134,18 +134,13 @@ editor-only bindings are filtered out before matching in those contexts, so
 they cannot capture input or block an eligible global binding.
 
 Palette hints describe editor conditions after the palette closes; context-menu
-hints use the underlying menu target. Temporary popup/inline-suggestion states
+hints use the underlying menu target. Temporary popup states
 are excluded. Hints are shortcuts to the command, not promises that the same
 keys will bypass an open menu's navigation handling.
 
 ## Modifier Keys
 
-`OpenInlineStatistics` is a bindable action for “Open Inline Completion
-Statistics”; it has no default shortcut. It dismisses the current inline offer
-before queuing the statistics file open, so that outcome is included in the read.
-
-Inline alternatives use `alt+]` / `alt+[` while ghost text is visible. The named
-actions are `NextInlineSuggestion` and `PrevInlineSuggestion`. On macOS, Option
+On macOS, Option
 shortcuts try the typed character first, then the current keyboard layout's
 unmodified key. If neither interpretation has a binding, normal text input
 retains its composed character. A chord advances only once per key event.
@@ -212,12 +207,14 @@ Bindings can be conditional using the `when` field:
 | `editor_focused` | Focus is in the editor pane |
 | `sidebar_focused` | Focus is in the sidebar file tree |
 | `overlay_routes_keys` | An overlay (popup) is routing keys |
-| `inline_suggestion_visible` | Inline suggestion ghost text is visible |
-| `completion_menu_visible` | The completion menu is open |
-| `completion_session_pending` | A completion request is pending |
 
 Short aliases are also accepted (`modal`, `no_modal`, `editor`, `sidebar`,
-`overlay`, `inline_suggestion`, `completion_menu`); names are case-insensitive.
+`overlay`); names are case-insensitive.
+
+Keymaps written by earlier versions may still contain bindings for removed
+completion, inline-suggestion, hover, signature-help and code-action commands
+or conditions. Those entries are skipped when the file loads; the rest of the
+file keeps working.
 
 Conditions on one binding are ANDed together. Chord prefixes use the same
 eligibility rules as completed bindings: an inactive branch cannot start or

@@ -103,12 +103,6 @@ struct Scenario {
     workspace: Option<WorkspaceConfig>,
     #[serde(default)]
     modal: Option<ModalConfig>,
-    /// Ghost text shown at the focused (last) file's cursor.
-    #[serde(default)]
-    inline_suggestion: Option<InlineFixture>,
-    /// Deterministic Markdown content for a native documentation hover card.
-    #[serde(default)]
-    hover: Option<String>,
     /// Protocol fixtures use the same conversion and rendering as live LSP replies.
     #[serde(default)]
     lsp: Option<LspFixture>,
@@ -197,20 +191,8 @@ enum ScenarioFileKind {
 #[derive(Deserialize, Debug, Default)]
 #[serde(default, deny_unknown_fields)]
 struct LspFixture {
-    completion: Option<CompletionFixture>,
-    signature_help: Option<lsp_types::SignatureHelp>,
     diagnostics: Vec<lsp_types::Diagnostic>,
     problems: bool,
-}
-
-#[derive(Deserialize, Debug)]
-#[serde(deny_unknown_fields)]
-struct CompletionFixture {
-    /// Character column where the typed prefix begins (same line as the cursor).
-    query_start_column: usize,
-    #[serde(default)]
-    selected: usize,
-    items: Vec<lsp_types::CompletionItem>,
 }
 
 #[derive(Deserialize, Debug, Clone)]
@@ -223,13 +205,6 @@ enum ScenarioViewMode {
 struct CursorPos {
     line: usize,
     column: usize,
-}
-
-#[derive(Deserialize, Debug)]
-#[serde(untagged)]
-enum InlineFixture {
-    Single(String),
-    Alternatives(Vec<String>),
 }
 
 #[derive(Deserialize, Debug)]
@@ -293,9 +268,6 @@ struct ModalConfig {
     /// Display the Start from dropdown.
     #[serde(default)]
     preset_dropdown: bool,
-    /// Open the AI-provider creation form in Settings.
-    #[serde(default)]
-    new_provider: bool,
     /// Settings category label from the shared metadata (for example, LSP).
     #[serde(default)]
     category: Option<String>,
@@ -581,42 +553,8 @@ fn create_model_from_scenario(scenario: &Scenario, theme: Theme) -> Result<AppMo
         apply_terminal_fixture(&mut model, fixture)?;
     }
 
-    if let Some(markdown) = &scenario.hover {
-        model.ui.hover_card = Some(token::model::HoverCardState {
-            content: Some(token::lsp::markdown::markdown_to_styled(markdown)),
-            ..Default::default()
-        });
-        model.ui.cursor_overlay = Some(token::model::CursorOverlayState::new(
-            token::model::CursorOverlayKind::Hover,
-        ));
-    }
-
-    if let Some(fixture) = &scenario.inline_suggestion {
-        let texts = match fixture {
-            InlineFixture::Single(text) => vec![text.clone()],
-            InlineFixture::Alternatives(texts) => texts.clone(),
-        };
-        let cursor = model.editor().cursors[0];
-        let document = model.document();
-        if let Some(document_id) = document.id {
-            let revision = document.revision;
-            model.ui.completion.inline_suggestion =
-                token::completion::inline::InlineSuggestionState::new(
-                    token::completion::inline::RequestSnapshot {
-                        session_id: token::completion::session::SessionId(1),
-                        document_id,
-                        revision,
-                        line: cursor.line,
-                        column: cursor.column,
-                        request_id: token::completion::session::RequestId(1),
-                    },
-                    texts,
-                );
-        }
-    }
-
     // Use the production lifecycle after installing fixture state so derived
-    // wrap/ghost geometry is synchronized exactly as it is for a native resize.
+    // wrap geometry is synchronized exactly as it is for a native resize.
     update(
         &mut model,
         token::messages::Msg::App(token::messages::AppMsg::Resize(
@@ -737,13 +675,11 @@ fn apply_lsp_fixture(model: &mut AppModel, fixture: &LspFixture) -> Result<()> {
     let server = token::lsp::lsp_server_def(document.language)
         .context("LSP fixture needs a language with a registered server")?;
     let server_id = token::lsp::LspServerId::from(server.id);
-    let document_id = document.id.context("LSP fixture needs a document")?;
-    let revision = document.revision;
     model.document_mut().file_path = Some(path.clone());
     model
         .lsp
         .servers
-        .insert(server_id.clone(), token::lsp::ServerState::Ready);
+        .insert(server_id, token::lsp::ServerState::Ready);
 
     update(
         model,
@@ -762,62 +698,6 @@ fn apply_lsp_fixture(model: &mut AppModel, fixture: &LspFixture) -> Result<()> {
             190.0 * model.metrics.scale_factor as f32,
             model.metrics.scale_factor,
         );
-    }
-    if let Some(help) = &fixture.signature_help {
-        model.ui.signature_help = token::lsp::client::signature_help_state(help);
-    }
-    if let Some(completion) = &fixture.completion {
-        let cursor = *model.editor().active_cursor();
-        anyhow::ensure!(
-            completion.query_start_column <= cursor.column,
-            "completion prefix starts after the cursor"
-        );
-        let query_start = token::model::Cursor::at(cursor.line, completion.query_start_column);
-        let line = model
-            .document()
-            .buffer
-            .get_line(cursor.line)
-            .context("completion cursor line is outside the document")?;
-        anyhow::ensure!(
-            cursor.column <= line.len_chars(),
-            "completion cursor column is outside the line"
-        );
-        let query = line
-            .chars()
-            .skip(query_start.column)
-            .take(cursor.column - query_start.column)
-            .collect::<String>();
-        let items = token::completion::lsp::items_to_menu_items(
-            completion.items.clone(),
-            &server_id,
-            path.parent().context("LSP root")?,
-            None,
-        );
-        let filtered = token::completion::menu::filter_and_sort(&items, &query);
-        anyhow::ensure!(
-            completion.selected < filtered.len(),
-            "completion selection has no matching item"
-        );
-        model.ui.completion.completion_menu = Some(token::completion::CompletionMenuState {
-            identity: token::completion::menu::MenuIdentity::default(),
-            context: token::completion::context::CompletionContext::at(
-                model.document(),
-                query_start,
-            ),
-            selection_changed: false,
-            document_id,
-            revision,
-            query_start,
-            query,
-            items,
-            filtered,
-            is_incomplete: false,
-            pending_resolve: None,
-        });
-        let mut overlay =
-            token::model::CursorOverlayState::new(token::model::CursorOverlayKind::Completion);
-        overlay.selected = completion.selected;
-        model.ui.cursor_overlay = Some(overlay);
     }
     Ok(())
 }
@@ -989,25 +869,12 @@ fn apply_modal(model: &mut AppModel, config: &ModalConfig) -> Result<()> {
                         ),
                     )),
                 );
-            } else if config.server.is_some() || config.new_provider {
+            } else if let Some(server) = &config.server {
                 anyhow::ensure!(
-                    usize::from(config.new_server)
-                        + usize::from(config.server.is_some())
-                        + usize::from(config.new_provider)
-                        == 1,
-                    "choose only one of server, new_server or new_provider"
+                    !config.new_server,
+                    "choose only one of server or new_server"
                 );
-                let label = config.server.as_ref().map_or_else(
-                    || {
-                        if config.new_provider {
-                            "AI providers"
-                        } else {
-                            "Custom language server"
-                        }
-                        .to_owned()
-                    },
-                    |server| format!("{server} executable"),
-                );
+                let label = format!("{server} executable");
                 let Some(ModalState::Settings(state)) = &model.ui.active_modal else {
                     unreachable!()
                 };
@@ -1849,16 +1716,7 @@ mod tests {
     /// Catch fixtures that parse successfully but silently omit their feature.
     #[test]
     fn screenshot_feature_fixtures_populate_native_state() -> Result<()> {
-        for name in [
-            "completion",
-            "signature-help",
-            "diagnostics",
-            "ghost-text",
-            "folding",
-            "terminal",
-            "documentation",
-            "language-servers",
-        ] {
+        for name in ["diagnostics", "folding", "terminal", "language-servers"] {
             let scenario = load_scenario(&PathBuf::from(format!(
                 "screenshots/scenarios/showcase-{name}.yaml"
             )))?;
@@ -1870,28 +1728,6 @@ mod tests {
                 "{name} must not edit source"
             );
             match name {
-                "completion" => {
-                    let menu = model
-                        .ui
-                        .completion
-                        .completion_menu
-                        .as_ref()
-                        .expect("completion menu");
-                    assert_eq!(
-                        menu.context,
-                        token::completion::context::CompletionContext::Member
-                    );
-                    assert_eq!(menu.selected_item(0).unwrap().label, "get");
-                    assert!(menu
-                        .selected_documentation(0)
-                        .unwrap()
-                        .text
-                        .contains("Option<&Product>"));
-                }
-                "signature-help" => assert!(model.ui.signature_help.as_ref().unwrap().signatures
-                    [0]
-                .active_parameter_range
-                .is_some()),
                 "diagnostics" => {
                     assert_eq!(model.document().diagnostics.len(), 2);
                     assert_eq!(
@@ -1899,7 +1735,6 @@ mod tests {
                         Some(token::panel::PanelId::PROBLEMS)
                     );
                 }
-                "ghost-text" => assert!(model.ui.completion.inline_suggestion.is_some()),
                 "folding" => {
                     assert_eq!(model.editor().folds.collapsed().len(), 3);
                     assert!(!model.document().outline.as_ref().unwrap().roots.is_empty());
@@ -1918,7 +1753,6 @@ mod tests {
                         Some("Hello from Token!")
                     );
                 }
-                "documentation" => assert!(model.ui.hover_card.as_ref().unwrap().content.is_some()),
                 "language-servers" => {
                     let Some(ModalState::Settings(state)) = &model.ui.active_modal else {
                         panic!("Settings page");

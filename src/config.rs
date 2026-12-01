@@ -79,18 +79,6 @@ pub struct EditorConfig {
     #[serde(default = "default_status_bar_font_size")]
     pub status_bar_font_size: f32,
 
-    /// Show the LSP hover card when the mouse dwells over editor text,
-    /// Zed-style (default: true). The keyboard binding (Shift+Cmd+D,
-    /// caret-anchored) is unaffected by this setting.
-    #[serde(default = "default_true")]
-    pub hover_on_mouse: bool,
-
-    /// How long the mouse must stay still over editor text before
-    /// `hover_on_mouse` triggers, in milliseconds (default: 300, mirrors
-    /// Zed's `hover_popover_delay`).
-    #[serde(default = "default_hover_delay_ms")]
-    pub hover_delay_ms: u64,
-
     /// Language server settings (see `LspConfig`).
     #[serde(default)]
     pub lsp: LspConfig,
@@ -98,10 +86,6 @@ pub struct EditorConfig {
     /// External whole-document formatters, keyed by language.
     #[serde(default = "default_formatters")]
     pub formatters: std::collections::HashMap<crate::syntax::LanguageId, FormatterConfig>,
-
-    /// Autocomplete settings (see `CompletionConfig`).
-    #[serde(default)]
-    pub completion: CompletionConfig,
 
     /// Format before manual saves (default: false), using a configured command or LSP.
     /// Formatter failures save unformatted and display a warning.
@@ -177,283 +161,6 @@ impl Default for SessionConfig {
     }
 }
 
-/// Autocomplete settings, stored under `completion:` in `config.yaml`:
-///
-/// ```yaml
-/// completion:
-///   enabled: true
-///   menu:
-///     enabled: true
-///     min_word_length: 3
-///     words: fallback
-/// ```
-#[derive(Debug, Clone, Serialize)]
-pub struct CompletionConfig {
-    /// Master switch for both menu and inline suggestions, including explicit requests.
-    pub enabled: bool,
-    /// Dropdown policy, independent of inline suggestions.
-    pub menu: CompletionMenuConfig,
-    /// Inline (ghost-text) suggestions — off until a provider is configured.
-    pub inline: InlineConfig,
-    /// Named backends `inline.provider` picks from.
-    pub providers: std::collections::HashMap<String, ProviderConfig>,
-}
-
-impl Default for CompletionConfig {
-    fn default() -> Self {
-        Self {
-            enabled: true,
-            menu: CompletionMenuConfig::default(),
-            inline: InlineConfig::default(),
-            providers: std::collections::HashMap::new(),
-        }
-    }
-}
-
-/// Dropdown settings. `enabled` controls automatic opening, not Ctrl+Space.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(default)]
-pub struct CompletionMenuConfig {
-    pub enabled: bool,
-    /// Minimum candidate identifier length in characters, with an effective floor of one.
-    pub min_word_length: usize,
-    pub words: WordsMode,
-}
-
-impl Default for CompletionMenuConfig {
-    fn default() -> Self {
-        Self {
-            enabled: true,
-            min_word_length: 3,
-            words: WordsMode::default(),
-        }
-    }
-}
-
-impl<'de> Deserialize<'de> for CompletionConfig {
-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
-        // Keep legacy input compatibility at the serialization boundary, never
-        // as a second runtime setting. New menu.words wins when both are present.
-        #[derive(Default, Deserialize)]
-        #[serde(default)]
-        struct MenuInput {
-            enabled: Option<bool>,
-            min_word_length: Option<usize>,
-            words: Option<WordsMode>,
-        }
-        #[derive(Deserialize)]
-        struct Input {
-            #[serde(default = "default_true")]
-            enabled: bool,
-            #[serde(default)]
-            menu: MenuInput,
-            words: Option<WordsMode>,
-            #[serde(default)]
-            inline: InlineConfig,
-            #[serde(default)]
-            providers: std::collections::HashMap<String, ProviderConfig>,
-        }
-        let input = Input::deserialize(deserializer)?;
-        let defaults = CompletionMenuConfig::default();
-        Ok(Self {
-            enabled: input.enabled,
-            menu: CompletionMenuConfig {
-                enabled: input.menu.enabled.unwrap_or(defaults.enabled),
-                min_word_length: input
-                    .menu
-                    .min_word_length
-                    .unwrap_or(defaults.min_word_length),
-                words: input.menu.words.or(input.words).unwrap_or(defaults.words),
-            },
-            inline: input.inline,
-            providers: input.providers,
-        })
-    }
-}
-
-/// `completion.inline`: ghost-text suggestions (autocomplete.md Phase 2).
-///
-/// ```yaml
-/// completion:
-///   inline:
-///     enabled: true
-///     provider: local
-///     debounce_ms: 300
-///     max_line_suffix: 8
-///   providers:
-///     local:
-///       transport: llama_cpp
-///       url: http://127.0.0.1:8012
-///       max_tokens: 128
-///       timeout_ms: 5000
-/// ```
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub struct InlineConfig {
-    #[serde(default)]
-    pub enabled: bool,
-    /// Store only aggregate response outcomes per provider on this machine.
-    #[serde(default = "default_true")]
-    pub statistics: bool,
-    /// Key into `completion.providers`.
-    #[serde(default = "default_inline_provider")]
-    pub provider: String,
-    /// Quiet time after the last keystroke before a request goes out;
-    /// an explicit trigger skips it.
-    #[serde(default = "default_inline_debounce_ms")]
-    pub debounce_ms: u64,
-    /// Auto-trigger only with at most this many non-closer chars right of
-    /// the cursor.
-    #[serde(default = "default_max_line_suffix")]
-    pub max_line_suffix: usize,
-}
-
-impl Default for InlineConfig {
-    fn default() -> Self {
-        Self {
-            enabled: false,
-            statistics: true,
-            provider: default_inline_provider(),
-            debounce_ms: default_inline_debounce_ms(),
-            max_line_suffix: default_max_line_suffix(),
-        }
-    }
-}
-
-fn default_inline_provider() -> String {
-    "local".to_owned()
-}
-fn default_inline_debounce_ms() -> u64 {
-    300
-}
-fn default_max_line_suffix() -> usize {
-    8
-}
-
-/// One inline-suggestion backend. Credentials and network work stay runtime-side.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct ProviderConfig {
-    /// Opt-in ownership of a local llama-server executable and model.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub local_server: Option<LocalServerConfig>,
-    #[serde(default)]
-    pub transport: TransportKind,
-    /// Native by default; an explicit format selects raw FIM on compatible transports.
-    #[serde(default)]
-    pub prompt_format: crate::completion::prompt::PromptFormat,
-    /// Opt-in snippets from open buffers; collected and committed on idle.
-    #[serde(default)]
-    pub context: crate::completion::recency::ContextStrategy,
-    #[serde(default = "default_provider_url")]
-    pub url: String,
-    #[serde(default = "default_max_tokens")]
-    pub max_tokens: u32,
-    #[serde(default = "default_provider_timeout_ms")]
-    pub timeout_ms: u64,
-    /// Required except for llama.cpp and Tabby, which select models server-side.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub model: Option<String>,
-    /// Ollama residency in seconds. Negative keeps the model loaded.
-    #[serde(default = "default_keep_alive")]
-    pub keep_alive: i64,
-    /// Environment variable name, never the credential itself. Resolved only by
-    /// the worker when constructing a provider; required for Mistral FIM.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub api_key_env: Option<String>,
-    /// Number of alternatives requested. Only OpenAI-compatible supports >1.
-    #[serde(default = "default_provider_n")]
-    pub n: u8,
-}
-
-impl Default for ProviderConfig {
-    fn default() -> Self {
-        Self {
-            local_server: None,
-            transport: TransportKind::default(),
-            prompt_format: crate::completion::prompt::PromptFormat::default(),
-            context: crate::completion::recency::ContextStrategy::default(),
-            url: default_provider_url(),
-            max_tokens: default_max_tokens(),
-            timeout_ms: default_provider_timeout_ms(),
-            model: None,
-            keep_alive: default_keep_alive(),
-            api_key_env: None,
-            n: default_provider_n(),
-        }
-    }
-}
-
-/// Managed llama.cpp startup. Paths are literal absolute paths, not shell input.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-pub struct LocalServerConfig {
-    pub executable: std::path::PathBuf,
-    pub model_path: std::path::PathBuf,
-    #[serde(default = "default_server_startup_ms")]
-    pub startup_timeout_ms: u64,
-    #[serde(default = "default_server_context_size")]
-    pub context_size: u32,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub gpu_layers: Option<u32>,
-}
-
-impl Default for LocalServerConfig {
-    fn default() -> Self {
-        Self {
-            executable: Default::default(),
-            model_path: Default::default(),
-            startup_timeout_ms: default_server_startup_ms(),
-            context_size: default_server_context_size(),
-            gpu_layers: None,
-        }
-    }
-}
-
-fn default_server_startup_ms() -> u64 {
-    120_000
-}
-
-fn default_server_context_size() -> u32 {
-    8192
-}
-
-fn default_provider_url() -> String {
-    "http://127.0.0.1:8012".to_owned()
-}
-fn default_provider_n() -> u8 {
-    1
-}
-fn default_keep_alive() -> i64 {
-    -1
-}
-fn default_max_tokens() -> u32 {
-    128
-}
-fn default_provider_timeout_ms() -> u64 {
-    5000
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum TransportKind {
-    #[default]
-    LlamaCpp,
-    Ollama,
-    OpenAiCompat,
-    MistralFim,
-    Tabby,
-}
-
-/// `completion.menu.words`: `enabled` always lists buffer words, `fallback`
-/// (default) lists them only until the language server answers, `disabled`
-/// never lists them. Snippets are unaffected.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-pub enum WordsMode {
-    Enabled,
-    #[default]
-    Fallback,
-    Disabled,
-}
-
 fn default_theme() -> String {
     "default-dark".to_string()
 }
@@ -478,10 +185,6 @@ fn default_ui_font() -> String {
     "Inter".into()
 }
 
-fn default_hover_delay_ms() -> u64 {
-    300
-}
-
 impl Default for EditorConfig {
     fn default() -> Self {
         Self {
@@ -499,11 +202,8 @@ impl Default for EditorConfig {
             auto_reload: true,
             explorer_auto_reveal: true,
             status_bar_font_size: default_status_bar_font_size(),
-            hover_on_mouse: true,
-            hover_delay_ms: default_hover_delay_ms(),
             lsp: LspConfig::default(),
             formatters: default_formatters(),
-            completion: CompletionConfig::default(),
             format_on_save: false,
             auto_save: AutoSaveConfig::default(),
         }
@@ -596,7 +296,7 @@ impl EditorConfig {
             serde_yaml::to_value(self).map_err(|e| format!("Failed to serialize config: {}", e))?;
         match std::fs::read_to_string(path) {
             Ok(content) => {
-                let mut old: serde_yaml::Value = serde_yaml::from_str(&content).map_err(|e| {
+                let old: serde_yaml::Value = serde_yaml::from_str(&content).map_err(|e| {
                     format!(
                         "Refusing to overwrite invalid config at {}: {e}",
                         path.display()
@@ -615,14 +315,6 @@ impl EditorConfig {
                     })?;
                     let known = serde_yaml::to_value(known)
                         .map_err(|e| format!("Failed to serialize existing config: {e}"))?;
-                    // The legacy key is recognized on input but deliberately
-                    // absent from canonical output, not an unknown user key.
-                    if let Some(completion) = old
-                        .get_mut("completion")
-                        .and_then(serde_yaml::Value::as_mapping_mut)
-                    {
-                        completion.remove(serde_yaml::Value::String("words".into()));
-                    }
                     keep_unknown(&mut value, old, &known);
                 }
             }
@@ -676,51 +368,6 @@ mod tests {
     use super::*;
 
     #[test]
-    fn hosted_provider_configuration_roundtrips_only_a_credential_reference() {
-        for transport in ["open_ai_compat", "mistral_fim"] {
-            let provider: ProviderConfig = serde_yaml::from_str(&format!(
-                "transport: {transport}\nurl: https://example.invalid/v1\nmodel: fixture\napi_key_env: TOKEN_FIM_KEY\n"
-            )).unwrap();
-            assert_eq!(provider.api_key_env.as_deref(), Some("TOKEN_FIM_KEY"));
-            let yaml = serde_yaml::to_string(&provider).unwrap();
-            assert_eq!(
-                serde_yaml::from_str::<ProviderConfig>(&yaml).unwrap(),
-                provider
-            );
-            assert!(!yaml.contains("api_key:"));
-        }
-        assert!(ProviderConfig::default().api_key_env.is_none());
-        assert_eq!(ProviderConfig::default().n, 1);
-        let config: ProviderConfig =
-            serde_yaml::from_str("transport: open_ai_compat\nmodel: fixture\nn: 3\n").unwrap();
-        assert_eq!(config.n, 3);
-        assert_eq!(
-            serde_yaml::from_str::<ProviderConfig>(&serde_yaml::to_string(&config).unwrap())
-                .unwrap(),
-            config
-        );
-    }
-
-    #[test]
-    fn ollama_inline_config_defaults_and_round_trip() {
-        let provider: ProviderConfig = serde_yaml::from_str(
-            "transport: ollama\nurl: http://localhost:11434\nmodel: code-model\n",
-        )
-        .unwrap();
-        assert_eq!(provider.transport, TransportKind::Ollama);
-        assert_eq!(provider.keep_alive, -1);
-        assert_eq!(provider.model.as_deref(), Some("code-model"));
-        let encoded = serde_yaml::to_string(&provider).unwrap();
-        assert_eq!(
-            serde_yaml::from_str::<ProviderConfig>(&encoded).unwrap(),
-            provider
-        );
-        let legacy: ProviderConfig = serde_yaml::from_str("url: http://localhost:8012\n").unwrap();
-        assert_eq!(legacy.transport, TransportKind::LlamaCpp);
-        assert!(legacy.model.is_none());
-    }
-
-    #[test]
     fn save_preserves_unknown_keys_and_updates_known_values() {
         let dir = tempfile::tempdir().unwrap();
         let path = dir.path().join("config.yaml");
@@ -741,6 +388,24 @@ mod tests {
         );
         assert_eq!(saved["lsp"]["servers"]["rust-analyzer"]["enabled"], false);
         assert_eq!(saved["completion"]["inline"]["future_setting"], "enabled");
+    }
+
+    #[test]
+    fn obsolete_completion_hover_and_inlay_keys_load_and_survive_saving() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.yaml");
+        let original = "theme: fleet-dark\nhover_on_mouse: false\nhover_delay_ms: 150\nlsp:\n  inlay_hints: true\ncompletion:\n  enabled: true\n  words: disabled\n  menu: {enabled: wrong}\n  inline: {enabled: true, provider: local}\n  providers:\n    local: {transport: ollama, model: code, api_key_env: KEY}\n";
+        std::fs::write(&path, original).unwrap();
+        let config: EditorConfig = serde_yaml::from_str(original).unwrap();
+        assert_eq!(config.theme, "fleet-dark");
+        config.save_to(&path).unwrap();
+        let saved = std::fs::read_to_string(&path).unwrap();
+        let reloaded: EditorConfig = serde_yaml::from_str(&saved).unwrap();
+        assert_eq!(reloaded.theme, "fleet-dark");
+        let saved: serde_yaml::Value = serde_yaml::from_str(&saved).unwrap();
+        assert_eq!(saved["hover_on_mouse"], false);
+        assert_eq!(saved["lsp"]["inlay_hints"], true);
+        assert_eq!(saved["completion"]["providers"]["local"]["model"], "code");
     }
 
     #[test]
@@ -781,92 +446,11 @@ mod tests {
     }
 
     #[test]
-    fn hover_on_mouse_defaults_to_enabled_with_a_300ms_delay() {
-        let config = EditorConfig::default();
-        assert!(config.hover_on_mouse);
-        assert_eq!(config.hover_delay_ms, 300);
-    }
-
-    #[test]
     fn format_on_save_parses_and_defaults_off() {
         let parsed: EditorConfig = serde_yaml::from_str("format_on_save: true\n").unwrap();
         assert!(parsed.format_on_save);
         let defaulted: EditorConfig = serde_yaml::from_str("theme: default-dark\n").unwrap();
         assert!(!defaulted.format_on_save);
-    }
-
-    #[test]
-    fn completion_block_parses_and_defaults() {
-        let parsed: EditorConfig =
-            serde_yaml::from_str("completion:\n  enabled: false\n  words: disabled\n").unwrap();
-        assert!(!parsed.completion.enabled);
-        assert_eq!(parsed.completion.menu.words, WordsMode::Disabled);
-
-        let defaulted: EditorConfig = serde_yaml::from_str("theme: default-dark\n").unwrap();
-        assert!(defaulted.completion.enabled);
-        assert_eq!(defaulted.completion.menu.words, WordsMode::Fallback);
-    }
-
-    #[test]
-    fn completion_menu_config_migrates_legacy_words_with_fieldwise_precedence() {
-        let parsed: CompletionConfig = serde_yaml::from_str(
-            "enabled: false\nwords: disabled\nmenu:\n  enabled: false\n  min_word_length: 5\n",
-        )
-        .unwrap();
-        assert!(!parsed.enabled);
-        assert!(!parsed.menu.enabled);
-        assert_eq!(parsed.menu.min_word_length, 5);
-        assert_eq!(parsed.menu.words, WordsMode::Disabled);
-        let both: CompletionConfig =
-            serde_yaml::from_str("words: disabled\nmenu:\n  words: enabled\n").unwrap();
-        assert_eq!(both.menu.words, WordsMode::Enabled);
-        assert!(both.menu.enabled);
-        assert_eq!(both.menu.min_word_length, 3);
-        assert_eq!(
-            serde_yaml::from_str::<CompletionConfig>("{}").unwrap().menu,
-            CompletionMenuConfig::default()
-        );
-        let json = serde_json::to_value(&parsed).unwrap();
-        assert!(json.get("words").is_none());
-        assert_eq!(
-            serde_json::from_value::<CompletionConfig>(json)
-                .unwrap()
-                .menu,
-            parsed.menu
-        );
-    }
-
-    #[test]
-    fn completion_menu_config_save_removes_legacy_key_and_preserves_unknowns() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("config.yaml");
-        let original = "completion:\n  enabled: false\n  words: disabled\n  future: preserved\n  menu:\n    min_word_length: 5\n    future: nested\n";
-        std::fs::write(&path, original).unwrap();
-        let config: EditorConfig = serde_yaml::from_str(original).unwrap();
-        for _ in 0..2 {
-            config.save_to(&path).unwrap();
-            let content = std::fs::read_to_string(&path).unwrap();
-            let value: serde_yaml::Value = serde_yaml::from_str(&content).unwrap();
-            assert!(value["completion"].get("words").is_none());
-            assert_eq!(value["completion"]["future"], "preserved");
-            assert_eq!(value["completion"]["menu"]["future"], "nested");
-            let reloaded: EditorConfig = serde_yaml::from_str(&content).unwrap();
-            assert!(!reloaded.completion.enabled);
-            assert_eq!(reloaded.completion.menu, config.completion.menu);
-        }
-    }
-
-    #[test]
-    fn completion_menu_config_invalid_values_are_not_overwritten_on_save() {
-        let dir = tempfile::tempdir().unwrap();
-        let path = dir.path().join("config.yaml");
-        for setting in ["enabled: wrong", "min_word_length: -1", "words: wrong"] {
-            let original = format!("completion:\n  menu:\n    {setting}\n");
-            assert!(serde_yaml::from_str::<EditorConfig>(&original).is_err());
-            std::fs::write(&path, &original).unwrap();
-            assert!(EditorConfig::default().save_to(&path).is_err());
-            assert_eq!(std::fs::read_to_string(&path).unwrap(), original);
-        }
     }
 
     #[test]

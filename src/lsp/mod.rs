@@ -8,13 +8,10 @@
 //! `docs/feature/lsp-integration.md`.
 
 pub mod client;
-pub mod document_features;
-pub mod markdown;
 pub mod position;
 pub mod sync;
 pub mod transport;
 pub mod uri;
-pub mod workspace_symbols;
 
 pub use position::{lsp_to_position, position_to_lsp};
 pub(crate) use uri::resolved_path_to_uri;

@@ -75,7 +75,7 @@ The current implementation has performance and scalability issues:
 ### Non-Goals
 
 - Full-text search within files (separate feature: find in files)
-- Go to symbol/definition (Search Everywhere already has a Symbols tab via `src/runtime/workspace_symbols.rs`; the file index should slot into the same overlay)
+- Go to symbol/definition (workspace-symbol search was removed from Search Everywhere; out of scope here)
 - Remote file systems or network shares
 - Changing the existing UI or UX (enhancement is backend-only)
 
@@ -672,7 +672,7 @@ This allows testing the new implementation without breaking existing functionali
 Beyond this enhancement:
 
 - **File system watching:** A `notify`-based workspace watcher (`src/fs_watcher.rs`) and per-document parent-dir watcher (`src/runtime/file_watch.rs`) already exist; wire their events into incremental index updates
-- **Symbol search:** Search Everywhere already has a Symbols tab (`src/runtime/workspace_symbols.rs`); extend rather than add
+- **Symbol search:** not planned; the Symbols tab was removed from Search Everywhere
 - **Workspace-wide search:** Full-text search across all files
 - **Index persistence:** Save index to disk for instant startup
 - **Ignore file support:** Workspace ignore patterns exist (`Workspace::should_ignore` in `src/model/workspace.rs`); extend to respect `.gitignore` patterns

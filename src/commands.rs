@@ -38,10 +38,7 @@ pub enum CommandId {
     GotoDefinition,
     NavigateBack,
     NavigateForward,
-    ShowHover,
-    ShowSignatureHelp,
     RenameSymbol,
-    ShowCodeActions,
     FormatDocument,
     FormatSelection,
     FindUsages,
@@ -117,28 +114,9 @@ pub enum CommandId {
     // Recent files
     OpenRecentFiles,
 
-    // Completion (autocomplete.md Phase 1)
-    TriggerCompletionMenu,
-    AcceptMenuCompletion,
-    DismissMenuCompletion,
-    NextMenuCompletion,
-    PreviousMenuCompletion,
-    NextMenuCompletionPage,
-    PreviousMenuCompletionPage,
-    /// Inline ghost-text suggestion (autocomplete.md Phase 2)
-    TriggerInlineSuggestion,
-    AcceptInlineSuggestion,
-    AcceptInlineWord,
-    AcceptInlineLine,
-    NextInlineSuggestion,
-    PrevInlineSuggestion,
-    DismissInlineSuggestion,
-    OpenInlineStatistics,
-
     // Language servers (lsp-integration.md Phase 1)
     RestartLanguageServer,
     ToggleLsp,
-    ToggleAutocomplete,
     ManageLanguageServers,
     /// "Set Language..." picker (session-pinned language override).
     SetLanguage,
@@ -296,28 +274,10 @@ pub static COMMANDS: &[CommandDef] = &[
         label: "Navigate Forward",
     },
     CommandDef {
-        id: CommandId::ShowHover,
-        action: Some(KeymapCommand::ShowHover),
-        category: CommandCategory::Nav,
-        label: "Show Hover",
-    },
-    CommandDef {
-        id: CommandId::ShowSignatureHelp,
-        action: Some(KeymapCommand::ShowSignatureHelp),
-        category: CommandCategory::Nav,
-        label: "Show Signature Help",
-    },
-    CommandDef {
         id: CommandId::RenameSymbol,
         action: Some(KeymapCommand::RenameSymbol),
         category: CommandCategory::Nav,
         label: "Rename Symbol",
-    },
-    CommandDef {
-        id: CommandId::ShowCodeActions,
-        action: Some(KeymapCommand::ShowCodeActions),
-        category: CommandCategory::Edit,
-        label: "Show Code Actions",
     },
     CommandDef {
         id: CommandId::FormatDocument,
@@ -608,96 +568,6 @@ pub static COMMANDS: &[CommandDef] = &[
         label: "Open Recent Files",
     },
     CommandDef {
-        id: CommandId::TriggerCompletionMenu,
-        action: Some(KeymapCommand::TriggerCompletionMenu),
-        category: CommandCategory::Edit,
-        label: "Trigger Completion",
-    },
-    CommandDef {
-        id: CommandId::AcceptMenuCompletion,
-        action: Some(KeymapCommand::AcceptMenuCompletion),
-        category: CommandCategory::Edit,
-        label: "Accept Menu Completion",
-    },
-    CommandDef {
-        id: CommandId::DismissMenuCompletion,
-        action: Some(KeymapCommand::DismissMenuCompletion),
-        category: CommandCategory::Edit,
-        label: "Dismiss Menu Completion",
-    },
-    CommandDef {
-        id: CommandId::NextMenuCompletion,
-        action: Some(KeymapCommand::NextMenuCompletion),
-        category: CommandCategory::Edit,
-        label: "Next Menu Completion",
-    },
-    CommandDef {
-        id: CommandId::PreviousMenuCompletion,
-        action: Some(KeymapCommand::PreviousMenuCompletion),
-        category: CommandCategory::Edit,
-        label: "Previous Menu Completion",
-    },
-    CommandDef {
-        id: CommandId::NextMenuCompletionPage,
-        action: Some(KeymapCommand::NextMenuCompletionPage),
-        category: CommandCategory::Edit,
-        label: "Next Menu Completion Page",
-    },
-    CommandDef {
-        id: CommandId::PreviousMenuCompletionPage,
-        action: Some(KeymapCommand::PreviousMenuCompletionPage),
-        category: CommandCategory::Edit,
-        label: "Previous Menu Completion Page",
-    },
-    CommandDef {
-        id: CommandId::TriggerInlineSuggestion,
-        action: Some(KeymapCommand::TriggerInlineSuggestion),
-        category: CommandCategory::Edit,
-        label: "Trigger Inline Suggestion",
-    },
-    CommandDef {
-        id: CommandId::AcceptInlineSuggestion,
-        action: Some(KeymapCommand::AcceptInlineSuggestion),
-        category: CommandCategory::Edit,
-        label: "Accept Inline Suggestion",
-    },
-    CommandDef {
-        id: CommandId::AcceptInlineWord,
-        action: Some(KeymapCommand::AcceptInlineWord),
-        category: CommandCategory::Edit,
-        label: "Accept Inline Suggestion Word",
-    },
-    CommandDef {
-        id: CommandId::AcceptInlineLine,
-        action: Some(KeymapCommand::AcceptInlineLine),
-        category: CommandCategory::Edit,
-        label: "Accept Inline Suggestion Line",
-    },
-    CommandDef {
-        id: CommandId::DismissInlineSuggestion,
-        action: Some(KeymapCommand::DismissInlineSuggestion),
-        category: CommandCategory::Edit,
-        label: "Dismiss Inline Suggestion",
-    },
-    CommandDef {
-        id: CommandId::OpenInlineStatistics,
-        action: Some(KeymapCommand::OpenInlineStatistics),
-        category: CommandCategory::Edit,
-        label: "Open Inline Completion Statistics",
-    },
-    CommandDef {
-        id: CommandId::NextInlineSuggestion,
-        action: Some(KeymapCommand::NextInlineSuggestion),
-        category: CommandCategory::Edit,
-        label: "Next Inline Suggestion",
-    },
-    CommandDef {
-        id: CommandId::PrevInlineSuggestion,
-        action: Some(KeymapCommand::PrevInlineSuggestion),
-        category: CommandCategory::Edit,
-        label: "Previous Inline Suggestion",
-    },
-    CommandDef {
         id: CommandId::RestartLanguageServer,
         action: Some(KeymapCommand::RestartLanguageServer),
         category: CommandCategory::System,
@@ -708,12 +578,6 @@ pub static COMMANDS: &[CommandDef] = &[
         action: None,
         category: CommandCategory::System,
         label: "Toggle LSP",
-    },
-    CommandDef {
-        id: CommandId::ToggleAutocomplete,
-        action: None,
-        category: CommandCategory::System,
-        label: "Toggle Autocomplete",
     },
     CommandDef {
         id: CommandId::ManageLanguageServers,
@@ -827,8 +691,6 @@ pub enum DamageArea {
     EditorGroup(crate::model::editor_area::GroupId),
     /// The dock hosting this panel, including its tab title.
     Panel(crate::panel::PanelId),
-    /// Restore the previous popup footprint and paint the current popup.
-    CursorOverlay,
     /// Bottom status bar only
     StatusBar,
     /// Specific lines for cursor blink optimization (line numbers are document-relative)
@@ -994,16 +856,6 @@ impl Damage {
 // Side-Effect Commands (returned from update)
 // ============================================================================
 
-/// Why a `completionItem/resolve` was issued — see
-/// `Cmd::LspResolveCompletionItem`.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ResolvePurpose {
-    /// Documentation for the selected row; a timeout is silent.
-    Docs,
-    /// A deferred accept is blocked on it; a timeout unblocks the accept.
-    Accept,
-}
-
 /// Configuration resources opened by user actions. Path discovery and preparation
 /// belong to the runtime, not keymap translation or update handlers.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -1012,7 +864,6 @@ pub enum ConfigResource {
     EditorSettings,
     Keybindings,
     Log,
-    InlineStatistics,
 }
 
 /// Commands returned by update functions
@@ -1024,8 +875,6 @@ pub enum Cmd {
         revision: u64,
     },
     CancelAutoSave(DocumentId),
-    /// Replace the workspace-wide symbol query; None cancels current work.
-    WorkspaceSymbols(Option<crate::lsp::workspace_symbols::SymbolSearchRequest>),
     /// Coalesced background Find scan against an immutable document snapshot.
     RunFindSearch(std::sync::Arc<crate::model::ui::FindSearchRequest>),
     /// No command - do nothing
@@ -1147,15 +996,6 @@ pub enum Cmd {
     /// (overlay-surface.md Phase 4).
     SaveCommandHistory {
         history: crate::command_history::CommandHistory,
-    },
-    /// Merge one aggregate inline outcome on the ordered file worker.
-    RecordInlineUsage(crate::completion::statistics::UsageEvent),
-    /// Read a directory on the replaceable speculative worker, never in update.
-    CompletePaths(std::sync::Arc<crate::completion::path::PathRequest>),
-    CancelPathCompletion,
-    /// Resolve a documentation scroll against the same layout used for paint.
-    PageDocumentation {
-        forward: bool,
     },
     /// Copy a string to the system clipboard
     CopyToClipboard(String),
@@ -1281,33 +1121,6 @@ pub enum Cmd {
         server_id: crate::lsp::LspServerId,
         root: PathBuf,
     },
-    /// `textDocument/hover` for `document_id` at `position` (already
-    /// UTF-16-converted), tagged with the document's `revision` and
-    /// (char-column) `cursor` at request time — mirrors
-    /// `LspRequestDefinition`. Supersedes any still-pending hover request
-    /// for the same document via `$/cancelRequest`.
-    LspRequestHover {
-        document_id: DocumentId,
-        position: lsp_types::Position,
-        cursor: crate::model::editor::Position,
-        revision: u64,
-    },
-    /// Invalidate an outstanding hover when its user intent is dismissed.
-    LspCancelHover {
-        document_id: DocumentId,
-    },
-    /// `textDocument/signatureHelp`, mirroring `LspRequestHover`. `trigger`
-    /// is the typed trigger/retrigger character (`triggerKind:
-    /// TriggerCharacter`), `None` for an explicit invoke; `is_retrigger`
-    /// is set while the float is already open.
-    LspRequestSignatureHelp {
-        document_id: DocumentId,
-        position: lsp_types::Position,
-        cursor: crate::model::editor::Position,
-        revision: u64,
-        trigger: Option<String>,
-        is_retrigger: bool,
-    },
     /// Rename Symbol entry point: `textDocument/prepareRename` at
     /// `position` when the server supports it, otherwise the prompt opens
     /// straight away with `fallback` (the word under the caret). Either
@@ -1326,25 +1139,6 @@ pub enum Cmd {
         position: lsp_types::Position,
         revision: u64,
         new_name: String,
-    },
-    /// `textDocument/codeAction` for `range` (selection or caret), with
-    /// the overlapping `diagnostics` as `context.diagnostics`. Tagged with
-    /// `revision` and `cursor` like `LspRequestHover`.
-    LspRequestCodeActions {
-        document_id: DocumentId,
-        position: lsp_types::Position,
-        range: lsp_types::Range,
-        cursor: crate::model::editor::Position,
-        revision: u64,
-        diagnostics: Vec<lsp_types::Diagnostic>,
-    },
-    /// `workspace/executeCommand` on the server that owns `document_id`
-    /// (a code action's `command`). The reply is dropped; any resulting
-    /// edits arrive as a server-initiated `workspace/applyEdit`.
-    LspExecuteCommand {
-        document_id: DocumentId,
-        command: String,
-        arguments: Option<Vec<serde_json::Value>>,
     },
     /// Run a configured whole-document formatter on a captured buffer.
     RunFormatter {
@@ -1378,69 +1172,6 @@ pub enum Cmd {
         cursor: crate::model::editor::Position,
         revision: u64,
     },
-    /// Arm (or reset) the per-document completion-request debounce —
-    /// emitted by `update/completion.rs` whenever the menu opens or its
-    /// query changes. Unlike definition/hover (single user-initiated
-    /// requests), completion is typing-driven, so the request itself is
-    /// debounced runtime-side (`COMPLETION_DEBOUNCE`) and flush-before-
-    /// request applies when it fires. A no-op if the document isn't open
-    /// on a server that supports completion.
-    LspScheduleCompletion {
-        document_id: DocumentId,
-        session: crate::completion::session::SessionId,
-        position: lsp_types::Position,
-        revision: u64,
-        trigger_character: Option<String>,
-    },
-    /// Arm (or re-arm) the inline-suggestion debounce for a document; the
-    /// runtime replays `CompletionMsg::InlineDeadlineFired` when it elapses.
-    ScheduleInlineRequest {
-        snapshot: crate::completion::inline::RequestSnapshot,
-        delay_ms: u64,
-        explicit: bool,
-    },
-    /// Collect opt-in context before handing the request to the provider.
-    PrepareInlineRequest(Box<crate::completion::provider::InlineJob>),
-    /// Hand a context-prepared request to the completion worker thread.
-    RunInlineRequest(Box<crate::completion::provider::InlineJob>),
-    /// Stop the pending debounce and drop the worker's in-flight future.
-    CancelInlineRequest,
-    /// The menu closed (or its document changed): drop any pending
-    /// completion debounce and supersede the in-flight request for this
-    /// document. Without this a request fired just after dismissal would
-    /// be answered into a closed menu and dropped anyway.
-    LspCancelCompletion {
-        document_id: DocumentId,
-    },
-    /// `completionItem/resolve` for the raw item the selected menu row was
-    /// converted from. `Accept` purpose is the deferred half of
-    /// accept-when-resolve-support-is-advertised (ts-ls returns minimal
-    /// items whose auto-import `additionalTextEdits` only exist after
-    /// resolve; skipping resolve silently drops imports) and arms the
-    /// unblock timeout; `Docs` purpose fetches documentation for the
-    /// selected row and times out silently. Candidate identity is stable
-    /// across filtering and row reordering.
-    LspResolveCompletionItem {
-        document_id: DocumentId,
-        revision: u64,
-        server_id: crate::lsp::LspServerId,
-        root: PathBuf,
-        raw_item: std::sync::Arc<lsp_types::CompletionItem>,
-        candidate: crate::completion::session::CandidateId,
-        purpose: ResolvePurpose,
-    },
-    /// Arm (or reset) the per-document debounce for a `Docs`-purpose
-    /// `LspResolveCompletionItem` — emitted on every selection change so
-    /// arrowing through the list coalesces into one resolve. Dropped by
-    /// `LspCancelCompletion` and superseded by any direct resolve.
-    LspScheduleResolve {
-        document_id: DocumentId,
-        revision: u64,
-        server_id: crate::lsp::LspServerId,
-        root: PathBuf,
-        raw_item: std::sync::Arc<lsp_types::CompletionItem>,
-        candidate: crate::completion::session::CandidateId,
-    },
     /// The master `lsp.enabled` switch flipped (`CommandId::ToggleLsp`).
     /// Disabling tears down every running server — a non-quit variant of
     /// `Cmd::Quit`'s graceful teardown, with the same bounded grace — and
@@ -1456,14 +1187,6 @@ pub enum Cmd {
     LspSetServerEnabled {
         server_id: crate::lsp::LspServerId,
         enabled: bool,
-    },
-    /// Reply to a server -> client request the reader thread forwarded
-    /// to `update()` (`workspace/applyEdit`) instead of answering itself.
-    LspRespondToServer {
-        server_id: crate::lsp::LspServerId,
-        root: PathBuf,
-        request_id: serde_json::Value,
-        result: serde_json::Value,
     },
     // === Debug Commands ===
 }
@@ -1540,10 +1263,6 @@ impl Cmd {
             Cmd::Quit => Damage::Areas(vec![]),
             Cmd::SaveRecentFiles { .. } => Damage::Areas(vec![]),
             Cmd::SaveCommandHistory { .. } => Damage::Areas(vec![]),
-            Cmd::RecordInlineUsage(_) => Damage::Areas(vec![]),
-            Cmd::CompletePaths(_) | Cmd::CancelPathCompletion | Cmd::PageDocumentation { .. } => {
-                Damage::Areas(vec![])
-            }
             Cmd::CopyToClipboard(_) | Cmd::OpenWebUrl(_) => Damage::Areas(vec![]),
             Cmd::RequestClipboardPaste => Damage::Areas(vec![]),
             // Preparation completes synchronously in runtime command order and
@@ -1569,29 +1288,15 @@ impl Cmd {
             Cmd::LspClearDiagnostics { .. } => Damage::Areas(vec![]),
             Cmd::LspRequestDefinition { .. } => Damage::Areas(vec![]),
             Cmd::LspDidOpenOnServer { .. } => Damage::Areas(vec![]),
-            Cmd::LspRequestHover { .. } => Damage::Areas(vec![]),
-            Cmd::LspCancelHover { .. } => Damage::Areas(vec![]),
-            Cmd::LspRequestSignatureHelp { .. } => Damage::Areas(vec![]),
             Cmd::LspRequestPrepareRename { .. } => Damage::Areas(vec![]),
             Cmd::LspRequestRename { .. } => Damage::Areas(vec![]),
             Cmd::RunFormatter { .. } | Cmd::LspRequestFormatting { .. } => Damage::Areas(vec![]),
-            Cmd::LspRequestReferences { .. } | Cmd::WorkspaceSymbols(_) => Damage::Areas(vec![]),
-            Cmd::LspRequestCodeActions { .. } => Damage::Areas(vec![]),
-            Cmd::LspExecuteCommand { .. } => Damage::Areas(vec![]),
-            Cmd::LspScheduleCompletion { .. } => Damage::Areas(vec![]),
-            Cmd::ScheduleInlineRequest { .. }
-            | Cmd::PrepareInlineRequest(_)
-            | Cmd::RunInlineRequest(_)
-            | Cmd::CancelInlineRequest => Damage::Areas(vec![]),
-            Cmd::LspCancelCompletion { .. } => Damage::Areas(vec![]),
-            Cmd::LspResolveCompletionItem { .. } => Damage::Areas(vec![]),
-            Cmd::LspScheduleResolve { .. } => Damage::Areas(vec![]),
+            Cmd::LspRequestReferences { .. } => Damage::Areas(vec![]),
             // No immediate visual effect; a `ServerStateChanged` (or the
             // batched `Cmd::Redraw`/`redraw_status_bar` these are always
             // paired with at the call site) requests its own redraw.
             Cmd::LspSetEnabled { .. } => Damage::Areas(vec![]),
             Cmd::LspSetServerEnabled { .. } => Damage::Areas(vec![]),
-            Cmd::LspRespondToServer { .. } => Damage::Areas(vec![]),
         }
     }
 
@@ -1606,10 +1311,6 @@ impl Cmd {
 
     pub fn redraw_panel(panel: crate::panel::PanelId) -> Self {
         Cmd::RedrawAreas(vec![DamageArea::Panel(panel)])
-    }
-
-    pub fn redraw_cursor_overlay() -> Self {
-        Cmd::RedrawAreas(vec![DamageArea::CursorOverlay, DamageArea::StatusBar])
     }
 
     /// Create a command to redraw just the status bar

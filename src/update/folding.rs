@@ -90,9 +90,7 @@ pub(super) fn action(
     if !editor.fold(doc, action, header) {
         return None;
     }
-    super::completion::dismiss(model);
-    super::inline::dismiss(model);
-    super::merge_cmds(Some(Cmd::redraw_editor()), super::hover::dismiss(model))
+    Some(Cmd::redraw_editor())
 }
 
 pub(super) fn install(model: &mut AppModel, id: DocumentId) {

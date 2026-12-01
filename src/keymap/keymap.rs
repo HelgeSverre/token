@@ -397,19 +397,18 @@ mod tests {
         let logical = Keystroke::new(KeyCode::Char(']'), Modifiers::ALT);
         let base = Keystroke::new(KeyCode::Char('9'), Modifiers::ALT);
         let mut keymap = Keymap::with_bindings(vec![
-            Keybinding::new(logical, Command::NextInlineSuggestion)
-                .when_single(Condition::InlineSuggestionVisible),
+            Keybinding::new(logical, Command::IndentLines).when_single(Condition::HasSelection),
             Keybinding::new(base, Command::Copy),
         ]);
         let mut context = KeyContext {
-            inline_suggestion_visible: true,
+            has_selection: true,
             ..Default::default()
         };
         assert_eq!(
             keymap.handle_keystroke_with_context([logical, base], Some(&context)),
-            KeyAction::Execute(Command::NextInlineSuggestion)
+            KeyAction::Execute(Command::IndentLines)
         );
-        context.inline_suggestion_visible = false;
+        context.has_selection = false;
         assert_eq!(
             keymap.handle_keystroke_with_context([logical, base], Some(&context)),
             KeyAction::Execute(Command::Copy)
@@ -419,10 +418,10 @@ mod tests {
             keymap.handle_keystroke_with_context([composed, logical], Some(&context)),
             KeyAction::NoMatch
         );
-        context.inline_suggestion_visible = true;
+        context.has_selection = true;
         assert_eq!(
             keymap.handle_keystroke_with_context([composed, logical], Some(&context)),
-            KeyAction::Execute(Command::NextInlineSuggestion)
+            KeyAction::Execute(Command::IndentLines)
         );
         assert!(!keymap.has_pending_chord());
     }

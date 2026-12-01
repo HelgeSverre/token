@@ -4,9 +4,7 @@
 use super::{Frame, Renderer, TextPainter};
 use crate::folding::{FoldAction, FoldStamp};
 use crate::model::gallery::EditorPreview;
-use crate::model::{
-    AppModel, Cursor, Document, EditorState, GhostProjection, Position, Rect, Selection,
-};
+use crate::model::{AppModel, Cursor, Document, EditorState, Position, Rect, Selection};
 use crate::syntax::{LanguageId, ParserState};
 use crate::theme::Theme;
 use std::path::PathBuf;
@@ -205,33 +203,6 @@ fn apply_variant(model: &mut AppModel, kind: EditorPreview) {
             // Keep all three severity rows inside the fixed-height preview.
             editor.viewport.top_line = LINE_NEW_BODY;
         }
-        EditorPreview::Inlays => {
-            model.config.lsp.inlay_hints = true;
-            {
-                let document = model.document_mut();
-                document.lsp_features.revision = document.revision;
-                document
-                    .lsp_features
-                    .hints
-                    .insert(LINE_ENTRY, vec![": &mut u32".to_owned()]);
-                document
-                    .lsp_features
-                    .hints
-                    .insert(LINE_INVENTORY_NEW, vec![": Inventory".to_owned()]);
-            }
-            let (editor, document) = editor_and_document_mut(model);
-            let anchor = Position::new(LINE_ADDED, document.line_length(LINE_ADDED));
-            let ghost = GhostProjection::new(
-                document,
-                anchor,
-                "\n    let removed = inventory.add(\"gadget\", 1);",
-                None,
-            );
-            editor.set_ghost_text(document, ghost.map(Arc::new));
-            editor.cursors = vec![Cursor::from_position(anchor)];
-            editor.selections = vec![Selection::new(anchor)];
-            editor.viewport.top_line = LINE_INCREMENT + 2;
-        }
         EditorPreview::Find => {
             let mut find = crate::model::FindReplaceState::default();
             find.set_query("inventory");
@@ -424,11 +395,6 @@ mod tests {
 
         let model = painter_and_model(EditorPreview::Diagnostics);
         assert_eq!(model.document().diagnostics.len(), 3);
-
-        let model = painter_and_model(EditorPreview::Inlays);
-        assert_eq!(model.document().lsp_features.hints.len(), 2);
-        assert!(model.config.lsp.inlay_hints);
-        assert!(model.editor().ghost_text.0.is_some());
 
         let model = painter_and_model(EditorPreview::Find);
         let results = model

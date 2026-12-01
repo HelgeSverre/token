@@ -11,8 +11,6 @@ use crate::syntax::LanguageId;
 #[derive(Debug, Clone, PartialEq)]
 pub struct LspConfig {
     pub enabled: bool,
-    /// Optional parameter annotations; independent of server configuration.
-    pub inlay_hints: bool,
     pub servers: HashMap<String, LspServerConfig>,
 }
 
@@ -20,7 +18,6 @@ impl Default for LspConfig {
     fn default() -> Self {
         Self {
             enabled: true,
-            inlay_hints: false,
             servers: preset_servers(),
         }
     }
@@ -61,13 +58,11 @@ impl Serialize for LspConfig {
         struct Catalog<'a> {
             catalog_version: u32,
             enabled: bool,
-            inlay_hints: bool,
             servers: &'a HashMap<String, LspServerConfig>,
         }
         Catalog {
             catalog_version: 1,
             enabled: self.enabled,
-            inlay_hints: self.inlay_hints,
             servers: &self.servers,
         }
         .serialize(serializer)
@@ -83,8 +78,6 @@ impl<'de> Deserialize<'de> for LspConfig {
             #[serde(default = "super::default_true")]
             enabled: bool,
             #[serde(default)]
-            inlay_hints: bool,
-            #[serde(default)]
             servers: HashMap<String, LspServerConfig>,
         }
         let stored = Stored::deserialize(deserializer)?;
@@ -99,7 +92,6 @@ impl<'de> Deserialize<'de> for LspConfig {
         };
         Ok(Self {
             enabled: stored.enabled,
-            inlay_hints: stored.inlay_hints,
             servers,
         })
     }

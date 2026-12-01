@@ -253,14 +253,6 @@ pub(crate) struct EditorSnapshot {
     /// Marks-lane gutter state for each visible line, per
     /// editor-decorations.md. Empty today — no mark producer is wired yet.
     pub gutter_marks: Vec<GutterMarkSnapshot>,
-    /// The menu-completion popup (autocomplete.md Phase 1), if open —
-    /// `None` when no completion popup is showing.
-    pub completion: Option<CompletionSnapshot>,
-    /// Ghost text currently showing at the cursor (autocomplete.md Phase 2).
-    pub inline_suggestion: Option<String>,
-    /// One-based position and count of currently compatible alternatives.
-    pub inline_choice: Option<(usize, usize)>,
-    pub inline_in_flight: bool,
     /// LSP server states (lsp-integration.md), keyed by server id (e.g.
     /// `"rust-analyzer"`) — the render-only mirror `LspMsg::ServerStateChanged`
     /// drives, not the runtime's authoritative `LspManager`.
@@ -269,9 +261,6 @@ pub(crate) struct EditorSnapshot {
     /// Phase 2), queryable independent of the gutter marks visible in
     /// the current viewport.
     pub diagnostics: DiagnosticsSnapshot,
-    /// The hover card (lsp-integration.md Phase 4), if open — `None` when
-    /// no hover card is showing.
-    pub hover: Option<HoverSnapshot>,
     /// The Problems panel, if open — `None` when the bottom dock isn't
     /// showing it.
     pub problems: Option<ProblemsSnapshot>,
@@ -553,79 +542,6 @@ pub(crate) struct LspServerSnapshot {
     pub state: String,
 }
 
-/// A read-only view of the menu-completion popup, for automation to drive
-/// type -> filter -> accept flows without a rendering backend.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub(crate) struct CompletionSnapshot {
-    pub item_count: usize,
-    pub selected: usize,
-    /// Labels in filtered/sorted (i.e. on-screen) order.
-    pub items: Vec<String>,
-}
-
-fn completion_snapshot(model: &AppModel) -> Option<CompletionSnapshot> {
-    if !model.ui.has_visible_completion() {
-        return None;
-    }
-    let menu = model.ui.completion.completion_menu.as_ref()?;
-    let selected = model.ui.cursor_overlay.map(|o| o.selected).unwrap_or(0);
-    let items = menu
-        .filtered
-        .iter()
-        .filter_map(|(_, idx, _)| menu.items.get(*idx))
-        .map(|item| item.label.clone())
-        .collect::<Vec<_>>();
-    Some(CompletionSnapshot {
-        item_count: items.len(),
-        selected,
-        items,
-    })
-}
-
-/// A read-only view of the hover card, for automation to assert content
-/// (lsp-integration.md Phase 4) without a rendering backend.
-#[derive(Debug, Clone, Serialize, Deserialize)]
-pub(crate) struct HoverSnapshot {
-    /// Plaintext hover content, if the server returned any.
-    pub content: Option<String>,
-    /// The primary (highest-severity) diagnostic banner shown alongside
-    /// the hover content, if any diagnostic covers the cursor.
-    pub banner_message: Option<String>,
-    /// `relatedInformation` flattened the same way the card renders it
-    /// ("note: <message> (<file>:<line>)" per entry), if any.
-    pub related_information: Option<String>,
-}
-
-fn hover_snapshot(model: &AppModel) -> Option<HoverSnapshot> {
-    if !matches!(
-        model.ui.cursor_overlay,
-        Some(token::model::CursorOverlayState {
-            kind: token::model::CursorOverlayKind::Hover,
-            ..
-        })
-    ) {
-        return None;
-    }
-    let doc = model.try_document()?;
-    let cursor = model
-        .ui
-        .hover_card
-        .as_ref()
-        .and_then(|card| card.anchor)
-        .map(|(line, column)| token::model::Position::new(line, column))
-        .unwrap_or_else(|| model.editor().active_cursor().to_position());
-    let diagnostics = token::model::decorations::diagnostics_at_position(doc, cursor);
-    Some(HoverSnapshot {
-        content: model
-            .ui
-            .hover_card
-            .as_ref()
-            .and_then(|s| s.content.as_ref().map(|c| c.text.clone())),
-        banner_message: diagnostics.first().map(|d| d.message.clone()),
-        related_information: token::view::modal::related_information_text(&diagnostics),
-    })
-}
-
 /// One line's gutter mark, as reported to automation.
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub(crate) struct GutterMarkSnapshot {
@@ -775,11 +691,6 @@ fn overlay_snapshot(
                 label: m.filename.clone(),
                 section: None,
             };
-            let symbol_row =
-                |symbol: &token::lsp::workspace_symbols::SymbolItem| OverlayRowSnapshot {
-                    label: symbol.name.clone(),
-                    section: None,
-                };
 
             let (rows, selected): (Vec<OverlayRowSnapshot>, usize) = match state.active_tab {
                 SearchTab::Files => (
@@ -796,7 +707,6 @@ fn overlay_snapshot(
                     // here, so automation's row order can't drift from what
                     // the view actually renders/selects against.
                     let mut commands = state.matches.iter().map(command_row);
-                    let mut symbols = state.symbols.results.items.iter().map(symbol_row);
                     let mut files = state
                         .files
                         .iter()
@@ -807,8 +717,6 @@ fn overlay_snapshot(
                             let source: &mut dyn Iterator<Item = OverlayRowSnapshot> =
                                 if title == Some("Files") {
                                     &mut files
-                                } else if title == Some("Symbols") {
-                                    &mut symbols
                                 } else {
                                     &mut commands
                                 };
@@ -823,10 +731,6 @@ fn overlay_snapshot(
                         .collect();
                     (rows, state.all_selected)
                 }
-                SearchTab::Symbols => (
-                    state.symbols.results.items.iter().map(symbol_row).collect(),
-                    state.symbols.selected_index,
-                ),
                 SearchTab::Commands => (
                     state
                         .matches
@@ -847,10 +751,7 @@ fn overlay_snapshot(
                 active_tab: Some(format!("{:?}", state.active_tab)),
                 rows,
                 selected,
-                status: (state.active_tab == SearchTab::Symbols
-                    || (state.active_tab == SearchTab::All && state.symbols.available))
-                    .then(|| state.symbols.status().map(str::to_owned))
-                    .flatten(),
+                status: None,
                 options: Vec::new(),
             })
         }
@@ -1031,12 +932,6 @@ impl EditorSnapshot {
                 .and_then(|modal| overlay_snapshot(&model.config.lsp, modal))
                 .or_else(|| find_bar_snapshot(model)),
             gutter_marks: gutter_marks_snapshot(document, model.editor()),
-            completion: completion_snapshot(model),
-            inline_suggestion: token::update::inline::visible(model)
-                .map(|state| state.remaining().to_owned()),
-            inline_choice: token::update::inline::visible(model)
-                .map(|state| state.choice_position()),
-            inline_in_flight: model.ui.completion.inline_in_flight,
             lsp_servers: model
                 .lsp
                 .servers
@@ -1047,7 +942,6 @@ impl EditorSnapshot {
                 })
                 .collect(),
             diagnostics: diagnostics_snapshot(document),
-            hover: hover_snapshot(model),
             problems: problems_snapshot(model),
             usages: usages_snapshot(model),
             references: references_snapshot(model),
@@ -1946,62 +1840,6 @@ mod tests {
             .expect("Go to Line must report an overlay");
         assert_eq!(snapshot.context, "goto_line");
         assert_eq!(snapshot.query, "42");
-    }
-
-    #[test]
-    fn workspace_symbols_snapshot_exposes_rows_selection_and_partial_status() {
-        use token::lsp::workspace_symbols::{SymbolItem, SymbolProvider};
-        use token::model::{CommandPaletteState, SearchTab};
-        let mut state = CommandPaletteState {
-            active_tab: SearchTab::All,
-            ..Default::default()
-        };
-        assert!(overlay_snapshot(
-            &Default::default(),
-            &ModalState::CommandPalette(state.clone())
-        )
-        .unwrap()
-        .status
-        .is_none());
-        state.symbols.available = true;
-        state.symbols.results.failures = 1;
-        state.symbols.results.items = (0..7)
-            .map(|i| SymbolItem {
-                name: format!("symbol{i}"),
-                detail: "source.rs".into(),
-                kind: lsp_types::SymbolKind::FUNCTION,
-                location: lsp_types::Location {
-                    uri: "file:///ws/source.rs".parse().unwrap(),
-                    range: Default::default(),
-                },
-                provider: SymbolProvider {
-                    server_id: "fake".into(),
-                    root: "/ws".into(),
-                    generation: 1,
-                },
-            })
-            .collect();
-        let all = overlay_snapshot(
-            &Default::default(),
-            &ModalState::CommandPalette(state.clone()),
-        )
-        .unwrap();
-        assert_eq!(
-            all.rows
-                .iter()
-                .filter(|row| row.section.as_deref() == Some("Symbols"))
-                .count(),
-            5
-        );
-        assert_eq!(all.rows.last().unwrap().label, "symbol4");
-        assert!(all.status.unwrap().contains("unavailable"));
-        state.active_tab = SearchTab::Symbols;
-        state.symbols.selected_index = 6;
-        let symbols =
-            overlay_snapshot(&Default::default(), &ModalState::CommandPalette(state)).unwrap();
-        assert_eq!(symbols.rows.len(), 7);
-        assert_eq!(symbols.selected, 6);
-        assert_eq!(symbols.rows[6].label, "symbol6");
     }
 
     #[test]

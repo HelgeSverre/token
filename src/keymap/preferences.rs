@@ -267,8 +267,8 @@ pub fn conflicts(
 }
 
 fn contexts_overlap(a: &Keybinding, b: &Keybinding) -> bool {
-    (0u16..512).any(|bits| {
-        let flag = |bit: u16| bits & (1u16 << bit) != 0;
+    (0u8..64).any(|bits| {
+        let flag = |bit: u8| bits & (1u8 << bit) != 0;
         let context = KeyContext {
             has_selection: flag(0),
             has_multiple_cursors: flag(1),
@@ -276,13 +276,9 @@ fn contexts_overlap(a: &Keybinding, b: &Keybinding) -> bool {
             editor_focused: flag(3),
             sidebar_focused: flag(4),
             overlay_routes_keys: flag(5),
-            inline_suggestion_visible: flag(6),
-            completion_menu_visible: flag(7),
-            completion_session_pending: flag(8),
         };
         if (context.editor_focused && context.sidebar_focused)
             || (context.modal_active && (context.editor_focused || context.sidebar_focused))
-            || (context.completion_menu_visible && context.completion_session_pending)
         {
             return false;
         }

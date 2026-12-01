@@ -27,31 +27,6 @@ use super::app::execute_command;
 /// Handle UI messages (status bar, cursor blink, modals)
 pub(super) fn update_ui(model: &mut AppModel, msg: UiMsg) -> Option<Cmd> {
     match msg {
-        UiMsg::PageDocumentation { forward } => model
-            .ui
-            .has_documentation()
-            .then_some(Cmd::PageDocumentation { forward }),
-        UiMsg::DocumentationScrolled(scroll) => {
-            if !model.ui.has_documentation() {
-                return None;
-            }
-            let documentation = &mut model.ui.cursor_overlay.as_mut()?.documentation;
-            if documentation.scroll == scroll {
-                return None;
-            }
-            documentation.scroll = scroll;
-            Some(Cmd::Redraw)
-        }
-        UiMsg::ToggleDocumentation => {
-            if !model.ui.has_documentation() {
-                return None;
-            }
-            // Expansion changes track geometry; an old thumb capture is no longer valid.
-            model.ui.scrollbar_drag = None;
-            let documentation = &mut model.ui.cursor_overlay.as_mut()?.documentation;
-            documentation.expanded = !documentation.expanded;
-            Some(Cmd::Redraw)
-        }
         UiMsg::OpenFind { replace } => open_find(model, replace),
         UiMsg::CloseFind => {
             if let Some(state) = model.ui.find_bar.take() {
@@ -332,18 +307,6 @@ fn scroll_target(
             modal_scroll_to(model, Some(position), 0)
         }
         (ScrollbarTarget::Modal(_), _) => {
-            model.ui.scrollbar_drag = None;
-            None
-        }
-        (ScrollbarTarget::Documentation { kind, selected }, ScrollbarDragAxis::Vertical)
-            if model.ui.has_documentation()
-                && model.ui.cursor_overlay.is_some_and(|overlay| {
-                    overlay.kind == kind && overlay.selected == selected
-                }) =>
-        {
-            update_ui(model, UiMsg::DocumentationScrolled(position))
-        }
-        (ScrollbarTarget::Documentation { .. }, _) => {
             model.ui.scrollbar_drag = None;
             None
         }
@@ -865,12 +828,11 @@ fn update_modal(model: &mut AppModel, msg: ModalMsg) -> Option<Cmd> {
 }
 
 /// Prefix routing (overlay-surface.md Phase 4 Key routing): `>` pins the
-/// Commands tab, `@` pins Symbols. No other prefix is recognized (`:`
-/// goto-line was explicitly dropped — Cmd+L already exists).
+/// Commands tab. No other prefix is recognized (`:` goto-line was
+/// explicitly dropped — Cmd+L already exists).
 fn search_tab_for_prefix(ch: char) -> Option<SearchTab> {
     match ch {
         '>' => Some(SearchTab::Commands),
-        '@' => Some(SearchTab::Symbols),
         _ => None,
     }
 }
@@ -964,9 +926,6 @@ fn set_modal_selected_index(
                 }
             }
             SearchTab::All => state.all_selected = row.min(all_tab_total(state)),
-            SearchTab::Symbols => {
-                state.symbols.selected_index = row.min(state.symbols.results.items.len())
-            }
         },
         ModalState::ThemePicker(state) => state.selected_index = row.min(state.choices().len()),
         ModalState::FileFinder(state) => state.selected_index = row.min(state.results.len()),
@@ -1176,24 +1135,12 @@ pub fn search_everywhere_sections(
             if file_count > 0 {
                 sections.push((Some("Files"), files_cap));
             }
-            let symbols_cap = state.symbols.results.items.len().min(ALL_TAB_GROUP_CAP);
-            if symbols_cap > 0 {
-                sections.push((Some("Symbols"), symbols_cap));
-            }
             sections
-        }
-        SearchTab::Symbols => {
-            let count = state.symbols.results.items.len();
-            if count == 0 {
-                Vec::new()
-            } else {
-                vec![(None, count)]
-            }
         }
     }
 }
 
-/// Total selectable rows on the All tab: capped Commands, Files and Symbols.
+/// Total selectable rows on the All tab: capped Commands and Files.
 fn all_tab_total(state: &CommandPaletteState) -> usize {
     search_everywhere_sections(state)
         .iter()
@@ -1259,22 +1206,6 @@ fn confirm_search_everywhere(model: &mut AppModel, state: CommandPaletteState) -
                 model.ui.close_modal();
                 return Some(Cmd::Redraw);
             }
-            let files_shown = state
-                .files
-                .as_ref()
-                .map_or(0, |files| files.results.len().min(ALL_TAB_GROUP_CAP));
-            if state.all_selected >= commands_shown + files_shown {
-                let symbol = state
-                    .symbols
-                    .results
-                    .items
-                    .get(state.all_selected - commands_shown - files_shown)
-                    .cloned();
-                return match symbol {
-                    Some(symbol) => super::workspace_symbols::open(model, symbol),
-                    None => Some(Cmd::Redraw),
-                };
-            }
             let path = state
                 .files
                 .as_ref()
@@ -1286,18 +1217,6 @@ fn confirm_search_everywhere(model: &mut AppModel, state: CommandPaletteState) -
                     push_history(model);
                     update_layout(model, LayoutMsg::OpenFileInNewTab(path))
                 }
-                None => Some(Cmd::Redraw),
-            }
-        }
-        SearchTab::Symbols => {
-            let symbol = state
-                .symbols
-                .results
-                .items
-                .get(state.symbols.selected_index)
-                .cloned();
-            match symbol {
-                Some(symbol) => super::workspace_symbols::open(model, symbol),
                 None => Some(Cmd::Redraw),
             }
         }
@@ -1334,12 +1253,6 @@ fn change_setting(model: &mut AppModel, explicit: Option<usize>, delta: isize) -
     }
     let descriptor = match row.kind.clone() {
         crate::settings::RowKind::AddServer => return super::settings::open_server(model, None),
-        crate::settings::RowKind::AddProvider => {
-            return super::settings::open_provider(model, None)
-        }
-        crate::settings::RowKind::Provider(id) => {
-            return super::settings::open_provider(model, Some(&id))
-        }
         crate::settings::RowKind::LspMaster => {
             let effect = super::lsp::toggle_lsp_enabled(model);
             return super::merge_cmds(effect, Some(Cmd::Redraw));
@@ -1511,15 +1424,6 @@ fn move_search_everywhere_selection(state: &mut CommandPaletteState, delta: isiz
                     (state.all_selected as isize + delta).rem_euclid(total as isize) as usize;
             }
         }
-        SearchTab::Symbols => {
-            let shapes = flat_shapes(state.symbols.results.items.len());
-            move_list_selection(
-                &mut state.symbols.selected_index,
-                &mut state.symbols.scroll_offset,
-                &shapes,
-                delta,
-            );
-        }
     }
 }
 
@@ -1673,15 +1577,6 @@ fn modal_page(model: &mut AppModel, forward: bool) -> Option<Cmd> {
                     };
                 }
             }
-            SearchTab::Symbols => {
-                let shapes = flat_shapes(state.symbols.results.items.len());
-                page_list_selection(
-                    &mut state.symbols.selected_index,
-                    &mut state.symbols.scroll_offset,
-                    &shapes,
-                    forward,
-                );
-            }
         },
         ModalState::ThemePicker(state) => {
             let shapes = state.section_shapes();
@@ -1785,10 +1680,6 @@ fn modal_scroll_to(model: &mut AppModel, position: Option<usize>, delta: isize) 
             }
             // All is a non-scrolling summary.
             SearchTab::All => return None,
-            SearchTab::Symbols => (
-                &mut state.symbols.scroll_offset,
-                flat_shapes(state.symbols.results.items.len()).to_vec(),
-            ),
         },
         ModalState::ThemePicker(state) => {
             let shapes = state.section_shapes();
@@ -2610,24 +2501,6 @@ mod tests {
     }
 
     #[test]
-    fn insert_char_at_on_empty_query_does_not_pin_unavailable_symbols_tab() {
-        // With no workspace-symbols provider, Symbols is `Unavailable`.
-        // `@` must not park the user on a dead tab; it falls
-        // through to a literal char insert instead, same as any other
-        // prefix routed to an `Unavailable` tab.
-        let mut model = AppModel::new(80, 60, 1.0);
-        update_ui(&mut model, UiMsg::ToggleModal(ModalId::CommandPalette));
-        update_ui(&mut model, UiMsg::Modal(ModalMsg::InsertChar('@')));
-        match &model.ui.active_modal {
-            Some(ModalState::CommandPalette(state)) => {
-                assert_eq!(state.active_tab, SearchTab::All);
-                assert_eq!(state.input(), "@");
-            }
-            other => panic!("expected command palette modal, got {other:?}"),
-        }
-    }
-
-    #[test]
     fn prefix_char_only_recognized_on_previously_empty_query() {
         let mut model = AppModel::new(80, 60, 1.0);
         update_ui(&mut model, UiMsg::ToggleModal(ModalId::CommandPalette));
@@ -2659,11 +2532,11 @@ mod tests {
     }
 
     #[test]
-    fn next_tab_skips_unavailable_files_and_symbols_with_no_workspace() {
+    fn next_tab_skips_unavailable_files_with_no_workspace() {
         let mut model = AppModel::new(80, 60, 1.0);
         assert!(model.workspace.is_none());
         update_ui(&mut model, UiMsg::ToggleModal(ModalId::CommandPalette));
-        // All -> Commands -> (Files unavailable, Symbols unavailable) -> All
+        // All -> Commands -> (Files unavailable) -> All
         update_ui(&mut model, UiMsg::Modal(ModalMsg::NextTab));
         assert_tab(&model, SearchTab::Commands);
         update_ui(&mut model, UiMsg::Modal(ModalMsg::NextTab));

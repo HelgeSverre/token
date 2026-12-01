@@ -93,7 +93,7 @@ impl SettingsForm {
                 name: field.label.into(),
                 description: field.help.into(),
             });
-            if Some(index) == self.executable_field() {
+            if index == super::EXECUTABLE_FIELD {
                 rows.push(self.recheck_entry());
             }
         }

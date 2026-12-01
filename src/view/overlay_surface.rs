@@ -38,14 +38,11 @@ use super::helpers::EllipsisSide;
 use super::scrollbar::{
     render_scrollbar, ScrollbarColors, ScrollbarGeometry, ScrollbarState, SCROLLBAR_WIDTH_LOGICAL,
 };
-use crate::completion::menu::MenuItemKind;
 use crate::layout::{
-    AttachPoint, Content, Dir, ElementDecl, FloatAnchor, FloatDecl, LayoutSnapshot, Padding,
-    RowListDecl, Sizing, SizingAxes, UiKey, UiTree,
+    Content, Dir, ElementDecl, FloatAnchor, FloatDecl, LayoutSnapshot, Padding, RowListDecl,
+    Sizing, SizingAxes, UiKey, UiTree,
 };
 use crate::model::editor_area::Rect;
-use crate::model::ui::DocumentationState;
-use crate::model::{runs_in_spans, Span, SpanStyle, StyledText};
 #[cfg(test)]
 use crate::theme::OverlayTheme;
 
@@ -70,15 +67,9 @@ pub(super) mod dims {
     pub const FOOTER_HEIGHT: f32 = 30.0;
     // The centered-Y, cursor-gap, and cursor-width-floor constants moved to
     // `layout::anchor::dims` with the placement functions.
-    /// Completion kind badge (Visual Language > Rows: "kind badge (16×16, r4)").
-    pub const KIND_BADGE_SIZE: f32 = 16.0;
-    pub const KIND_BADGE_RADIUS: f32 = 4.0;
-    /// Hover-card zone geometry (Zones body).
-    pub const ZONE_BANNER_H: f32 = 28.0;
-    pub const ZONE_GAP: f32 = 8.0;
     /// Gap between chips within one chord step's keycap accessory.
     pub const CHIP_GAP: f32 = 4.0;
-    /// Zone text metrics (hover card / drop overlay): the stacking line
+    /// Message text metrics (drop overlay): the stacking line
     /// height (17px clears the 13px glyphs) and the monospace cell width
     /// backing `cell_measure` — the painter-free fallback used by tests
     /// and painterless contexts. The real render/hit-test paths measure
@@ -94,11 +85,9 @@ pub(super) mod dims {
     /// Gap between chord steps in a keycap accessory (Visual Language >
     /// Keycaps: "6px gap between steps").
     pub const CHIP_STEP_GAP: f32 = 6.0;
-    /// Top/bottom panel padding for `Fields`/`Zones` bodies, which have no
+    /// Top/bottom panel padding for `Fields`/`Message` bodies, which have no
     /// header row to anchor against.
     pub const PANEL_PAD_Y: f32 = 12.0;
-    /// Completion docs card width.
-    pub const DOCS_WIDTH: f32 = 360.0;
     /// Tab bar region height (Search Everywhere only — overlay-surface.md
     /// Regions: "TabBar (optional, 32h)").
     pub const TAB_BAR_HEIGHT: f32 = 32.0;
@@ -360,32 +349,7 @@ pub struct Header<'a> {
 
 pub enum RowIcon {
     None,
-    Glyph {
-        ch: char,
-        color: u32,
-    },
-    /// Completion row icon: a 16×16, r4 badge colored by `MenuItemKind`
-    /// (Visual Language > Rows: "Completion").
-    KindBadge(MenuItemKind),
-}
-
-impl MenuItemKind {
-    /// Single-glyph badge label.
-    fn badge_glyph(self) -> char {
-        match self {
-            Self::Function => 'f',
-            Self::Method => 'M',
-            Self::Variable => 'v',
-            Self::Type => 't',
-            Self::Keyword => 'k',
-            Self::Field => '.',
-            Self::Module => 'm',
-            Self::File => 'F',
-            Self::Folder => '/',
-            Self::Constant => 'c',
-            Self::Other => '?',
-        }
-    }
+    Glyph { ch: char, color: u32 },
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -482,9 +446,8 @@ pub fn chip_count(steps: &[Vec<Chip>]) -> usize {
     steps.iter().map(Vec::len).sum()
 }
 
-/// Completion popup scroll cap (Visual Language > Rows: "Overflow ... Max-
-/// visible caps: ... completion 8").
-pub const MAX_VISIBLE_COMPLETION: usize = 8;
+/// Scroll cap for cursor-anchored list popups (the usages popup).
+pub const MAX_VISIBLE_POPUP_ROWS: usize = 8;
 
 pub struct Row<'a> {
     pub icon: RowIcon,
@@ -493,9 +456,6 @@ pub struct Row<'a> {
     pub match_indices: &'a [u32],
     /// Dim inline text (path, description); truncates before the label.
     pub detail: Option<&'a str>,
-    /// `Some(Code)` renders `detail` as a recessed chip (a completion's
-    /// type signature); `None` is the dim meta text.
-    pub detail_style: Option<SpanStyle>,
     pub accessory: Accessory<'a>,
 }
 
@@ -570,52 +530,9 @@ pub enum Body<'a> {
         fields: &'a [Field<'a>],
         focused: usize,
     },
-    /// Drop overlay (Centered) / hover card (Cursor): stacked content
-    /// zones, no list/fields.
-    Zones(Zones<'a>),
-}
-
-/// LSP severity level, shared by the hover banner, gutter marks, and status
-/// bar (overlay-surface.md Colors: "All four LSP severity levels").
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Severity {
-    Error,
-    Warning,
-    Info,
-    Hint,
-}
-
-impl Severity {
-    pub fn glyph(self) -> char {
-        match self {
-            Severity::Error => '\u{2717}',   // ✗
-            Severity::Warning => '\u{26A0}', // ⚠
-            Severity::Info => '\u{2139}',    // ℹ
-            Severity::Hint => '\u{25CF}',    // ●
-        }
-    }
-}
-
-/// Content zones, top to bottom, for a `Body::Zones` context — each
-/// optional. Used by the drop overlay (`text` only) and the hover card
-/// (`banner`/`code`/`text`, per lsp-integration.md).
-#[derive(Default)]
-pub struct Zones<'a> {
-    /// Center a short notification (the file-drop overlay), never documentation.
-    pub center_text: bool,
-    /// Interactive hover documentation uses the same row window as completion.
-    pub documentation: Option<DocumentationState>,
-    /// Severity, message, source (e.g. `(Error, "unused import", "rustc")`).
-    pub banner: Option<(Severity, &'a str, &'a str)>,
-    /// Style spans (byte ranges) into the banner message.
-    pub banner_spans: &'a [Span],
-    /// Signature block, rendered on `panel_secondary`.
-    pub code: Option<&'a str>,
-    /// Style spans into `code` (signature help's active parameter).
-    pub code_spans: &'a [Span],
-    pub text: Option<&'a str>,
-    /// Style spans into `text` (inline code chips, emphasis).
-    pub text_spans: &'a [Span],
+    /// Drop overlay: one notification, centered when it fits on a line and
+    /// wrapped otherwise.
+    Message(&'a str),
 }
 
 impl<'a> Body<'a> {
@@ -624,42 +541,8 @@ impl<'a> Body<'a> {
     pub fn total_rows(&self) -> usize {
         match self {
             Body::List { sections, .. } => sections.iter().map(|s| s.rows.len()).sum(),
-            Body::Fields { .. } | Body::Zones(_) => 0,
+            Body::Fields { .. } | Body::Message(_) => 0,
         }
-    }
-}
-
-/// A documentation side card uses the same measured plan for paint and input.
-pub struct Documentation<'a> {
-    pub text: &'a StyledText,
-    pub state: DocumentationState,
-}
-
-impl<'a> From<&'a StyledText> for Documentation<'a> {
-    fn from(text: &'a StyledText) -> Self {
-        Self {
-            text,
-            state: DocumentationState::default(),
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct DocumentationViewport {
-    pub scroll: usize,
-    pub visible: usize,
-    pub total: usize,
-}
-
-impl DocumentationViewport {
-    pub fn max_scroll(self) -> usize {
-        self.total.saturating_sub(self.visible)
-    }
-
-    pub fn scrolled(self, lines: isize) -> usize {
-        self.scroll
-            .saturating_add_signed(lines)
-            .min(self.max_scroll())
     }
 }
 
@@ -667,7 +550,7 @@ pub struct OverlaySpec<'a> {
     pub anchor: Anchor<'a>,
     /// Search Everywhere only — `None` for every other context.
     pub tabs: Option<TabBar<'a>>,
-    /// `None` for `Fields`/`Zones` contexts, which have no header row —
+    /// `None` for `Fields`/`Message` contexts, which have no header row —
     /// input-as-header is a `Body::List` convention (Visual Language >
     /// Header/input).
     pub header: Option<Header<'a>>,
@@ -677,8 +560,6 @@ pub struct OverlaySpec<'a> {
     /// text lift (Visual Language "Pointer"); distinct from `selected`,
     /// which is keyboard-authoritative. Ignored for other body kinds.
     pub hover_row: Option<FlatIndex>,
-    /// Styled documentation floated beside the panel, with its own viewport.
-    pub docs: Option<Documentation<'a>>,
 }
 
 /// One entry in the flattened, on-screen row list: either a section header
@@ -909,7 +790,7 @@ pub struct OverlayLayout {
     /// One rect per tab, in `spec.tabs` order. Empty unless `spec.tabs` is
     /// `Some`.
     pub tab_rects: Vec<WidgetRect>,
-    /// `None` when `spec.header` is `None` (`Fields`/`Zones` bodies).
+    /// `None` when `spec.header` is `None` (`Fields`/`Message` bodies).
     pub header: Option<WidgetRect>,
     pub row_height: usize,
     /// One rect per visible display row (headers included), in list order.
@@ -927,33 +808,13 @@ pub struct OverlayLayout {
     pub(crate) window: (usize, usize),
     /// One entry per `Body::Fields` field, in order. Empty otherwise.
     pub fields: Vec<FieldLayout>,
-    /// The banner zone of a `Body::Zones` body. `None` unless
-    /// `spec.body`'s `Zones::banner` is `Some`.
-    pub zones_banner: Option<WidgetRect>,
-    /// The code zone of a `Body::Zones` body.
-    pub zones_code: Option<WidgetRect>,
-    /// The text zone of a `Body::Zones` body.
-    pub zones_text: Option<WidgetRect>,
-    /// Interactive reading surface: the completion side card or hover panel.
-    pub docs_panel: Option<WidgetRect>,
-    pub docs_text: Option<WidgetRect>,
+    /// The text rect of a `Body::Message` body.
+    pub message: Option<WidgetRect>,
     pub footer: Option<WidgetRect>,
     pub scrollbar: Option<ScrollbarGeometry>,
-    /// The measured zone plan (wrapped lines + heights) for a `Body::Zones`
-    /// body, computed once in `layout_measured` and consumed by
-    /// `render_zones` — the plan is never re-derived. `None` for other
-    /// bodies.
-    pub(crate) zone_plan: Option<ZonePlan>,
-    /// Wrapped docs-card lines (`lines, truncated, height`), measured once
-    /// like `zone_plan`.
-    pub(crate) docs_plan: Option<TextZonePlan>,
-    /// The docs card's leading code block (lines, height), when the docs
-    /// open with a code fence.
-    pub(crate) docs_code_plan: Option<(Vec<StyledLine>, usize)>,
-    /// Content rect of the docs card's code block.
-    pub docs_code: Option<WidgetRect>,
-    pub docs_scrollbar: Option<ScrollbarGeometry>,
-    pub docs_viewport: Option<DocumentationViewport>,
+    /// The wrapped lines and height of a `Body::Message` body, measured once
+    /// in `layout_measured` and consumed by `render_message`.
+    pub(crate) message_plan: Option<MessagePlan>,
 }
 
 fn float_decl(anchor: &Anchor) -> FloatDecl {
@@ -1038,7 +899,7 @@ pub fn layout(
 
 /// Layout an `OverlaySpec` against the (physical-px) window size. This is
 /// the one layout function the doc calls for — paint and hit-testing both
-/// consume it. `measure` drives zone text wrapping (`Body::Zones`).
+/// consume it. `measure` drives message wrapping (`Body::Message`).
 pub fn layout_measured(
     spec: &OverlaySpec,
     window_width: usize,
@@ -1078,7 +939,7 @@ pub fn layout_measured(
         .map(|_| scaled(dims::TAB_BAR_HEIGHT, scale_factor));
     let display_rows = match &spec.body {
         Body::List { sections, .. } => flatten_rows(sections),
-        Body::Fields { .. } | Body::Zones(_) => Vec::new(),
+        Body::Fields { .. } | Body::Message(_) => Vec::new(),
     };
     let list_info = match &spec.body {
         Body::List {
@@ -1091,73 +952,14 @@ pub fn layout_measured(
             let visible = visible.max(usize::from(display_rows.is_empty()));
             Some((start, visible, display_rows.len(), *max_visible))
         }
-        Body::Fields { .. } | Body::Zones(_) => None,
+        Body::Fields { .. } | Body::Message(_) => None,
     };
     // Text wrapping is content measurement; the solved boxes below consume
     // its heights instead of re-deriving their stack manually.
-    let zone_plan = match &spec.body {
-        Body::Zones(zones) => {
-            let mut plan = plan_zones(zones, panel_w, scale_factor, measure);
-            if let Some(state) = zones.documentation {
-                plan.scroll_documentation(state, window_height, scale_factor);
-            }
-            Some(plan)
-        }
+    let message_plan = match &spec.body {
+        Body::Message(text) => Some(plan_message(text, panel_w, scale_factor, measure)),
         Body::List { .. } | Body::Fields { .. } => None,
     };
-    // Horizontal placement is independent of height. Reuse the solver's
-    // anchor functions so wrapping fits the actual larger side of the menu,
-    // including when neither side can fit the preferred documentation width.
-    let panel_x = match &spec.anchor {
-        Anchor::Cursor {
-            x,
-            y,
-            h,
-            prefer_below,
-            ..
-        }
-        | Anchor::Menu {
-            x,
-            y,
-            h,
-            prefer_below,
-            ..
-        } => {
-            crate::layout::anchor::position_at_caret(
-                *x,
-                *y,
-                *h,
-                *prefer_below,
-                window_width,
-                window_height,
-                panel_w,
-                0,
-                scale_factor,
-            )
-            .0
-        }
-        Anchor::Centered { .. } | Anchor::Settings { .. } => {
-            crate::layout::anchor::position_centered(
-                window_width,
-                window_height,
-                panel_w,
-                scale_factor,
-            )
-            .0
-        }
-    };
-    let side_space = panel_x.max(window_width.saturating_sub(panel_x + panel_w));
-    let docs_w = scaled(dims::DOCS_WIDTH, scale_factor).min(side_space);
-    let DocumentationPlan {
-        code: docs_code_plan,
-        text: docs_plan,
-        viewport: docs_viewport,
-        gap: docs_gap,
-    } = spec
-        .docs
-        .as_ref()
-        .map(|docs| plan_docs(docs, docs_w, window_height, scale_factor, measure))
-        .unwrap_or_default();
 
     let mut tree = UiTree::new();
     tree.node(ElementDecl::default(), |t| {
@@ -1285,118 +1087,23 @@ pub fn layout_measured(
                         });
                     }
                 }
-                Body::Zones(zones) => {
+                Body::Message(_) => {
                     let pad_y = scaled(dims::PANEL_PAD_Y, scale_factor);
                     let pad_x = scaled(dims::HEADER_PAD_X, scale_factor);
-                    let gap = scaled(dims::ZONE_GAP, scale_factor);
-                    let plan = zone_plan
+                    let (_, _, height) = message_plan
                         .as_ref()
-                        .expect("zones always have a measured plan");
-                    let banner_h = plan.banner.as_ref().map(|banner| banner.h);
-                    let code_h = plan.code.as_ref().map(|(_, height)| *height);
-                    let text_h = plan.text.as_ref().map(|(_, _, height)| *height);
-
-                    if let Some(height) = banner_h {
-                        t.leaf(ElementDecl {
-                            key: Some(UiKey::OverlayZoneBanner),
-                            sizing: SizingAxes::new(Sizing::GROW, Sizing::Fixed(height as f32)),
-                            ..Default::default()
-                        });
-                    } else if code_h.is_none() {
-                        spacer(t, pad_y);
-                    }
-                    if let Some(height) = code_h {
-                        if banner_h.is_some() {
-                            spacer(t, gap);
-                        }
-                        t.leaf(ElementDecl {
-                            key: Some(UiKey::OverlayZoneCode),
-                            sizing: SizingAxes::new(Sizing::GROW, Sizing::Fixed(height as f32)),
-                            padding: Padding::xy(pad_x as f32, 0.0),
-                            ..Default::default()
-                        });
-                    }
-                    if let Some(height) = text_h {
-                        if plan.gap {
-                            spacer(
-                                t,
-                                if plan.viewport.is_some() {
-                                    scaled(dims::ZONE_LINE_H, scale_factor)
-                                } else {
-                                    gap
-                                },
-                            );
-                        } else if banner_h.is_some() && code_h.is_none() {
-                            spacer(t, gap);
-                        }
-                        t.leaf(ElementDecl {
-                            key: Some(UiKey::OverlayZoneText),
-                            sizing: SizingAxes::new(Sizing::GROW, Sizing::Fixed(height as f32)),
-                            padding: Padding::xy(pad_x as f32, 0.0),
-                            ..Default::default()
-                        });
-                    }
-                    spacer(
-                        t,
-                        if zones.banner.is_some() {
-                            2 * pad_y
-                        } else {
-                            pad_y
-                        },
-                    );
+                        .expect("messages always have a measured plan");
+                    spacer(t, pad_y);
+                    t.leaf(ElementDecl {
+                        key: Some(UiKey::OverlayMessage),
+                        sizing: SizingAxes::new(Sizing::GROW, Sizing::Fixed(*height as f32)),
+                        padding: Padding::xy(pad_x as f32, 0.0),
+                        ..Default::default()
+                    });
+                    spacer(t, pad_y);
                 }
             },
         );
-        // The docs card: a second float attached to the panel's top-right
-        // (declared after it, so the solver sees the panel's solved rect),
-        // flipping to its left when the window lacks room on the right.
-        if docs_viewport.is_some() {
-            let pad_y = scaled(dims::PANEL_PAD_Y, scale_factor);
-            let pad_x = scaled(dims::HEADER_PAD_X, scale_factor);
-            let line_h = scaled(dims::ZONE_LINE_H, scale_factor);
-            t.node(
-                ElementDecl {
-                    key: Some(UiKey::OverlayDocsPanel),
-                    dir: Dir::Column,
-                    sizing: SizingAxes::new(Sizing::Fixed(docs_w as f32), Sizing::FIT),
-                    clip: true,
-                    float: Some(FloatDecl {
-                        anchor: FloatAnchor::Element {
-                            target: UiKey::OverlayPanel,
-                            attach: AttachPoint::RightTop,
-                        },
-                        z: 10,
-                        width: None,
-                    }),
-                    ..Default::default()
-                },
-                |t| {
-                    if docs_code_plan.is_none() {
-                        spacer(t, pad_y);
-                    }
-                    if let Some((_, code_h)) = &docs_code_plan {
-                        t.leaf(ElementDecl {
-                            key: Some(UiKey::OverlayDocsCode),
-                            sizing: SizingAxes::new(Sizing::GROW, Sizing::Fixed(*code_h as f32)),
-                            padding: Padding::xy(pad_x as f32, 0.0),
-                            ..Default::default()
-                        });
-                    }
-                    if docs_gap {
-                        spacer(t, line_h);
-                    }
-                    if let Some((_, _, text_h)) = &docs_plan {
-                        t.leaf(ElementDecl {
-                            key: Some(UiKey::OverlayDocsText),
-                            sizing: SizingAxes::new(Sizing::GROW, Sizing::Fixed(*text_h as f32)),
-                            padding: Padding::xy(pad_x as f32, 0.0),
-                            ..Default::default()
-                        });
-                    }
-                    spacer(t, pad_y);
-                },
-            );
-        }
     });
 
     let snapshot = tree.solve(
@@ -1442,33 +1149,9 @@ pub fn layout_measured(
                     .expect("overlay tree declares every field input"),
             })
             .collect(),
-        Body::List { .. } | Body::Zones(_) => Vec::new(),
+        Body::List { .. } | Body::Message(_) => Vec::new(),
     };
-    let zones_banner = solved_rect(&snapshot, UiKey::OverlayZoneBanner);
-    let zones_code = solved_content_rect(&snapshot, UiKey::OverlayZoneCode);
-    let zones_text = solved_content_rect(&snapshot, UiKey::OverlayZoneText);
-    let zone_viewport = zone_plan.as_ref().and_then(|plan| plan.viewport);
-    let docs_viewport = docs_viewport.or(zone_viewport);
-    let docs_panel =
-        solved_rect(&snapshot, UiKey::OverlayDocsPanel).or_else(|| zone_viewport.map(|_| panel));
-    let docs_text = solved_content_rect(&snapshot, UiKey::OverlayDocsText);
-    let docs_code = solved_content_rect(&snapshot, UiKey::OverlayDocsCode);
-    let docs_scrollbar = docs_panel.zip(docs_viewport).and_then(|(panel, viewport)| {
-        (viewport.max_scroll() > 0).then(|| {
-            // Keep the shared scrollbar inside the card's rounded corners.
-            // Horizontal text padding already leaves room for the track.
-            let inset = scaled(dims::PANEL_PAD_Y, scale_factor).min(panel.h / 2);
-            list_scrollbar(
-                WidgetRect {
-                    y: panel.y + inset,
-                    h: panel.h.saturating_sub(2 * inset),
-                    ..panel
-                },
-                ScrollbarState::new(viewport.total, viewport.visible, viewport.scroll),
-                scale_factor,
-            )
-        })
-    });
+    let message = solved_content_rect(&snapshot, UiKey::OverlayMessage);
     let footer = solved_rect(&snapshot, UiKey::OverlayFooter);
     let scrollbar = list_info.and_then(|(start, visible, total, max_visible)| {
         if total <= max_visible {
@@ -1509,19 +1192,10 @@ pub fn layout_measured(
         settings_positions: Vec::new(),
         window: (window_width, window_height),
         fields,
-        zones_banner,
-        zones_code,
-        zones_text,
-        docs_panel,
-        docs_text,
-        docs_code,
+        message,
         footer,
         scrollbar,
-        zone_plan,
-        docs_plan,
-        docs_code_plan,
-        docs_scrollbar,
-        docs_viewport,
+        message_plan,
     };
     if matches!(spec.anchor, Anchor::Settings { .. }) {
         settings_page::layout(spec, &mut result, window_width, window_height, scale_factor);
@@ -1556,11 +1230,8 @@ pub enum OverlayHit {
     /// lands as `Inside` instead, per Visual Language > TabCount states).
     Tab(usize),
     /// Inside the panel but not on a specific row (header, footer, section
-    /// header, padding, a `Fields`/`Zones` body) — consumed, no action.
+    /// header, padding, a `Fields`/`Message` body) — consumed, no action.
     Inside,
-    Documentation {
-        viewport: DocumentationViewport,
-    },
 }
 
 /// Hit-test a point (physical px) against a laid-out `OverlaySpec`.
@@ -1585,11 +1256,6 @@ pub fn hit_test(spec: &OverlaySpec, layout: &OverlayLayout, x: usize, y: usize) 
     }
     if matches!(spec.anchor, Anchor::Settings { .. }) {
         return settings_page::hit_test(spec, layout, x, y);
-    }
-    if let (Some(panel), Some(viewport)) = (layout.docs_panel, layout.docs_viewport) {
-        if x >= panel.x && x < panel.x + panel.w && y >= panel.y && y < panel.y + panel.h {
-            return OverlayHit::Documentation { viewport };
-        }
     }
     for (row, choices) in &layout.choices {
         for (choice, rect) in choices.iter().enumerate() {
@@ -1644,12 +1310,7 @@ pub fn hit_test(spec: &OverlaySpec, layout: &OverlayLayout, x: usize, y: usize) 
             | UiKey::OverlayHeader
             | UiKey::OverlayFieldLabel(_)
             | UiKey::OverlayFieldInput(_)
-            | UiKey::OverlayZoneBanner
-            | UiKey::OverlayZoneCode
-            | UiKey::OverlayZoneText
-            | UiKey::OverlayDocsPanel
-            | UiKey::OverlayDocsText
-            | UiKey::OverlayDocsCode
+            | UiKey::OverlayMessage
             | UiKey::OverlayFooter,
         ) => OverlayHit::Inside,
         Some(
@@ -1681,7 +1342,6 @@ pub fn hit_test(spec: &OverlaySpec, layout: &OverlayLayout, x: usize, y: usize) 
 /// Resolved colors pulled once from `OverlayTheme` per render call.
 struct Palette {
     scrollbar: ScrollbarColors,
-    syntax: crate::theme::SyntaxTheme,
     panel_bg: u32,
     hairline: u32,
     text_primary: u32,
@@ -1696,24 +1356,17 @@ struct Palette {
     keycap_border: u32,
     keycap_fg: u32,
     panel_secondary: u32,
-    severity_error: u32,
     severity_warning: u32,
-    severity_info: u32,
-    severity_hint: u32,
     severity_error_text: u32,
     severity_warning_text: u32,
-    severity_info_text: u32,
-    severity_hint_text: u32,
 }
 
 impl Palette {
     fn from_theme(theme: &crate::theme::Theme) -> Self {
         let scrollbar = ScrollbarColors::from(&theme.scrollbar);
-        let syntax = theme.syntax.clone();
         let theme = &theme.overlay;
         Self {
             scrollbar,
-            syntax,
             panel_bg: theme.panel_background.to_argb_u32(),
             hairline: theme.hairline.to_argb_u32(),
             text_primary: theme.text_primary.to_argb_u32(),
@@ -1728,72 +1381,10 @@ impl Palette {
             keycap_border: theme.keycap_border.to_argb_u32(),
             keycap_fg: theme.keycap_fg.to_argb_u32(),
             panel_secondary: theme.panel_secondary.to_argb_u32(),
-            severity_error: theme.severity_error.to_argb_u32(),
             severity_warning: theme.severity_warning.to_argb_u32(),
-            severity_info: theme.severity_info.to_argb_u32(),
-            severity_hint: theme.severity_hint.to_argb_u32(),
             severity_error_text: theme.severity_error_text.to_argb_u32(),
             severity_warning_text: theme.severity_warning_text.to_argb_u32(),
-            severity_info_text: theme.severity_info_text.to_argb_u32(),
-            severity_hint_text: theme.severity_hint_text.to_argb_u32(),
         }
-    }
-
-    /// Banner ground: the severity color at 15% over the panel — the SAME
-    /// mix `theme.rs::banner_ground` calibrates `severity_*_text` against.
-    /// Filling with the raw severity color made the calibrated text
-    /// illegible on a full-strength band.
-    fn severity_wash(&self, severity: Severity) -> u32 {
-        let raw = match severity {
-            Severity::Error => self.severity_error,
-            Severity::Warning => self.severity_warning,
-            Severity::Info => self.severity_info,
-            Severity::Hint => self.severity_hint,
-        };
-        super::frame::blend_colors(self.panel_bg, raw, 0.15)
-    }
-
-    fn severity_text(&self, severity: Severity) -> u32 {
-        match severity {
-            Severity::Error => self.severity_error_text,
-            Severity::Warning => self.severity_warning_text,
-            Severity::Info => self.severity_info_text,
-            Severity::Hint => self.severity_hint_text,
-        }
-    }
-}
-
-/// Alpha-blend opaque `fg` over opaque `bg`, discarding `fg`'s own alpha and
-/// producing an opaque result — the "pre-blended to opaque" idiom Visual
-/// Language > Rows uses for badges/tags/keycaps so a selected row doesn't
-/// stack washes.
-fn blend_opaque(fg: u32, bg: u32, alpha_pct: u32) -> u32 {
-    let mix = |shift: u32| {
-        let f = (fg >> shift) & 0xFF;
-        let b = (bg >> shift) & 0xFF;
-        ((f * alpha_pct + b * (100 - alpha_pct)) / 100) & 0xFF
-    };
-    0xFF00_0000 | (mix(16) << 16) | (mix(8) << 8) | mix(0)
-}
-
-impl MenuItemKind {
-    /// Badge background, pre-blended to opaque over the panel (Visual
-    /// Language > Colors: "syntax color @ 20% over panel"). Colors are
-    /// picked from the existing overlay palette rather than new
-    /// `overlay.kind_*` theme keys. Methods share the function palette.
-    fn badge_color(self, colors: &Palette) -> u32 {
-        let source = match self {
-            Self::Function | Self::Method => colors.accent,
-            Self::Variable => colors.severity_info,
-            Self::Type => colors.accent_bright,
-            Self::Keyword => colors.severity_warning,
-            Self::Field => colors.text_dim,
-            Self::Module | Self::Folder => colors.keycap_fg,
-            Self::File => colors.text_dim,
-            Self::Constant => colors.severity_error,
-            Self::Other => colors.text_dim,
-        };
-        blend_opaque(source, colors.panel_bg, 20)
     }
 }
 
@@ -1903,21 +1494,15 @@ pub(crate) fn render_with_underlay(
             Anchor::Cursor { .. } | Anchor::Menu { .. }
         ));
         let pad = Frame::shadow_extent(scale_factor);
-        for panel in std::iter::once(layout.panel).chain(layout.docs_panel) {
-            underlay.push(frame.save_region(Rect::new(
-                panel.x.saturating_sub(pad) as f32,
-                panel.y.saturating_sub(pad) as f32,
-                (panel.w + 2 * pad) as f32,
-                (panel.h + 2 * pad) as f32,
-            )));
-        }
+        let panel = layout.panel;
+        underlay.push(frame.save_region(Rect::new(
+            panel.x.saturating_sub(pad) as f32,
+            panel.y.saturating_sub(pad) as f32,
+            (panel.w + 2 * pad) as f32,
+            (panel.h + 2 * pad) as f32,
+        )));
     }
-    let mut colors = Palette::from_theme(theme);
-    // Reading surfaces must separate documentation from the editor beneath.
-    // Keep translucency on other overlays as configured by the theme.
-    if matches!(spec.body, Body::Zones(_)) && matches!(spec.anchor, Anchor::Cursor { .. }) {
-        colors.panel_bg |= 0xFF00_0000;
-    }
+    let colors = Palette::from_theme(theme);
     if matches!(spec.anchor, Anchor::Settings { .. }) {
         settings_page::render(
             frame,
@@ -2014,16 +1599,7 @@ pub(crate) fn render_with_underlay(
             &layout,
             scale_factor,
         ),
-        Body::Zones(zones) => render_zones(
-            frame,
-            painter,
-            &colors,
-            zones,
-            &layout,
-            scale_factor,
-            radius,
-            mask_cache,
-        ),
+        Body::Message(_) => render_message(frame, painter, &colors, &layout, scale_factor),
     }
     if let (Some(footer_spec), Some(footer_rect)) = (&spec.footer, layout.footer) {
         render_footer(
@@ -2037,73 +1613,6 @@ pub(crate) fn render_with_underlay(
             colors.recessed_wash,
             mask_cache,
         );
-    }
-    if let Some(panel) = layout.docs_panel.filter(|_| spec.docs.is_some()) {
-        frame.draw_shadow_rings(
-            panel.x,
-            panel.y,
-            panel.w,
-            panel.h,
-            radius,
-            scale_factor,
-            mask_cache,
-        );
-        frame.fill_rounded_rect(
-            panel.x,
-            panel.y,
-            panel.w,
-            panel.h,
-            radius,
-            colors.panel_bg | 0xFF00_0000,
-            mask_cache,
-        );
-        frame.stroke_rounded_rect(
-            panel.x,
-            panel.y,
-            panel.w,
-            panel.h,
-            radius,
-            colors.hairline,
-            mask_cache,
-        );
-        frame.set_clip(crate::model::editor_area::Rect {
-            x: panel.x as f32,
-            y: panel.y as f32,
-            width: panel.w as f32,
-            height: panel.h as f32,
-        });
-        if let (Some(code), Some((lines, _))) = (layout.docs_code, layout.docs_code_plan.as_ref()) {
-            render_code_band(
-                frame,
-                painter,
-                &colors,
-                panel,
-                code,
-                lines,
-                scale_factor,
-                radius,
-                mask_cache,
-            );
-        }
-        if let (Some(text), Some((lines, truncated, _))) =
-            (layout.docs_text, layout.docs_plan.as_ref())
-        {
-            draw_text_lines(
-                frame,
-                painter,
-                &colors,
-                text,
-                lines,
-                *truncated,
-                crate::layout::TextStyle::sized(SIZE_ROW),
-                colors.text_primary,
-                scale_factor,
-            );
-        }
-        frame.clear_clip();
-    }
-    if let Some(bar) = &layout.docs_scrollbar {
-        render_scrollbar(frame, bar, false, &colors.scrollbar);
     }
 }
 
@@ -2453,37 +1962,6 @@ fn render_list(
                             color,
                         );
                     }
-                    RowIcon::KindBadge(kind) => {
-                        let badge_size = scaled(dims::KIND_BADGE_SIZE, scale_factor);
-                        let badge_radius = scaled(dims::KIND_BADGE_RADIUS, scale_factor);
-                        let badge_y = rect.y + (rect.h.saturating_sub(badge_size)) / 2;
-                        frame.fill_rounded_rect(
-                            x,
-                            badge_y,
-                            badge_size,
-                            badge_size,
-                            badge_radius,
-                            kind.badge_color(colors),
-                            mask_cache,
-                        );
-                        let glyph_size = size_px(SIZE_META, scale_factor);
-                        let mut buf = [0u8; 4];
-                        let glyph = kind.badge_glyph().encode_utf8(&mut buf);
-                        let glyph_w = painter.measure_sized(glyph, glyph_size, 0.0);
-                        let glyph_x = x + (badge_size.saturating_sub(glyph_w.ceil() as usize)) / 2;
-                        let glyph_y = badge_y
-                            + (badge_size.saturating_sub(painter.line_height_for_size(glyph_size)))
-                                / 2;
-                        painter.draw_sized(
-                            frame,
-                            glyph_x,
-                            glyph_y,
-                            glyph,
-                            glyph_size,
-                            0.0,
-                            colors.text_bright,
-                        );
-                    }
                     RowIcon::None => {}
                 }
                 x += icon_w;
@@ -2541,25 +2019,14 @@ fn render_list(
                                 leftover,
                                 EllipsisSide::Start,
                             );
-                            let run = StyledLine {
-                                runs: row
-                                    .detail_style
-                                    .map(|style| vec![(0..detail.len(), style)])
-                                    .unwrap_or_default(),
-                                text: detail.into_owned(),
-                            };
-                            draw_styled_run(
+                            painter.draw_sized(
                                 frame,
-                                painter,
-                                colors,
                                 detail_x,
                                 text_y,
-                                &run,
-                                crate::layout::TextStyle::sized(meta_size),
+                                &detail,
+                                meta_size,
+                                0.0,
                                 colors.text_dim,
-                                painter.line_height_for_size(meta_size),
-                                scale_factor,
-                                false,
                             );
                         }
                     }
@@ -3078,784 +2545,75 @@ fn render_fields(
     }
 }
 
-/// Draw the single centered text block of a `Body::Zones` context (drop
-/// overlay).
-/// Render a `Body::Zones` context: the drop overlay's single centered
-/// message (`text` only, no `banner`/`code`) and the hover card (banner +
-/// code + text) share this one paint path.
-#[allow(clippy::too_many_arguments)]
-fn render_zones(
+/// Cap on wrapped message lines; a longer message ends with an ellipsis line.
+const MAX_MESSAGE_LINES: usize = 14;
+
+/// `(lines, truncated, height)` for a wrapped `Body::Message`.
+pub(crate) type MessagePlan = (Vec<String>, bool, usize);
+
+fn plan_message(
+    text: &str,
+    panel_w: usize,
+    scale_factor: f64,
+    measure: &mut dyn crate::layout::TextMeasure,
+) -> MessagePlan {
+    let pad_x = scaled(dims::HEADER_PAD_X, scale_factor);
+    let line_h = scaled(dims::ZONE_LINE_H, scale_factor);
+    let content_w = panel_w.saturating_sub(2 * pad_x) as f32;
+    // Minimum useful wrap width — the historical 8-cell floor.
+    let min_wrap_w = size_px(8.0 * dims::ZONE_CELL_W, scale_factor);
+    let style = crate::layout::TextStyle::sized(size_px(SIZE_INPUT, scale_factor));
+    let mut lines: Vec<String> =
+        crate::layout::text::wrap_to_width(text, style, content_w.max(min_wrap_w), measure)
+            .into_iter()
+            .map(|line| text[line.range].to_owned())
+            .collect();
+    let truncated = lines.len() > MAX_MESSAGE_LINES;
+    lines.truncate(MAX_MESSAGE_LINES);
+    let height = (lines.len() + usize::from(truncated)).max(1) * line_h;
+    (lines, truncated, height)
+}
+
+/// Render a `Body::Message` context from the plan measured in
+/// `layout_measured`: one line is centered in its rect, more are stacked.
+fn render_message(
     frame: &mut Frame,
     painter: &mut TextPainter,
     colors: &Palette,
-    zones: &Zones,
     layout: &OverlayLayout,
     scale_factor: f64,
-    radius: usize,
-    mask_cache: &mut RoundedRectMaskCache,
 ) {
-    let pad_x = scaled(dims::HEADER_PAD_X, scale_factor);
-    let gap = scaled(dims::ZONE_GAP, scale_factor);
-    let line_h = scaled(dims::ZONE_LINE_H, scale_factor);
-    // The one measured plan, computed in `layout_measured` and carried on
-    // the layout — never re-derived here.
-    let Some(plan) = layout.zone_plan.as_ref() else {
+    let (Some((lines, truncated, _)), Some(rect)) = (layout.message_plan.as_ref(), layout.message)
+    else {
         return;
     };
-
-    // Hard backstop: nothing in any zone may paint outside the panel.
+    // Hard backstop: nothing may paint outside the panel.
     frame.set_clip(crate::model::editor_area::Rect {
         x: layout.panel.x as f32,
         y: layout.panel.y as f32,
         width: layout.panel.w as f32,
         height: layout.panel.h as f32,
     });
-
-    if let (Some((severity, _, source)), Some(bp), Some(r)) =
-        (zones.banner, plan.banner.as_ref(), layout.zones_banner)
-    {
-        let wash = colors.severity_wash(severity);
-        if r.y == layout.panel.y {
-            // The banner is always the first zone (Zones has no header,
-            // `layout()`'s Zones arm hardcodes `header: None`), so it
-            // sits flush against the panel's rounded top edge — a plain
-            // `fill_rect_px` would square off the antialiased corners
-            // `fill_rounded_rect` deliberately left alone (matches
-            // `render_tab_bar`'s identical top-corner note).
-            frame.fill_rect_top_rounded(r.x, r.y, r.w, r.h, radius, wash, mask_cache);
-        } else {
-            frame.fill_rect_px(r.x, r.y, r.w, r.h, wash);
+    let size = size_px(SIZE_INPUT, scale_factor);
+    let line_h = scaled(dims::ZONE_LINE_H, scale_factor);
+    let glyph_h = painter.line_height_for_size(size);
+    let inset = line_h.saturating_sub(glyph_h) / 2;
+    if let ([line], false) = (lines.as_slice(), *truncated) {
+        let text_w = painter.measure_sized(line, size, 0.0).ceil() as usize;
+        let x = rect.x + rect.w.saturating_sub(text_w) / 2;
+        let y = rect.y + rect.h.saturating_sub(glyph_h) / 2;
+        painter.draw_sized(frame, x, y + inset, line, size, 0.0, colors.text_primary);
+    } else {
+        for (index, line) in lines.iter().enumerate() {
+            let y = rect.y + index * line_h + inset;
+            painter.draw_sized(frame, rect.x, y, line, size, 0.0, colors.text_primary);
         }
-        let size = size_px(SIZE_ROW, scale_factor);
-        let text_color = colors.severity_text(severity);
-        let top = r.y
-            + (gap / 2).max(
-                r.h.saturating_sub((bp.lines.len() + usize::from(bp.truncated)).max(1) * line_h)
-                    / 2,
-            );
-        let mut buf = [0u8; 4];
-        let glyph_w = painter.draw_sized(
-            frame,
-            r.x + pad_x,
-            top,
-            severity.glyph().encode_utf8(&mut buf),
-            size,
-            0.0,
-            text_color,
-        );
-        let msg_x = r.x + pad_x + glyph_w.ceil() as usize + pad_x / 2;
-        for (i, line) in bp.lines.iter().enumerate() {
-            draw_styled_line(
-                frame,
-                painter,
-                colors,
-                msg_x,
-                top + i * line_h,
-                line,
-                crate::layout::TextStyle::sized(size),
-                text_color,
-                scale_factor,
-            );
-        }
-        if bp.truncated {
-            painter.draw_sized(
-                frame,
-                msg_x,
-                top + bp.lines.len() * line_h,
-                "\u{2026}",
-                size,
-                0.0,
-                text_color,
-            );
-        }
-        if !source.is_empty() {
-            let meta_size = size_px(SIZE_META, scale_factor);
-            let source_w = painter.measure_sized(source, meta_size, 0.0).ceil() as usize;
-            let source_x = r.x + r.w.saturating_sub(pad_x + source_w);
-            painter.draw_sized(
-                frame,
-                source_x,
-                top,
-                source,
-                meta_size,
-                0.0,
-                colors.text_dim,
-            );
+        if *truncated {
+            let y = rect.y + lines.len() * line_h;
+            painter.draw_sized(frame, rect.x, y, "\u{2026}", size, 0.0, colors.text_primary);
         }
     }
-
-    if let (Some((lines, _)), Some(r)) = (plan.code.as_ref(), layout.zones_code) {
-        render_code_band(
-            frame,
-            painter,
-            colors,
-            layout.panel,
-            r,
-            lines,
-            scale_factor,
-            radius,
-            mask_cache,
-        );
-    }
-
-    if let (Some(_), Some((lines, truncated, _)), Some(r)) =
-        (zones.text, plan.text.as_ref(), layout.zones_text)
-    {
-        if should_center_zone_text(zones, lines, *truncated) {
-            // Single-line, zone-only body (drop overlay): centered.
-            let size = size_px(SIZE_INPUT, scale_factor);
-            let text = &lines[0];
-            let text_w = painter.measure_sized(&text.text, size, 0.0).ceil() as usize;
-            let text_x = r.x + (r.w.saturating_sub(text_w)) / 2;
-            let text_y = r.y + (r.h.saturating_sub(painter.line_height_for_size(size))) / 2;
-            draw_styled_line(
-                frame,
-                painter,
-                colors,
-                text_x,
-                text_y,
-                text,
-                crate::layout::TextStyle::sized(size),
-                colors.text_primary,
-                scale_factor,
-            );
-        } else {
-            draw_text_lines(
-                frame,
-                painter,
-                colors,
-                r,
-                lines,
-                *truncated,
-                crate::layout::TextStyle::sized(if zones.center_text {
-                    SIZE_INPUT
-                } else {
-                    SIZE_ROW
-                }),
-                colors.text_primary,
-                scale_factor,
-            );
-        }
-    }
-
     frame.clear_clip();
-}
-
-/// The same full-width, padded signature header for hover and completion docs.
-/// The solved code box keeps its horizontal text inset; only its wash bleeds.
-#[allow(clippy::too_many_arguments)]
-fn render_code_band(
-    frame: &mut Frame,
-    painter: &mut TextPainter,
-    colors: &Palette,
-    panel: WidgetRect,
-    code: WidgetRect,
-    lines: &[StyledLine],
-    scale_factor: f64,
-    radius: usize,
-    mask_cache: &mut RoundedRectMaskCache,
-) {
-    if code.y == panel.y {
-        frame.fill_rect_top_rounded(
-            panel.x,
-            code.y,
-            panel.w,
-            code.h,
-            radius,
-            colors.panel_secondary,
-            mask_cache,
-        );
-    } else {
-        frame.fill_rect_px(panel.x, code.y, panel.w, code.h, colors.panel_secondary);
-    }
-    let pad_y = scaled(dims::PANEL_PAD_Y, scale_factor);
-    let content = WidgetRect {
-        y: code.y + pad_y,
-        h: code.h.saturating_sub(2 * pad_y),
-        ..code
-    };
-    draw_text_lines(
-        frame,
-        painter,
-        colors,
-        content,
-        lines,
-        false,
-        crate::layout::TextStyle {
-            code: true,
-            ..crate::layout::TextStyle::sized(SIZE_ROW)
-        },
-        colors.text_primary,
-        scale_factor,
-    );
-}
-
-fn should_center_zone_text(zones: &Zones<'_>, lines: &[StyledLine], truncated: bool) -> bool {
-    zones.center_text
-        && zones.banner.is_none()
-        && zones.code.is_none()
-        && lines.len() == 1
-        && lines[0].runs.is_empty()
-        && !truncated
-}
-
-/// Cap for non-interactive zones (notifications and signature-help calltips).
-/// Interactive documentation uses a viewport instead of truncation.
-const MAX_ZONE_TEXT_LINES: usize = 14;
-
-/// Cap on wrapped banner-message lines.
-const MAX_ZONE_BANNER_LINES: usize = 4;
-
-/// Default documentation viewport height, before expansion.
-const MAX_DOCS_LINES: usize = 12;
-
-/// `(lines, truncated, height)` for one wrapped text zone.
-pub(crate) type TextZonePlan = (Vec<StyledLine>, bool, usize);
-
-/// The fully measured plan for a `Body::Zones` body: every wrapped line and
-/// zone height, computed ONCE from `(zones, panel_w, scale)` and consumed by
-/// both `layout()` and `render_zones` — the previous scheme derived heights
-/// and line breaks independently in each, and every divergence was a
-/// text-outside-the-panel bug (font-size-as-line-height, unwrapped text,
-/// unwrapped banner).
-pub(crate) struct ZonePlan {
-    pub banner: Option<BannerPlan>,
-    pub code: Option<(Vec<StyledLine>, usize)>,
-    pub text: Option<(Vec<StyledLine>, bool, usize)>, // lines, truncated, height
-    pub viewport: Option<DocumentationViewport>,
-    pub gap: bool,
-}
-
-impl ZonePlan {
-    fn scroll_documentation(
-        &mut self,
-        state: DocumentationState,
-        window_h: usize,
-        scale_factor: f64,
-    ) {
-        let line_h = scaled(dims::ZONE_LINE_H, scale_factor).max(1);
-        let gap = scaled(dims::ZONE_GAP, scale_factor);
-        let pad_y = scaled(dims::PANEL_PAD_Y, scale_factor);
-        // Reserve fixed banner/padding, code-band padding and window
-        // margins. The separator already counts as a row in the shared window.
-        // Capacity stays stable when the signature scrolls away.
-        let chrome = self
-            .banner
-            .as_ref()
-            .map_or(3 * pad_y, |banner| banner.h + gap + 4 * pad_y)
-            + scaled(16.0, scale_factor);
-        let available = window_h.saturating_sub(chrome) / line_h;
-        let code = self.code.take().map_or_else(Vec::new, |(lines, _)| lines);
-        let prose = self
-            .text
-            .take()
-            .map_or_else(Vec::new, |(lines, _, _)| lines);
-        let plan = window_documentation(code, prose, state, available, line_h, pad_y);
-        self.code = plan.code;
-        self.text = plan.text;
-        self.viewport = plan.viewport;
-        self.gap = plan.gap;
-    }
-}
-
-pub(crate) struct BannerPlan {
-    pub lines: Vec<StyledLine>,
-    pub truncated: bool,
-    pub h: usize,
-}
-
-/// One wrapped zone line: its text plus the styled runs that fall on it
-/// (byte ranges relative to `text`, sorted, non-overlapping).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct StyledLine {
-    pub text: String,
-    pub runs: Vec<(std::ops::Range<usize>, SpanStyle)>,
-}
-
-/// Cuts `text` into `StyledLine`s along `ranges` (byte ranges into `text`),
-/// attaching the part of each span that lands on each line.
-fn styled_lines(
-    text: &str,
-    spans: &[Span],
-    ranges: impl IntoIterator<Item = std::ops::Range<usize>>,
-) -> Vec<StyledLine> {
-    ranges
-        .into_iter()
-        .map(|r| StyledLine {
-            text: text[r.clone()].to_owned(),
-            runs: runs_in_spans(spans, r),
-        })
-        .collect()
-}
-
-/// One source of truth for documentation font roles in wrapping and painting.
-fn documentation_style(
-    mut base: crate::layout::TextStyle,
-    span: Option<SpanStyle>,
-) -> crate::layout::TextStyle {
-    if base.code || span.is_some_and(SpanStyle::is_code) {
-        base.code = true;
-        base.size *= 0.92;
-    }
-    base
-}
-
-fn style_at(spans: &[Span], offset: usize) -> Option<SpanStyle> {
-    spans
-        .get(spans.partition_point(|span| span.range.end <= offset))
-        .filter(|span| span.range.contains(&offset))
-        .map(|span| span.style)
-}
-
-fn wrap_documentation(
-    text: &str,
-    spans: &[Span],
-    style: crate::layout::TextStyle,
-    width: f32,
-    measure: &mut dyn crate::layout::TextMeasure,
-) -> Vec<StyledLine> {
-    styled_lines(
-        text,
-        spans,
-        crate::layout::text::wrap_with_style(text, width, measure, |offset| {
-            documentation_style(style, style_at(spans, offset))
-        })
-        .into_iter()
-        .map(|line| line.range),
-    )
-}
-
-pub(crate) fn plan_zones(
-    zones: &Zones,
-    panel_w: usize,
-    scale_factor: f64,
-    measure: &mut dyn crate::layout::TextMeasure,
-) -> ZonePlan {
-    let pad_x = scaled(dims::HEADER_PAD_X, scale_factor);
-    let gap = scaled(dims::ZONE_GAP, scale_factor);
-    let line_h = scaled(dims::ZONE_LINE_H, scale_factor);
-    let content_w = panel_w.saturating_sub(2 * pad_x) as f32;
-    let row_style = crate::layout::TextStyle::sized(size_px(SIZE_ROW, scale_factor));
-    let text_style = if zones.center_text {
-        crate::layout::TextStyle::sized(size_px(SIZE_INPUT, scale_factor))
-    } else {
-        row_style
-    };
-    // Minimum useful wrap width — the historical 8-cell floor.
-    let min_wrap_w = size_px(8.0 * dims::ZONE_CELL_W, scale_factor);
-
-    /// The banner shares its first line with the right-aligned source tag.
-    fn wrap_ranges_with_first_width(
-        text: &str,
-        spans: &[Span],
-        style: crate::layout::TextStyle,
-        first_w: f32,
-        later_w: f32,
-        min_w: f32,
-        measure: &mut dyn crate::layout::TextMeasure,
-    ) -> Vec<std::ops::Range<usize>> {
-        let first =
-            crate::layout::text::wrap_with_style(text, first_w.max(min_w), measure, |offset| {
-                documentation_style(style, style_at(spans, offset))
-            });
-        let Some(first_line) = first.first() else {
-            return Vec::new();
-        };
-        let mut ranges = vec![first_line.range.clone()];
-        let rest = &text[first_line.range.end..];
-        let skipped = rest.len() - rest.trim_start_matches(char::is_whitespace).len();
-        let offset = first_line.range.end + skipped;
-        let remainder = &text[offset..];
-        if !remainder.is_empty() {
-            ranges.extend(
-                crate::layout::text::wrap_with_style(
-                    remainder,
-                    later_w.max(min_w),
-                    measure,
-                    |byte| documentation_style(style, style_at(spans, offset + byte)),
-                )
-                .into_iter()
-                .map(|line| line.range.start + offset..line.range.end + offset),
-            );
-        }
-        ranges
-    }
-
-    let banner = zones.banner.map(|(severity, message, source)| {
-        // Budget: the severity glyph plus its half-pad gap always; the
-        // right-aligned source tag shares only the first line, so reserve its
-        // width there without needlessly narrowing later lines.
-        let mut buf = [0u8; 4];
-        let glyph_w =
-            measure.width(severity.glyph().encode_utf8(&mut buf), row_style) + (pad_x / 2) as f32;
-        let source_w = if source.is_empty() {
-            0.0
-        } else {
-            measure.width(source, row_style) + 2.0 * measure.width(" ", row_style)
-        };
-        let later_w = content_w - glyph_w;
-        let first_w = later_w - source_w;
-        let mut lines = styled_lines(
-            message,
-            zones.banner_spans,
-            wrap_ranges_with_first_width(
-                message,
-                zones.banner_spans,
-                row_style,
-                first_w,
-                later_w,
-                min_wrap_w,
-                measure,
-            ),
-        );
-        let truncated = lines.len() > MAX_ZONE_BANNER_LINES;
-        lines.truncate(MAX_ZONE_BANNER_LINES);
-        let text_rows = lines.len() + usize::from(truncated);
-        let h = (text_rows.max(1) * line_h + 2 * (gap / 2))
-            .max(scaled(dims::ZONE_BANNER_H, scale_factor));
-        BannerPlan {
-            lines,
-            truncated,
-            h,
-        }
-    });
-
-    let code = zones.code.map(|s| {
-        let lines = wrap_documentation(
-            s,
-            zones.code_spans,
-            crate::layout::TextStyle {
-                code: true,
-                ..row_style
-            },
-            content_w.max(min_wrap_w),
-            measure,
-        );
-        let h = lines.len().max(1) * line_h + 2 * scaled(dims::PANEL_PAD_Y, scale_factor);
-        (lines, h)
-    });
-
-    let text = zones.text.map(|s| {
-        plan_text_zone(
-            s,
-            zones.text_spans,
-            text_style,
-            content_w,
-            min_wrap_w,
-            if zones.documentation.is_some() {
-                usize::MAX
-            } else {
-                MAX_ZONE_TEXT_LINES
-            },
-            line_h,
-            measure,
-        )
-    });
-
-    let gap = code.is_some() && text.is_some();
-    ZonePlan {
-        banner,
-        code,
-        text,
-        viewport: None,
-        gap,
-    }
-}
-
-#[allow(clippy::too_many_arguments)]
-fn plan_text_zone(
-    text: &str,
-    spans: &[Span],
-    style: crate::layout::TextStyle,
-    content_w: f32,
-    min_wrap_w: f32,
-    max_lines: usize,
-    line_h: usize,
-    measure: &mut dyn crate::layout::TextMeasure,
-) -> TextZonePlan {
-    let mut lines = wrap_documentation(text, spans, style, content_w.max(min_wrap_w), measure);
-    let truncated = lines.len() > max_lines;
-    lines.truncate(max_lines);
-    let h = (lines.len() + usize::from(truncated)).max(1) * line_h;
-    (lines, truncated, h)
-}
-
-#[derive(Default)]
-struct DocumentationPlan {
-    code: Option<(Vec<StyledLine>, usize)>,
-    text: Option<TextZonePlan>,
-    viewport: Option<DocumentationViewport>,
-    gap: bool,
-}
-
-/// A single row window over code, separator and prose. Both halves scroll,
-/// including a signature longer than the screen; no content is discarded.
-fn plan_docs(
-    docs: &Documentation<'_>,
-    panel_w: usize,
-    window_h: usize,
-    scale_factor: f64,
-    measure: &mut dyn crate::layout::TextMeasure,
-) -> DocumentationPlan {
-    let pad_x = scaled(dims::HEADER_PAD_X, scale_factor);
-    let pad_y = scaled(dims::PANEL_PAD_Y, scale_factor);
-    let line_h = scaled(dims::ZONE_LINE_H, scale_factor).max(1);
-    let style = crate::layout::TextStyle::sized(size_px(SIZE_ROW, scale_factor));
-    let width = panel_w.saturating_sub(2 * pad_x) as f32;
-    let (code, prose) = docs.text.split_leading_code();
-    let padding = if code.is_some() { 3 * pad_y } else { 2 * pad_y };
-    let available = window_h.saturating_sub(padding + scaled(16.0, scale_factor)) / line_h;
-    if available == 0 || width <= 0.0 {
-        return DocumentationPlan::default();
-    }
-    let wrap = |text: &StyledText, measure: &mut dyn crate::layout::TextMeasure| {
-        if text.text.is_empty() {
-            return Vec::new();
-        }
-        wrap_documentation(&text.text, &text.spans, style, width.max(1.0), measure)
-    };
-    let code = code
-        .as_ref()
-        .map(|code| wrap(code, measure))
-        .unwrap_or_default();
-    let prose = wrap(&prose, measure);
-    window_documentation(code, prose, docs.state, available, line_h, pad_y)
-}
-
-/// Shared scrolling over the signature, separator and prose. Neither caller
-/// truncates content; the measured visible rows also drive mouse/key input.
-fn window_documentation(
-    code: Vec<StyledLine>,
-    prose: Vec<StyledLine>,
-    state: DocumentationState,
-    available: usize,
-    line_h: usize,
-    pad_y: usize,
-) -> DocumentationPlan {
-    let gap = usize::from(!code.is_empty() && !prose.is_empty());
-    let total = code.len() + gap + prose.len();
-    if total == 0 || available == 0 {
-        return DocumentationPlan::default();
-    }
-    // The caller reserves padding and window-edge breathing room before
-    // choosing a row count. The solver still owns final anchoring/flipping.
-    let capacity = if state.expanded {
-        available
-    } else {
-        available.min(MAX_DOCS_LINES)
-    };
-    let visible = total.min(capacity);
-    let scroll = state.scroll.min(total.saturating_sub(visible));
-    let end = scroll + visible;
-    let code_count = code.len();
-    let prose_start = code_count + gap;
-    let code: Vec<_> = code
-        .into_iter()
-        .enumerate()
-        .filter_map(|(row, line)| (scroll..end).contains(&row).then_some(line))
-        .collect();
-    let prose: Vec<_> = prose
-        .into_iter()
-        .enumerate()
-        .filter_map(|(row, line)| (scroll..end).contains(&(row + prose_start)).then_some(line))
-        .collect();
-    DocumentationPlan {
-        code: (!code.is_empty()).then(|| {
-            let h = code.len() * line_h + 2 * pad_y;
-            (code, h)
-        }),
-        text: (!prose.is_empty()).then(|| {
-            let h = prose.len() * line_h;
-            (prose, false, h)
-        }),
-        viewport: Some(DocumentationViewport {
-            scroll,
-            visible,
-            total,
-        }),
-        gap: gap > 0 && (scroll..end).contains(&code_count),
-    }
-}
-
-/// Draw pre-wrapped `lines` stacked in `rect`, clipped to it; a zone
-/// truncated by `MAX_ZONE_TEXT_LINES` ends with an ellipsis line. Each
-/// line's styled runs paint per [`SpanStyle`]: `Code` gets a recessed chip,
-/// `Strong`/`Accent` a synthetic bold (the overlay has one face), `Dim` the
-/// meta color.
-#[allow(clippy::too_many_arguments)]
-fn draw_text_lines(
-    frame: &mut Frame,
-    painter: &mut TextPainter,
-    colors: &Palette,
-    rect: WidgetRect,
-    lines: &[StyledLine],
-    truncated: bool,
-    mut style: crate::layout::TextStyle,
-    color: u32,
-    scale_factor: f64,
-) {
-    style.size = size_px(style.size, scale_factor);
-    let line_h = scaled(dims::ZONE_LINE_H, scale_factor);
-    for (i, line) in lines.iter().enumerate() {
-        draw_styled_line(
-            frame,
-            painter,
-            colors,
-            rect.x,
-            rect.y + i * line_h,
-            line,
-            style,
-            color,
-            scale_factor,
-        );
-    }
-    if truncated {
-        painter.draw_sized(
-            frame,
-            rect.x,
-            rect.y + lines.len() * line_h,
-            "\u{2026}",
-            style.size,
-            0.0,
-            color,
-        );
-    }
-}
-
-/// One styled line at `(x, y)`: unstyled gaps in `color`, runs per their
-/// style. Advances by the painter's own measure so run boundaries land
-/// exactly where the glyphs do. Returns the drawn width.
-#[allow(clippy::too_many_arguments)]
-fn draw_styled_line(
-    frame: &mut Frame,
-    painter: &mut TextPainter,
-    colors: &Palette,
-    x: usize,
-    y: usize,
-    line: &StyledLine,
-    style: crate::layout::TextStyle,
-    color: u32,
-    scale_factor: f64,
-) -> f32 {
-    let line_h = scaled(dims::ZONE_LINE_H, scale_factor);
-    draw_styled_run(
-        frame,
-        painter,
-        colors,
-        x,
-        y,
-        line,
-        style,
-        color,
-        line_h,
-        scale_factor,
-        true,
-    )
-}
-
-/// [`draw_styled_line`] with an explicit chip height (list rows are shorter
-/// than zone lines).
-#[allow(clippy::too_many_arguments)]
-fn draw_styled_run(
-    frame: &mut Frame,
-    painter: &mut TextPainter,
-    colors: &Palette,
-    x: usize,
-    y: usize,
-    line: &StyledLine,
-    base_style: crate::layout::TextStyle,
-    color: u32,
-    line_h: usize,
-    scale_factor: f64,
-    documentation: bool,
-) -> f32 {
-    let chip_pad = scaled(2.0, scale_factor);
-    // A standalone code line already reads as a block. Reserve chips for
-    // identifiers embedded in prose, avoiding a second wash on signatures.
-    let code_line = base_style.code
-        || crate::model::styled_text::code_spans_cover(
-            0..line.text.len(),
-            line.runs.iter().cloned(),
-        );
-    let mut cursor = 0usize;
-    let mut cx = x as f32;
-    let mut segment = |frame: &mut Frame,
-                       painter: &mut TextPainter,
-                       text: &str,
-                       style: Option<SpanStyle>| {
-        if text.is_empty() {
-            return;
-        }
-        let text_style = if documentation {
-            documentation_style(base_style, style)
-        } else {
-            base_style
-        };
-        let role = text_style.font_role(painter.font_role());
-        let mut painter = painter.with_font(role);
-        let size = text_style.size;
-        let text_y = y + line_h.saturating_sub(painter.line_height_for_size(size)) / 2;
-        let w = painter.measure_sized(text, size, 0.0);
-        let sx = cx.round() as usize;
-        match style {
-            Some(SpanStyle::Syntax(id)) => {
-                painter.draw_sized(
-                    frame,
-                    sx,
-                    text_y,
-                    text,
-                    size,
-                    0.0,
-                    colors.syntax.color_for_highlight(id).to_argb_u32(),
-                );
-            }
-            Some(SpanStyle::Code) => {
-                let inset = if documentation {
-                    scaled(2.0, scale_factor)
-                } else {
-                    0
-                };
-                let pad = if documentation { 0 } else { chip_pad };
-                if !documentation || !code_line {
-                    frame.blend_rect_px(
-                        sx.saturating_sub(pad),
-                        y + inset,
-                        w.ceil() as usize + 2 * pad,
-                        line_h.saturating_sub(2 * inset),
-                        colors.recessed_wash,
-                    );
-                }
-                painter.draw_sized(frame, sx, text_y, text, size, 0.0, colors.text_bright);
-            }
-            // Synthetic bold: a second strike one pixel right, and one
-            // extra pixel of advance so the widened glyphs never touch
-            // the next run.
-            Some(SpanStyle::Strong) => {
-                painter.draw_sized(frame, sx, text_y, text, size, 0.0, colors.text_bright);
-                painter.draw_sized(frame, sx + 1, text_y, text, size, 0.0, colors.text_bright);
-                cx += 1.0;
-            }
-            Some(SpanStyle::Accent) => {
-                painter.draw_sized(frame, sx, text_y, text, size, 0.0, colors.accent_bright);
-                painter.draw_sized(frame, sx + 1, text_y, text, size, 0.0, colors.accent_bright);
-                cx += 1.0;
-            }
-            Some(SpanStyle::Dim) => {
-                painter.draw_sized(frame, sx, text_y, text, size, 0.0, colors.text_dim);
-            }
-            None => {
-                painter.draw_sized(frame, sx, text_y, text, size, 0.0, color);
-            }
-        }
-        cx += w;
-    };
-    for (range, style) in &line.runs {
-        segment(frame, painter, &line.text[cursor..range.start], None);
-        segment(frame, painter, &line.text[range.clone()], Some(*style));
-        cursor = range.end;
-    }
-    segment(frame, painter, &line.text[cursor..], None);
-    cx - x as f32
 }
 
 #[cfg(test)]
@@ -3898,392 +2656,6 @@ mod tests {
             }
             assert_eq!(actual, expected, "color={color:08x}, clip={clip:?}");
         }
-    }
-
-    #[test]
-    fn documentation_viewport_does_not_cover_the_menu_in_a_narrow_window() {
-        let docs = StyledText::plain("Long documentation ".repeat(100));
-        for width in [320, 400, 600, 800] {
-            let mut spec = documentation_spec(&docs, 0, true);
-            if let Anchor::Cursor { x, .. } = &mut spec.anchor {
-                *x = width / 3;
-            }
-            let l = layout(&spec, width, 500, 1.0);
-            let panel = l.docs_panel.unwrap();
-            assert!(
-                panel.x + panel.w <= l.panel.x || panel.x >= l.panel.x + l.panel.w,
-                "{width}: docs {panel:?}, menu {:?}",
-                l.panel
-            );
-        }
-        assert!(layout(&documentation_spec(&docs, 0, true), 1000, 10, 1.0)
-            .docs_panel
-            .is_none());
-    }
-
-    fn documentation_spec(docs: &StyledText, scroll: usize, expanded: bool) -> OverlaySpec<'_> {
-        OverlaySpec {
-            anchor: Anchor::Cursor {
-                x: 60,
-                y: 100,
-                h: 18,
-                prefer_below: true,
-                width: WidthRule {
-                    pct: 0.0,
-                    min: 240.0,
-                    max: 320.0,
-                },
-            },
-            tabs: None,
-            header: None,
-            body: Body::Zones(Zones::default()),
-            footer: None,
-            hover_row: None,
-            docs: Some(Documentation {
-                text: docs,
-                state: DocumentationState { scroll, expanded },
-            }),
-        }
-    }
-
-    #[test]
-    fn documentation_viewport_reaches_every_row_and_clamps_after_resize() {
-        let docs = StyledText::plain(
-            (0..40)
-                .map(|i| format!("row {i}"))
-                .collect::<Vec<_>>()
-                .join("\n"),
-        );
-        let first = layout(&documentation_spec(&docs, 0, false), 1000, 600, 1.0);
-        let viewport = first.docs_viewport.unwrap();
-        assert_eq!(viewport.visible, MAX_DOCS_LINES);
-        assert_eq!(viewport.total, 40);
-        let mut seen = std::collections::HashSet::new();
-        for scroll in 0..=viewport.max_scroll() {
-            let l = layout(&documentation_spec(&docs, scroll, false), 1000, 600, 1.0);
-            let (lines, truncated, _) = l.docs_plan.unwrap();
-            assert!(!truncated);
-            seen.extend(lines.into_iter().map(|line| line.text));
-        }
-        assert_eq!(seen.len(), 40);
-        let expanded = layout(&documentation_spec(&docs, usize::MAX, true), 1000, 600, 1.0);
-        let vp = expanded.docs_viewport.unwrap();
-        assert!(vp.visible > viewport.visible);
-        assert_eq!(vp.scroll + vp.visible, vp.total);
-        assert_eq!(expanded.docs_plan.unwrap().0.last().unwrap().text, "row 39");
-        for sf in [1.0, 1.5, 2.0] {
-            let l = layout(&documentation_spec(&docs, usize::MAX, true), 1200, 160, sf);
-            let panel = l.docs_panel.unwrap();
-            assert!(panel.y + panel.h <= 160, "{sf}: {panel:?}");
-            assert!(panel.x + panel.w <= 1200);
-            let vp = l.docs_viewport.unwrap();
-            assert_eq!(vp.scroll, vp.max_scroll());
-        }
-    }
-
-    #[test]
-    fn hover_documentation_viewport_reaches_long_signatures_and_prose() {
-        let code = (0..40)
-            .map(|i| format!("parameter_{i}: Value,"))
-            .collect::<Vec<_>>()
-            .join("\n");
-        let prose = (0..40)
-            .map(|i| format!("Description {i}"))
-            .collect::<Vec<_>>()
-            .join("\n");
-        for scale in [1.0, 1.25, 2.0] {
-            for height in [300, 600, 900] {
-                let mut spec = OverlaySpec {
-                    anchor: Anchor::Cursor {
-                        x: 100,
-                        y: 150,
-                        h: 18,
-                        prefer_below: false,
-                        width: WidthRule {
-                            pct: 0.42,
-                            min: 360.0,
-                            max: 560.0,
-                        },
-                    },
-                    tabs: None,
-                    header: None,
-                    footer: None,
-                    hover_row: None,
-                    docs: None,
-                    body: Body::Zones(Zones {
-                        documentation: Some(DocumentationState::default()),
-                        banner: Some((Severity::Warning, "Deprecated", "fixture")),
-                        code: Some(&code),
-                        text: Some(&prose),
-                        ..Default::default()
-                    }),
-                };
-                let first = layout(&spec, 1000, height, scale);
-                let first_view = first.docs_viewport.expect("reading viewport");
-                assert!(first_view.total >= 81, "no source rows discarded");
-                assert!(
-                    first.zone_plan.as_ref().unwrap().code.as_ref().unwrap().0[0]
-                        .text
-                        .starts_with("parameter_0")
-                );
-                for expanded in [false, true] {
-                    let Body::Zones(zones) = &mut spec.body else {
-                        unreachable!()
-                    };
-                    zones.documentation = Some(DocumentationState {
-                        scroll: usize::MAX,
-                        expanded,
-                    });
-                    let bottom = layout(&spec, 1000, height, scale);
-                    let view = bottom.docs_viewport.unwrap();
-                    assert_eq!(view.scroll, view.max_scroll());
-                    assert_eq!(view.total, first_view.total);
-                    let (lines, truncated, _) =
-                        bottom.zone_plan.as_ref().unwrap().text.as_ref().unwrap();
-                    assert!(!truncated);
-                    assert_eq!(lines.last().unwrap().text, "Description 39");
-                    assert!(
-                        bottom.panel.y + bottom.panel.h <= height,
-                        "{scale}, {height}: {:?}",
-                        bottom.panel
-                    );
-                    let track = bottom.docs_scrollbar.unwrap().track_rect;
-                    assert_eq!(
-                        hit_test(&spec, &bottom, track.x as usize + 1, track.y as usize + 1),
-                        OverlayHit::Documentation { viewport: view }
-                    );
-                }
-            }
-        }
-    }
-
-    #[test]
-    fn documentation_viewport_scrolls_long_code_into_prose_and_keeps_styles() {
-        let code = (0..80)
-            .map(|i| format!("fn line_{i}();"))
-            .collect::<Vec<_>>()
-            .join("\n");
-        let docs = crate::lsp::markdown::markdown_to_styled(&format!(
-            "```rust\n{code}\n```\nLast **paragraph**."
-        ));
-        let top = layout(&documentation_spec(&docs, 0, false), 1000, 400, 1.0);
-        assert_eq!(top.docs_code_plan.unwrap().0.len(), MAX_DOCS_LINES);
-        assert!(top.docs_plan.is_none());
-        assert!(top.docs_panel.unwrap().h < 400);
-        let bottom = layout(
-            &documentation_spec(&docs, usize::MAX, false),
-            1000,
-            400,
-            1.0,
-        );
-        let vp = bottom.docs_viewport.unwrap();
-        assert_eq!(vp.scroll + vp.visible, 82);
-        let lines = bottom.docs_plan.unwrap().0;
-        assert_eq!(lines.last().unwrap().text, "Last paragraph.");
-        assert_eq!(lines.last().unwrap().runs, vec![(5..14, SpanStyle::Strong)]);
-    }
-
-    #[test]
-    fn documentation_scrollbar_uses_the_reading_viewport_and_stays_clear_of_text() {
-        let short = StyledText::plain("one\ntwo\nthree");
-        let compact = layout(&documentation_spec(&short, 0, false), 1000, 500, 1.0);
-        assert!(
-            compact.docs_scrollbar.is_none(),
-            "no scrollbar when all text fits"
-        );
-        assert!(
-            compact.docs_viewport.is_some(),
-            "wheel input still belongs to the card"
-        );
-        let docs = StyledText::plain("one\ntwo\nthree\n".repeat(10));
-        let spec = documentation_spec(&docs, 0, false);
-        let l = layout(&spec, 1000, 500, 1.0);
-        let viewport = l.docs_viewport.unwrap();
-        let text = l.docs_text.unwrap();
-        let bar = l.docs_scrollbar.unwrap();
-        assert_eq!(
-            bar.state,
-            ScrollbarState::new(viewport.total, viewport.visible, viewport.scroll)
-        );
-        assert!(text.x + text.w <= bar.track_rect.x as usize);
-        assert_eq!(
-            hit_test(&spec, &l, text.x + 1, text.y + 1),
-            OverlayHit::Documentation { viewport }
-        );
-        assert_eq!(
-            hit_test(
-                &spec,
-                &l,
-                bar.track_rect.x as usize + 1,
-                bar.track_rect.y as usize + 1
-            ),
-            OverlayHit::Documentation { viewport }
-        );
-    }
-
-    #[test]
-    fn documentation_wrap_matches_mixed_font_paint_and_restores_ui_measurement() {
-        let (font, mut cache) = test_painter_and_frame();
-        let ui_font = Font::from_bytes(
-            include_bytes!("../../assets/Inter-Regular.ttf") as &[u8],
-            fontdue::FontSettings::default(),
-        )
-        .unwrap();
-        let mut ui_cache = super::super::GlyphCache::default();
-        let mut painter =
-            test_painter(&font, &mut cache).with_ui_font(&ui_font, &mut ui_cache, FontRole::Ui);
-        let before = painter.measure_sized("proportional width", 13.0, 0.0);
-        let docs = crate::lsp::markdown::markdown_to_styled(
-            "Replace `current` with `(map/update m key f)` and keep café readable.\n\n```rust\nfn café() { let value = \"猫\"; }\n```",
-        );
-        let lines = wrap_documentation(
-            &docs.text,
-            &docs.spans,
-            crate::layout::TextStyle::sized(13.0),
-            180.0,
-            &mut crate::layout::PainterMeasure::new(&mut painter),
-        );
-        let colors = Palette::from_theme(&crate::theme::Theme::default());
-        let mut pixels = vec![0; 300 * 300];
-        let mut frame = Frame::new(&mut pixels, 300, 300);
-        for (row, line) in lines.iter().enumerate() {
-            let width = draw_styled_line(
-                &mut frame,
-                &mut painter,
-                &colors,
-                0,
-                row * 20,
-                line,
-                crate::layout::TextStyle::sized(13.0),
-                colors.text_primary,
-                1.0,
-            );
-            assert!(width <= 180.0, "{}: {width}", line.text);
-        }
-        assert_eq!(
-            painter.measure_sized("proportional width", 13.0, 0.0),
-            before
-        );
-        assert!(lines
-            .iter()
-            .any(|line| line.runs.iter().any(|(_, style)| *style == SpanStyle::Code)));
-
-        // A signature is code regardless of whether its parameter is highlighted
-        // or the server supplied a Markdown code span.
-        let code = crate::layout::TextStyle {
-            code: true,
-            ..crate::layout::TextStyle::sized(SIZE_ROW)
-        };
-        for span in [
-            None,
-            Some(SpanStyle::Accent),
-            Some(SpanStyle::Code),
-            Some(SpanStyle::Syntax(10)),
-        ] {
-            let style = documentation_style(code, span);
-            assert_eq!(style.font_role(FontRole::Ui), FontRole::Code);
-            assert_eq!(style.size, SIZE_ROW * 0.92);
-        }
-        let plain = Zones {
-            text: Some(&docs.text),
-            text_spans: &docs.spans,
-            ..Default::default()
-        };
-        let with_signature = Zones {
-            code: Some("fn update(map: Map)"),
-            ..plain
-        };
-        let mut measure = crate::layout::PainterMeasure::new(&mut painter);
-        let prose = plan_zones(
-            &Zones {
-                code: None,
-                ..with_signature
-            },
-            220,
-            1.0,
-            &mut measure,
-        )
-        .text;
-        let signed = plan_zones(&with_signature, 220, 1.0, &mut measure).text;
-        assert_eq!(
-            prose, signed,
-            "a signature must not resize or rewrap the prose"
-        );
-    }
-
-    #[test]
-    fn documentation_viewport_paints_scrolled_text_only_inside_the_card() {
-        let docs = StyledText::plain(
-            (0..40)
-                .map(|i| format!("Documentation row {i}"))
-                .collect::<Vec<_>>()
-                .join("\n"),
-        );
-        let (font, mut cache) = test_painter_and_frame();
-        let mut draw = |scroll| {
-            let spec = documentation_spec(&docs, scroll, false);
-            let mut buffer = vec![0u32; 1000 * 600];
-            let mut frame = Frame::new(&mut buffer, 1000, 600);
-            let mut painter = test_painter(&font, &mut cache);
-            let l = layout_measured(
-                &spec,
-                1000,
-                600,
-                1.0,
-                &mut crate::layout::PainterMeasure::new(&mut painter),
-            );
-            render(
-                &mut frame,
-                &mut painter,
-                &mut RoundedRectMaskCache::new(),
-                &crate::theme::Theme::default(),
-                &spec,
-                1000,
-                600,
-                1.0,
-                false,
-            );
-            (buffer, l.docs_panel.unwrap())
-        };
-        let (first, panel) = draw(0);
-        let (last, last_panel) = draw(usize::MAX);
-        assert_eq!(panel, last_panel);
-        let changed: Vec<_> = first
-            .iter()
-            .zip(&last)
-            .enumerate()
-            .filter(|(_, (a, b))| a != b)
-            .map(|(i, _)| i)
-            .collect();
-        assert!(changed.len() > 10);
-        for index in changed {
-            let (x, y) = (index % 1000, index / 1000);
-            assert!(x >= panel.x && x < panel.x + panel.w && y >= panel.y && y < panel.y + panel.h);
-        }
-    }
-
-    #[test]
-    fn completion_badges_distinguish_methods_functions_and_modules() {
-        for (kind, glyph) in [
-            (MenuItemKind::Function, 'f'),
-            (MenuItemKind::Method, 'M'),
-            (MenuItemKind::Variable, 'v'),
-            (MenuItemKind::Type, 't'),
-            (MenuItemKind::Keyword, 'k'),
-            (MenuItemKind::Field, '.'),
-            (MenuItemKind::Module, 'm'),
-            (MenuItemKind::File, 'F'),
-            (MenuItemKind::Folder, '/'),
-            (MenuItemKind::Constant, 'c'),
-            (MenuItemKind::Other, '?'),
-        ] {
-            assert_eq!(kind.badge_glyph(), glyph);
-        }
-        let colors = Palette::from_theme(&crate::theme::Theme::default());
-        assert_eq!(
-            MenuItemKind::Method.badge_color(&colors),
-            MenuItemKind::Function.badge_color(&colors)
-        );
     }
 
     fn test_painter<'a>(
@@ -4352,7 +2724,6 @@ mod tests {
                     trailing: "",
                 }),
                 hover_row: None,
-                docs: None,
             };
 
             render(
@@ -4386,376 +2757,6 @@ mod tests {
             with_chrome, without_chrome,
             "tab bar/footer must not paint over the panel's rounded corners"
         );
-    }
-
-    /// A `Zones` banner has no header above it (`layout()`'s Zones arm
-    /// never sets one) — it sits flush against the panel's rounded top
-    /// edge exactly like the tab bar does, and must not square those
-    /// corners either. Regression for the diagnostic hover card (banner +
-    /// text), reproduced at the finding's exact geometry: 280px min-width
-    /// Cursor anchor, `(Error, "unused variable", "rustc")`.
-    #[test]
-    fn zones_banners_and_code_headers_preserve_corners_and_text_insets() {
-        let font = Font::from_bytes(
-            include_bytes!("../../assets/JetBrainsMono.ttf") as &[u8],
-            fontdue::FontSettings::default(),
-        )
-        .expect("test font should load");
-        let mut glyph_cache = super::super::GlyphCache::default();
-        let theme = OverlayTheme::default_dark();
-
-        let mut render_corners = |banner: bool, code: bool| -> [u32; 2] {
-            let (w, h) = (1200usize, 800usize);
-            let mut buffer = vec![0u32; w * h];
-            let mut frame = Frame::new(&mut buffer, w, h);
-            let mut painter = test_painter(&font, &mut glyph_cache);
-            let mut mask_cache = RoundedRectMaskCache::new();
-
-            let spec = OverlaySpec {
-                anchor: Anchor::Cursor {
-                    x: 400,
-                    y: 300,
-                    h: 18,
-                    prefer_below: false,
-                    width: WidthRule {
-                        pct: 0.0,
-                        min: 280.0,
-                        max: 420.0,
-                    },
-                },
-                tabs: None,
-                header: None,
-                body: Body::Zones(Zones {
-                    banner: banner.then_some((Severity::Error, "unused variable", "rustc")),
-                    code: code.then_some("fn example()"),
-                    text: Some("some explanatory hover text"),
-                    ..Default::default()
-                }),
-                footer: None,
-                hover_row: None,
-                docs: None,
-            };
-
-            render(
-                &mut frame,
-                &mut painter,
-                &mut mask_cache,
-                &crate::theme::Theme {
-                    overlay: theme.clone(),
-                    ..Default::default()
-                },
-                &spec,
-                w,
-                h,
-                1.0,
-                true,
-            );
-
-            let l = layout(&spec, w, h, 1.0);
-            if let Some(code) = l.zones_code {
-                assert_eq!(code.x, l.zones_text.unwrap().x);
-                if !banner {
-                    assert_eq!(code.y, l.panel.y);
-                }
-                for x in [l.panel.x + 1, l.panel.x + l.panel.w - 2] {
-                    assert_eq!(
-                        frame.get_pixel(x, code.y + code.h / 2),
-                        theme.panel_secondary.to_argb_u32(),
-                        "the code background reaches both panel edges",
-                    );
-                }
-            }
-            [
-                frame.get_pixel(l.panel.x, l.panel.y),
-                frame.get_pixel(l.panel.x + l.panel.w - 1, l.panel.y),
-            ]
-        };
-
-        let plain = render_corners(false, false);
-        for (banner, code) in [(true, false), (false, true), (true, true)] {
-            assert_eq!(
-                render_corners(banner, code),
-                plain,
-                "full-width bands must preserve the panel's rounded top corners",
-            );
-        }
-    }
-
-    /// Code has a compact background without invading the preceding prose;
-    /// font-size changes may move subsequent text, but not other zones.
-    #[test]
-    fn styled_runs_paint_a_chip_behind_code_and_bold_for_strong() {
-        let font = Font::from_bytes(
-            include_bytes!("../../assets/JetBrainsMono.ttf") as &[u8],
-            fontdue::FontSettings::default(),
-        )
-        .expect("test font should load");
-        let mut glyph_cache = super::super::GlyphCache::default();
-        let theme = OverlayTheme::default_dark();
-        let text = "call foo() now and more";
-        let (w, h) = (1200usize, 800usize);
-
-        let mut render_with = |spans: &[Span]| -> (Vec<u32>, WidgetRect, f32, f32) {
-            let mut buffer = vec![0u32; w * h];
-            let mut frame = Frame::new(&mut buffer, w, h);
-            let mut painter = test_painter(&font, &mut glyph_cache);
-            let mut mask_cache = RoundedRectMaskCache::new();
-            let spec = OverlaySpec {
-                anchor: Anchor::Cursor {
-                    x: 400,
-                    y: 300,
-                    h: 18,
-                    prefer_below: false,
-                    width: WidthRule {
-                        pct: 0.0,
-                        min: 280.0,
-                        max: 420.0,
-                    },
-                },
-                tabs: None,
-                header: None,
-                body: Body::Zones(Zones {
-                    banner: Some((Severity::Info, "banner", "")),
-                    code: None,
-                    text: Some(text),
-                    text_spans: spans,
-                    ..Default::default()
-                }),
-                footer: None,
-                hover_row: None,
-                docs: None,
-            };
-            render(
-                &mut frame,
-                &mut painter,
-                &mut mask_cache,
-                &crate::theme::Theme {
-                    overlay: theme.clone(),
-                    ..Default::default()
-                },
-                &spec,
-                w,
-                h,
-                1.0,
-                true,
-            );
-            let l = layout(&spec, w, h, 1.0);
-            let size = size_px(SIZE_ROW, 1.0);
-            let before = painter.measure_sized("call ", size, 0.0);
-            let run = painter.measure_sized("foo()", size, 0.0);
-            (buffer, l.zones_text.unwrap(), before, run)
-        };
-
-        let (plain, rect, before, run) = render_with(&[]);
-        let (chipped, ..) = render_with(&[Span {
-            range: 5..10,
-            style: SpanStyle::Code,
-        }]);
-        let (bold, ..) = render_with(&[Span {
-            range: 5..10,
-            style: SpanStyle::Strong,
-        }]);
-        assert_ne!(plain, chipped, "a code span must change the paint");
-        assert_ne!(plain, bold, "a strong span must change the paint");
-
-        let mid_y = rect.y + rect.h.min(scaled(dims::ZONE_LINE_H, 1.0)) / 2;
-        let at = |buf: &Vec<u32>, x: usize| buf[mid_y * w + x];
-        // The chip stays within the run, without washing over the prose gap.
-        let chip_left = rect.x + before.round() as usize - 1;
-        assert_eq!(at(&chipped, chip_left), at(&plain, chip_left));
-        // Outside the text, the remaining surface is unchanged.
-        let outside = rect.x + rect.w - 2;
-        assert_eq!(at(&chipped, outside), at(&plain, outside));
-        assert_eq!(at(&bold, outside), at(&plain, outside));
-        // The whole chip band [run start - pad, run end + pad) differs
-        // somewhere on the mid-line row; the rows above the zone do not.
-        let band: Vec<usize> = (rect.x + before.floor() as usize - 2
-            ..rect.x + (before + run).ceil() as usize + 2)
-            .collect();
-        assert!(band.iter().any(|&x| at(&chipped, x) != at(&plain, x)));
-        let above = (rect.y.saturating_sub(1)) * w;
-        assert_eq!(&chipped[above..above + w], &plain[above..above + w]);
-    }
-
-    /// Acceptance: docs that open with a code fence get a code block above
-    /// the prose in the docs card; prose-only docs get no code block.
-    #[test]
-    fn docs_card_puts_a_leading_fence_in_a_code_block_above_the_prose() {
-        let rows = [one_row()];
-        let sections = [Section {
-            title: None,
-            rows: &rows,
-        }];
-        let fenced = crate::lsp::markdown::markdown_to_styled(
-            "```rust\nfn foo() -> u8\n```\nReturns a *byte*.",
-        );
-        let prose_only = StyledText::plain("Just words.");
-        let layout_for = |docs: &StyledText| {
-            let spec = OverlaySpec {
-                tabs: None,
-                anchor: Anchor::Cursor {
-                    x: 100,
-                    y: 100,
-                    h: 18,
-                    prefer_below: true,
-                    width: WidthRule {
-                        pct: 0.0,
-                        min: 240.0,
-                        max: 320.0,
-                    },
-                },
-                header: None,
-                body: Body::List {
-                    sections: &sections,
-                    selected: FlatIndex(0),
-                    scroll: 0,
-                    max_visible: 8,
-                },
-                footer: None,
-                hover_row: None,
-                docs: Some(docs.into()),
-            };
-            layout(&spec, 1200, 800, 1.0)
-        };
-
-        let l = layout_for(&fenced);
-        let code = l.docs_code.expect("fenced docs get a code block");
-        let text = l.docs_text.expect("and the prose below it");
-        assert_eq!(code.y, l.docs_panel.unwrap().y);
-        assert_eq!(code.x, text.x);
-        assert!(text.y >= code.y + code.h, "prose sits below the code block");
-        let (code_lines, _) = l.docs_code_plan.as_ref().unwrap();
-        assert_eq!(code_lines[0].text, "fn foo() -> u8");
-        assert!(crate::model::styled_text::code_spans_cover(
-            0..code_lines[0].text.len(),
-            code_lines[0].runs.iter().cloned(),
-        ));
-        assert!(code_lines[0]
-            .runs
-            .iter()
-            .any(|(_, style)| matches!(style, SpanStyle::Syntax(_))));
-        let (prose_lines, _, _) = l.docs_plan.as_ref().unwrap();
-        assert_eq!(prose_lines[0].text, "Returns a byte.");
-        assert_eq!(prose_lines[0].runs, vec![(10..14, SpanStyle::Strong)]);
-        assert!(l.docs_panel.unwrap().h >= code.h + text.h);
-
-        let l = layout_for(&prose_only);
-        assert!(l.docs_code.is_none());
-        assert!(l.docs_text.is_some());
-    }
-
-    /// Acceptance: a `Code`-styled row detail paints a chip; the rest of
-    /// the list is untouched.
-    #[test]
-    fn code_styled_row_detail_paints_a_chip() {
-        let font = Font::from_bytes(
-            include_bytes!("../../assets/JetBrainsMono.ttf") as &[u8],
-            fontdue::FontSettings::default(),
-        )
-        .expect("test font should load");
-        let mut glyph_cache = super::super::GlyphCache::default();
-        let theme = OverlayTheme::default_dark();
-        let (w, h) = (1200usize, 800usize);
-        let mut render_with = |style: Option<SpanStyle>| -> (Vec<u32>, Vec<WidgetRect>) {
-            let rows = [
-                Row {
-                    icon: RowIcon::None,
-                    label: "len",
-                    match_indices: &[],
-                    detail: Some("fn(&self) -> usize"),
-                    detail_style: style,
-                    accessory: Accessory::None,
-                },
-                one_row(),
-            ];
-            let sections = [Section {
-                title: None,
-                rows: &rows,
-            }];
-            let spec = OverlaySpec {
-                tabs: None,
-                anchor: Anchor::Cursor {
-                    x: 100,
-                    y: 100,
-                    h: 18,
-                    prefer_below: true,
-                    width: WidthRule {
-                        pct: 0.0,
-                        min: 320.0,
-                        max: 400.0,
-                    },
-                },
-                header: None,
-                body: Body::List {
-                    sections: &sections,
-                    selected: FlatIndex(1),
-                    scroll: 0,
-                    max_visible: 8,
-                },
-                footer: None,
-                hover_row: None,
-                docs: None,
-            };
-            let mut buffer = vec![0u32; w * h];
-            let mut frame = Frame::new(&mut buffer, w, h);
-            let mut painter = test_painter(&font, &mut glyph_cache);
-            let mut mask_cache = RoundedRectMaskCache::new();
-            render(
-                &mut frame,
-                &mut painter,
-                &mut mask_cache,
-                &crate::theme::Theme {
-                    overlay: theme.clone(),
-                    ..Default::default()
-                },
-                &spec,
-                w,
-                h,
-                1.0,
-                true,
-            );
-            let l = layout(&spec, w, h, 1.0);
-            (buffer, l.rows)
-        };
-        let (plain, rows) = render_with(None);
-        let (chipped, _) = render_with(Some(SpanStyle::Code));
-        assert_ne!(plain, chipped);
-        // Only the first row's band differs; the second row is identical.
-        let band = |buf: &Vec<u32>, r: &WidgetRect| -> Vec<u32> {
-            (r.y..r.y + r.h)
-                .flat_map(|y| buf[y * w + r.x..y * w + r.x + r.w].iter().copied())
-                .collect()
-        };
-        assert_ne!(band(&plain, &rows[0]), band(&chipped, &rows[0]));
-        assert_eq!(band(&plain, &rows[1]), band(&chipped, &rows[1]));
-    }
-
-    /// The planner attaches spans to the wrapped lines they land on,
-    /// rebased to each line — a span crossing a wrap is split.
-    #[test]
-    fn plan_zones_splits_spans_across_wrapped_lines() {
-        let mut measure = crate::layout::CellMeasure {
-            char_width: 8.0,
-            line_height: 18.0,
-        };
-        let text = "alpha beta gamma delta";
-        let spans = [Span {
-            range: 6..16, // "beta gamma"
-            style: SpanStyle::Code,
-        }];
-        let zones = Zones {
-            text: Some(text),
-            text_spans: &spans,
-            ..Default::default()
-        };
-        // Narrow panel: ~12 cells of content -> wraps after "alpha beta".
-        let pad_x = scaled(dims::HEADER_PAD_X, 1.0);
-        let plan = plan_zones(&zones, 12 * 8 + 2 * pad_x, 1.0, &mut measure);
-        let (lines, _, _) = plan.text.unwrap();
-        assert_eq!(lines[0].text, "alpha beta");
-        assert_eq!(lines[0].runs, vec![(6..10, SpanStyle::Code)]);
-        assert_eq!(lines[1].text, "gamma delta");
-        assert_eq!(lines[1].runs, vec![(0..5, SpanStyle::Code)]);
     }
 
     #[test]
@@ -4896,7 +2897,6 @@ mod tests {
             label: "a",
             match_indices: &[],
             detail: None,
-            detail_style: None,
             accessory: Accessory::None,
         }];
         let rows_b = [Row {
@@ -4904,7 +2904,6 @@ mod tests {
             label: "b",
             match_indices: &[],
             detail: None,
-            detail_style: None,
             accessory: Accessory::None,
         }];
         let sections = [
@@ -4933,7 +2932,6 @@ mod tests {
             label,
             match_indices: &[],
             detail: None,
-            detail_style: None,
             accessory: Accessory::None,
         };
         let rows_a = [row("a")];
@@ -4975,300 +2973,6 @@ mod tests {
         )
         .expect("test font should load");
         (font, super::super::GlyphCache::default())
-    }
-
-    #[test]
-    fn banner_wash_is_a_tint_not_the_raw_severity_color() {
-        let theme = crate::theme::Theme::default();
-        let palette = Palette::from_theme(&theme);
-        for sev in [
-            Severity::Error,
-            Severity::Warning,
-            Severity::Info,
-            Severity::Hint,
-        ] {
-            let wash = palette.severity_wash(sev);
-            let raw = match sev {
-                Severity::Error => palette.severity_error,
-                Severity::Warning => palette.severity_warning,
-                Severity::Info => palette.severity_info,
-                Severity::Hint => palette.severity_hint,
-            };
-            assert_ne!(
-                wash, raw,
-                "{sev:?}: banner must be a wash, not full strength"
-            );
-            assert_ne!(wash, palette.panel_bg, "{sev:?}: wash must tint the panel");
-        }
-    }
-
-    #[test]
-    fn banner_plan_wraps_long_messages_within_budget() {
-        // Regression: the banner drew one unwrapped, unclipped line that
-        // ran past the panel and collided with the source tag.
-        let zones = Zones {
-            banner: Some((
-                Severity::Warning,
-                "Class 'DateTimeImmutable' not found in the current scope of this file",
-                "phpantom",
-            )),
-            code: None,
-            text: None,
-            ..Default::default()
-        };
-        let mut measure = cell_measure(1.0);
-        let plan = plan_zones(&zones, 320, 1.0, &mut measure);
-        let banner = plan.banner.expect("banner plan");
-        assert!(banner.lines.len() > 1, "long message must wrap");
-        let content_w = (320 - 2 * scaled(dims::HEADER_PAD_X, 1.0)) as f32;
-        let later_budget = content_w - 16.0;
-        let first_budget = later_budget - ("phpantom".len() + 2) as f32 * 8.0;
-        // Only line 0 shares its row with the source tag (`render_zones`
-        // paints it once at `top`) — it alone must respect the narrower
-        // pixel budget; lines 1+ get the full glyph-only budget.
-        assert!(
-            banner.lines[0].text.chars().count() as f32 * 8.0 <= first_budget,
-            "line 0 must respect the glyph+source budget: {:?}",
-            banner.lines
-        );
-        assert!(
-            banner.lines[1..]
-                .iter()
-                .all(|l| l.text.chars().count() as f32 * 8.0 <= later_budget),
-            "lines after the first need only the glyph budget: {:?}",
-            banner.lines
-        );
-        assert!(
-            banner.h >= banner.lines.len() * scaled(dims::ZONE_LINE_H, 1.0),
-            "banner height must fit its wrapped lines"
-        );
-    }
-
-    #[test]
-    fn banner_plan_caps_pathological_messages() {
-        let long = "word ".repeat(500);
-        let zones = Zones {
-            banner: Some((Severity::Error, &long, "rust-analyzer")),
-            code: None,
-            text: None,
-            ..Default::default()
-        };
-        let mut measure = cell_measure(1.0);
-        let plan = plan_zones(&zones, 480, 1.0, &mut measure);
-        let banner = plan.banner.unwrap();
-        assert_eq!(banner.lines.len(), MAX_ZONE_BANNER_LINES);
-        assert!(banner.truncated);
-    }
-
-    /// Reproduces the reported shredding: a real, longer source tag (a
-    /// language-server name, not a two-letter stub) must not shrink lines
-    /// 2+ the way it shrinks line 0 — that wasted budget was losing whole
-    /// words of the message.
-    #[test]
-    fn banner_plan_only_narrows_the_first_line_for_the_source_tag() {
-        let zones = Zones {
-            banner: Some((
-                Severity::Error,
-                "cannot find value `foo` in this scope and more explanation of the error",
-                "typescript-eslint",
-            )),
-            code: None,
-            text: None,
-            ..Default::default()
-        };
-        let mut measure = cell_measure(1.0);
-        let plan = plan_zones(&zones, 280, 1.0, &mut measure);
-        let banner = plan.banner.expect("banner plan");
-        assert!(banner.lines.len() > 1, "message must wrap");
-
-        let content_w = (280 - 2 * scaled(dims::HEADER_PAD_X, 1.0)) as f32;
-        let later_budget = content_w - 16.0;
-        let first_budget = later_budget - ("typescript-eslint".len() + 2) as f32 * 8.0;
-
-        assert!(banner.lines[0].text.chars().count() as f32 * 8.0 <= first_budget.max(64.0));
-        // At least one later line must use more columns than the narrow
-        // first-line budget allowed — otherwise the reservation is still
-        // silently applied to every line.
-        assert!(
-            banner.lines[1..]
-                .iter()
-                .any(|l| l.text.chars().count() as f32 * 8.0 > first_budget.max(64.0)),
-            "lines after the first must be free to use the wider, glyph-only budget: {:?}",
-            banner.lines
-        );
-    }
-
-    #[test]
-    fn zone_wrapping_follows_the_measure_not_a_fixed_cell() {
-        // The point of the measured plan: a proportional measure (narrow
-        // 'i's) fits more text per line than the 8px-cell fallback did.
-        struct NarrowI;
-        impl crate::layout::TextMeasure for NarrowI {
-            fn width(&mut self, text: &str, _style: crate::layout::TextStyle) -> f32 {
-                text.chars().map(|c| if c == 'i' { 3.0 } else { 8.0 }).sum()
-            }
-            fn line_height(&mut self, _style: crate::layout::TextStyle) -> f32 {
-                17.0
-            }
-        }
-
-        let text = "iiiiiiii iiiiiiii iiiiiiii iiiiiiii";
-        let zones = Zones {
-            banner: None,
-            code: None,
-            text: Some(text),
-            ..Default::default()
-        };
-        let mut cells = cell_measure(1.0);
-        let cell_lines = plan_zones(&zones, 200, 1.0, &mut cells).text.unwrap().0;
-        let mut narrow = NarrowI;
-        let narrow_lines = plan_zones(&zones, 200, 1.0, &mut narrow).text.unwrap().0;
-        assert!(
-            narrow_lines.len() < cell_lines.len(),
-            "narrow glyphs must pack more per line: {narrow_lines:?} vs {cell_lines:?}"
-        );
-    }
-
-    #[test]
-    fn drop_overlay_centers_only_a_single_measured_line() {
-        let long = "Drop these files into a narrow target that requires wrapping";
-        let zones = Zones {
-            center_text: true,
-            banner: None,
-            code: None,
-            text: Some(long),
-            ..Default::default()
-        };
-        let mut measure = cell_measure(1.0);
-        let (lines, truncated, _) = plan_zones(&zones, 160, 1.0, &mut measure)
-            .text
-            .expect("drop text should have a plan");
-
-        assert!(lines.len() > 1, "test message must wrap");
-        assert!(!should_center_zone_text(&zones, &lines, truncated));
-
-        let short = Zones {
-            center_text: true,
-            text: Some("Drop files here"),
-            ..Zones::default()
-        };
-        let mut measure = cell_measure(1.0);
-        let (lines, truncated, _) = plan_zones(&short, 320, 1.0, &mut measure)
-            .text
-            .expect("drop text should have a plan");
-        assert!(should_center_zone_text(&short, &lines, truncated));
-        let documentation = Zones {
-            center_text: false,
-            ..short
-        };
-        assert!(!should_center_zone_text(&documentation, &lines, truncated));
-    }
-
-    #[test]
-    fn layout_and_render_derive_the_same_plan() {
-        // The drift-class regression test: the panel height layout computes
-        // must exactly fit the zones the (re-derived) render plan draws.
-        let msg = "Class 'DateTimeImmutable' not found and quite a bit more explanation text";
-        let doc = "line one of documentation ".repeat(12);
-        let zones = Zones {
-            banner: Some((Severity::Warning, msg, "phpantom")),
-            code: Some("pub const fn black_box<T>(dummy: T) -> T"),
-            text: Some(&doc),
-            ..Default::default()
-        };
-        let spec = OverlaySpec {
-            anchor: Anchor::Cursor {
-                x: 40,
-                y: 40,
-                h: 19,
-                prefer_below: true,
-                width: WidthRule {
-                    pct: 0.0,
-                    min: 320.0,
-                    max: 480.0,
-                },
-            },
-            tabs: None,
-            header: None,
-            body: Body::Zones(zones),
-            footer: None,
-            hover_row: None,
-            docs: None,
-        };
-        let layout = layout(&spec, 1200, 900, 1.0);
-        let zones2 = match &spec.body {
-            Body::Zones(z) => z,
-            _ => unreachable!(),
-        };
-        let mut measure = cell_measure(1.0);
-        let plan = plan_zones(zones2, layout.panel.w, 1.0, &mut measure);
-        let line_h = scaled(dims::ZONE_LINE_H, 1.0);
-
-        let br = layout.zones_banner.unwrap();
-        assert_eq!(br.h, plan.banner.as_ref().unwrap().h);
-        let cr = layout.zones_code.unwrap();
-        assert_eq!(cr.h, plan.code.as_ref().unwrap().1);
-        let tr = layout.zones_text.unwrap();
-        let (t_lines, t_trunc, t_h) = plan.text.as_ref().unwrap();
-        assert_eq!(tr.h, *t_h);
-        assert!(tr.h >= (t_lines.len() + usize::from(*t_trunc)) * line_h);
-        // Everything inside the panel.
-        for r in [br, cr, tr] {
-            assert!(r.y >= layout.panel.y && r.y + r.h <= layout.panel.y + layout.panel.h);
-        }
-    }
-
-    #[test]
-    fn zones_panel_height_fits_wrapped_text() {
-        // Regression: hover panels were sized by raw line count at the
-        // font size (13px) instead of wrapped count at the line height,
-        // so long single-line docs overflowed the panel bottom.
-        let long = "word ".repeat(120);
-        let zones = Zones {
-            banner: None,
-            code: None,
-            text: Some(&long),
-            ..Default::default()
-        };
-        let spec = OverlaySpec {
-            anchor: Anchor::Cursor {
-                x: 10,
-                y: 10,
-                h: 19,
-                prefer_below: true,
-                width: WidthRule {
-                    pct: 0.0,
-                    min: 320.0,
-                    max: 480.0,
-                },
-            },
-            tabs: None,
-            header: None,
-            body: Body::Zones(zones),
-            footer: None,
-            hover_row: None,
-            docs: None,
-        };
-        let layout = layout(&spec, 800, 600, 1.0);
-        let r = layout.zones_text.expect("text zone rect");
-        let style = crate::layout::TextStyle::sized(size_px(SIZE_ROW, 1.0));
-        let mut measure = cell_measure(1.0);
-        let wrapped = crate::layout::text::wrap_to_width(&long, style, r.w as f32, &mut measure)
-            .len()
-            .min(MAX_ZONE_TEXT_LINES)
-            + 1; // +ellipsis
-        let line_h = scaled(dims::ZONE_LINE_H, 1.0);
-        assert!(
-            r.h >= wrapped * line_h,
-            "zone rect {}px must fit {} wrapped lines of {}px",
-            r.h,
-            wrapped,
-            line_h
-        );
-        assert!(
-            r.y + r.h <= layout.panel.y + layout.panel.h,
-            "text zone must stay inside the panel"
-        );
     }
 
     #[test]
@@ -5372,7 +3076,6 @@ mod tests {
             },
             footer: None,
             hover_row: None,
-            docs: None,
         };
         let l = layout(&spec, 500, 800, 1.0);
         assert_eq!(l.panel.w, 300, "must clamp up to the logical-px minimum");
@@ -5413,7 +3116,6 @@ mod tests {
             },
             footer: None,
             hover_row: None,
-            docs: None,
         };
         let l = layout(&spec, 2000, 4000, 2.0);
         assert_eq!(
@@ -5430,7 +3132,6 @@ mod tests {
                 label: "row",
                 match_indices: &[],
                 detail: None,
-                detail_style: None,
                 accessory: Accessory::None,
             })
             .collect();
@@ -5464,7 +3165,6 @@ mod tests {
             },
             footer: None,
             hover_row: None,
-            docs: None,
         };
         let l = layout(&spec, 1000, 800, 1.0);
         assert!(l.scrollbar.is_some());
@@ -5485,7 +3185,6 @@ mod tests {
                 label: "row",
                 match_indices: &[],
                 detail: None,
-                detail_style: None,
                 accessory: Accessory::None,
             })
             .collect();
@@ -5562,7 +3261,6 @@ mod tests {
                 label: "Setting",
                 match_indices: &[],
                 detail: None,
-                detail_style: None,
                 accessory: Accessory::None,
             })
             .collect();
@@ -5719,7 +3417,6 @@ mod tests {
                 },
                 footer: None,
                 hover_row: None,
-                docs: None,
             };
 
             render(
@@ -5847,7 +3544,6 @@ mod tests {
             },
             footer: None,
             hover_row: None,
-            docs: None,
         }
     }
 
@@ -5859,7 +3555,6 @@ mod tests {
                 label: "row",
                 match_indices: &[],
                 detail: None,
-                detail_style: None,
                 accessory: Accessory::None,
             })
             .collect();
@@ -5880,7 +3575,6 @@ mod tests {
                 label: "Setting",
                 match_indices: &[],
                 detail: None,
-                detail_style: None,
                 accessory: Accessory::Choices {
                     labels: &["Off", "Slow", "Normal", "Fast"],
                     active: None,
@@ -5936,7 +3630,6 @@ mod tests {
                 label: "row",
                 match_indices: &[],
                 detail: None,
-                detail_style: None,
                 accessory: Accessory::None,
             })
             .collect();
@@ -5960,7 +3653,6 @@ mod tests {
                 label: "row",
                 match_indices: &[],
                 detail: None,
-                detail_style: None,
                 accessory: Accessory::None,
             })
             .collect();
@@ -6023,7 +3715,6 @@ mod tests {
             },
             footer: None,
             hover_row: None,
-            docs: None,
         };
         let l = layout(&spec, 1000, 800, 1.0);
         assert!(l.header.is_none());
@@ -6032,38 +3723,6 @@ mod tests {
         assert!(l.fields[0].input.y > l.fields[0].label.y);
         // ...and the second field sits fully below the first.
         assert!(l.fields[1].label.y >= l.fields[0].input.y + l.fields[0].input.h);
-    }
-
-    #[test]
-    fn layout_zones_sizes_panel_around_a_single_text_block() {
-        let spec = OverlaySpec {
-            tabs: None,
-            anchor: Anchor::Centered {
-                width: WidthRule {
-                    pct: 0.5,
-                    min: 300.0,
-                    max: 500.0,
-                },
-                dim_alpha: 0x80,
-            },
-            header: None,
-            body: Body::Zones(Zones {
-                banner: None,
-                code: None,
-                text: Some("Drop to open: file.rs"),
-                ..Default::default()
-            }),
-            footer: None,
-            hover_row: None,
-            docs: None,
-        };
-        let l = layout(&spec, 1000, 800, 1.0);
-        assert!(l.zones_text.is_some());
-        assert!(l.fields.is_empty());
-        assert!(l.rows.is_empty());
-        let text_rect = l.zones_text.unwrap();
-        assert!(text_rect.w > 0 && text_rect.h > 0);
-        assert!(l.panel.h >= text_rect.h);
     }
 
     // =========================================================================
@@ -6076,7 +3735,6 @@ mod tests {
             label: "foo",
             match_indices: &[],
             detail: None,
-            detail_style: None,
             accessory: Accessory::None,
         }
     }
@@ -6110,7 +3768,6 @@ mod tests {
             },
             footer: None,
             hover_row: None,
-            docs: None,
         };
         let l = layout(&spec, 1000, 800, 1.0);
         assert!(l.panel.y > 200, "panel should sit below the anchor line");
@@ -6148,7 +3805,6 @@ mod tests {
             },
             footer: None,
             hover_row: None,
-            docs: None,
         };
         let l = layout(&spec, 1000, 800, 1.0);
         assert!(
@@ -6194,7 +3850,6 @@ mod tests {
             },
             footer: None,
             hover_row: None,
-            docs: None,
         };
         let l = layout(&spec, 1000, 800, 1.0);
         assert!(
@@ -6238,7 +3893,6 @@ mod tests {
             },
             footer: None,
             hover_row: None,
-            docs: None,
         };
         let l = layout(&spec, 1000, 800, 1.0);
         // No room above (y=10 < panel_h), so it must fall through to
@@ -6280,7 +3934,6 @@ mod tests {
             },
             footer: None,
             hover_row: None,
-            docs: None,
         };
         let l = layout(&spec, 1000, 800, 1.0);
         assert_eq!(l.panel.y, 0, "clamps to the top when it can't fit anywhere");
@@ -6318,7 +3971,6 @@ mod tests {
             },
             footer: None,
             hover_row: None,
-            docs: None,
         };
         let l = layout(&spec, 150, 800, 1.0);
         assert!(l.panel.w <= 150, "panel width {} exceeds window", l.panel.w);
@@ -6359,7 +4011,6 @@ mod tests {
             },
             footer: None,
             hover_row: None,
-            docs: None,
         };
         let l = layout(&spec, 1000, 800, 1.0);
         assert!(l.panel.x + l.panel.w <= 1000);
@@ -6395,7 +4046,6 @@ mod tests {
             },
             footer: None,
             hover_row: None,
-            docs: None,
         };
         let l = layout(&spec, 1000, 800, 2.0);
         assert!(
@@ -6434,7 +4084,6 @@ mod tests {
             body: list_body(),
             footer: None,
             hover_row: None,
-            docs: None,
         };
         let centered_spec = OverlaySpec {
             tabs: None,
@@ -6450,47 +4099,11 @@ mod tests {
             body: list_body(),
             footer: None,
             hover_row: None,
-            docs: None,
         };
         let cursor_layout = layout(&cursor_spec, 1000, 800, 1.0);
         let centered_layout = layout(&centered_spec, 1000, 800, 1.0);
         assert_eq!(cursor_layout.row_height, 24);
         assert_eq!(centered_layout.row_height, 30);
-    }
-
-    #[test]
-    fn zones_body_stacks_banner_code_and_text_in_order() {
-        let spec = OverlaySpec {
-            tabs: None,
-            anchor: Anchor::Cursor {
-                x: 50,
-                y: 50,
-                h: 0,
-                prefer_below: true,
-                width: WidthRule {
-                    pct: 0.0,
-                    min: 0.0,
-                    max: 300.0,
-                },
-            },
-            header: None,
-            body: Body::Zones(Zones {
-                banner: Some((Severity::Warning, "unused import", "rustc")),
-                code: Some("fn foo(x: i32) -> i32"),
-                text: Some("This value is never read."),
-                ..Default::default()
-            }),
-            footer: None,
-            hover_row: None,
-            docs: None,
-        };
-        let l = layout(&spec, 1000, 800, 1.0);
-        let banner = l.zones_banner.expect("banner zone");
-        let code = l.zones_code.expect("code zone");
-        let text = l.zones_text.expect("text zone");
-        assert!(banner.y < code.y, "banner sits above code");
-        assert!(code.y < text.y, "code sits above text");
-        assert!(l.panel.h >= banner.h + code.h + text.h);
     }
 
     #[test]
@@ -6505,47 +4118,89 @@ mod tests {
         assert_eq!(FlatIndex(2).next(3), FlatIndex(0));
     }
 
+    // =========================================================================
+    // Body::Message (drop overlay)
+    // =========================================================================
+
     #[test]
-    fn docs_card_flips_to_the_panels_left_when_the_right_lacks_room() {
-        let rows = [one_row()];
-        let sections = [Section {
-            title: None,
-            rows: &rows,
-        }];
-        let docs = StyledText::plain("Some documentation for the selected row.");
-        let spec = OverlaySpec {
-            tabs: None,
-            anchor: Anchor::Cursor {
-                x: 900,
-                y: 100,
-                h: 20,
-                prefer_below: true,
-                width: WidthRule {
-                    pct: 0.0,
-                    min: 240.0,
-                    max: 320.0,
-                },
-            },
-            header: None,
-            body: Body::List {
-                sections: &sections,
-                selected: FlatIndex(0),
-                scroll: 0,
-                max_visible: 10,
-            },
-            footer: None,
-            hover_row: None,
-            docs: Some((&docs).into()),
-        };
-        let l = layout(&spec, 1000, 800, 1.0);
-        let docs = l.docs_panel.expect("docs card");
-        assert_eq!(docs.w, 360);
-        assert_eq!(
-            docs.x + docs.w,
-            l.panel.x,
-            "no room on the right (panel clamped to the edge) -> card on the left"
+    fn message_wrapping_follows_the_measure_not_a_fixed_cell() {
+        // A proportional measure (narrow 'i's) fits more text per line than
+        // the 8px-cell fallback.
+        struct NarrowI;
+        impl crate::layout::TextMeasure for NarrowI {
+            fn width(&mut self, text: &str, _style: crate::layout::TextStyle) -> f32 {
+                text.chars().map(|c| if c == 'i' { 3.0 } else { 8.0 }).sum()
+            }
+            fn line_height(&mut self, _style: crate::layout::TextStyle) -> f32 {
+                17.0
+            }
+        }
+
+        let text = "iiiiiiii iiiiiiii iiiiiiii iiiiiiii";
+        let mut cells = cell_measure(1.0);
+        let cell_lines = plan_message(text, 200, 1.0, &mut cells).0;
+        let mut narrow = NarrowI;
+        let narrow_lines = plan_message(text, 200, 1.0, &mut narrow).0;
+        assert!(
+            narrow_lines.len() < cell_lines.len(),
+            "narrow glyphs must pack more per line: {narrow_lines:?} vs {cell_lines:?}"
         );
-        assert_eq!(docs.y, l.panel.y);
-        assert!(l.docs_text.unwrap().h > 0);
+    }
+
+    #[test]
+    fn message_plan_keeps_one_line_when_it_fits_and_caps_long_text() {
+        let line_h = scaled(dims::ZONE_LINE_H, 1.0);
+        let mut measure = cell_measure(1.0);
+        let (lines, truncated, height) = plan_message("Drop files here", 320, 1.0, &mut measure);
+        assert_eq!(lines, vec!["Drop files here".to_owned()]);
+        assert!(!truncated);
+        assert_eq!(height, line_h);
+
+        let long = "Drop these files into a narrow target that requires wrapping";
+        let (lines, truncated, height) = plan_message(long, 160, 1.0, &mut measure);
+        assert!(lines.len() > 1, "test message must wrap");
+        assert!(!truncated);
+        assert_eq!(height, lines.len() * line_h);
+
+        let endless = "word ".repeat(400);
+        let (lines, truncated, height) = plan_message(&endless, 160, 1.0, &mut measure);
+        assert_eq!(lines.len(), MAX_MESSAGE_LINES);
+        assert!(truncated);
+        assert_eq!(height, (MAX_MESSAGE_LINES + 1) * line_h);
+    }
+
+    #[test]
+    fn layout_message_sizes_panel_around_the_measured_plan() {
+        let long = "word ".repeat(60);
+        for text in ["Drop to open: file.rs", long.as_str()] {
+            let spec = OverlaySpec {
+                tabs: None,
+                anchor: Anchor::Centered {
+                    width: WidthRule {
+                        pct: 0.5,
+                        min: 300.0,
+                        max: 500.0,
+                    },
+                    dim_alpha: 0x80,
+                },
+                header: None,
+                body: Body::Message(text),
+                footer: None,
+                hover_row: None,
+            };
+            let l = layout(&spec, 1000, 800, 1.0);
+            assert!(l.fields.is_empty());
+            assert!(l.rows.is_empty());
+            let rect = l.message.expect("message rect");
+            let (lines, truncated, height) = l.message_plan.as_ref().expect("message plan");
+            assert!(rect.w > 0);
+            assert_eq!(rect.h, *height);
+            let line_h = scaled(dims::ZONE_LINE_H, 1.0);
+            assert!(rect.h >= (lines.len() + usize::from(*truncated)) * line_h);
+            assert!(rect.y >= l.panel.y && rect.y + rect.h <= l.panel.y + l.panel.h);
+            // The layout plan is the one a fresh measurement of the panel yields.
+            let mut measure = cell_measure(1.0);
+            assert_eq!(plan_message(text, l.panel.w, 1.0, &mut measure).0, *lines);
+        }
     }
 }

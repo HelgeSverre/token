@@ -21,7 +21,6 @@ pub(super) enum FileJob {
         session: Arc<()>,
         save: Option<Box<token::keymap::preferences::KeymapSave>>,
     },
-    InlineUsage(token::completion::statistics::UsageEvent),
     Open(FileOpenRequest),
     Write {
         target: FileRequest,
@@ -180,18 +179,6 @@ impl FileJob {
                         .map_err(|e| e.to_string()),
                 },
             )),
-            Self::InlineUsage(event) => {
-                Msg::Completion(token::messages::CompletionMsg::InlineStatisticsSaved(
-                    config_dir
-                        .ok_or_else(|| {
-                            io::Error::new(io::ErrorKind::NotFound, "No config directory available")
-                        })
-                        .and_then(|dir| {
-                            super::inline_statistics::update(dir, Some(&event)).map(|_| ())
-                        })
-                        .map_err(|error| error.to_string()),
-                ))
-            }
             Self::Policy(request) => {
                 let policy = super::editorconfig::resolve(&request.path);
                 Msg::App(AppMsg::FilePolicyResolved {
@@ -266,9 +253,6 @@ impl FileJob {
                     result: Err(error),
                 },
             )),
-            Self::InlineUsage(_) => Msg::Completion(
-                token::messages::CompletionMsg::InlineStatisticsSaved(Err(error)),
-            ),
             Self::Open(request) => Msg::Layout(LayoutMsg::FilePrepared {
                 request,
                 result: Err(error),
@@ -1498,77 +1482,6 @@ mod tests {
             panic!("configuration request")
         };
         request
-    }
-
-    #[test]
-    fn statistics_file_worker_merges_before_open_and_drains_after_receiver_closes() {
-        use token::commands::ConfigResource;
-        use token::completion::statistics::{Outcome, Statistics, UsageEvent};
-        let dir = tempfile::tempdir().unwrap();
-        let config = dir.path().to_owned();
-        let (tx, rx) = mpsc::channel();
-        let worker = start_worker_resolving_config(tx, None, move || Some(config)).unwrap();
-        let accepted = || {
-            FileJob::InlineUsage(UsageEvent {
-                provider: "local".into(),
-                outcome: Outcome::Accepted,
-            })
-        };
-        worker.send(accepted()).unwrap();
-        let mut model = AppModel::new(800, 600, 1.0);
-        worker
-            .send(FileJob::Open(config_request(
-                &mut model,
-                ConfigResource::InlineStatistics,
-            )))
-            .unwrap();
-        assert!(matches!(
-            rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap(),
-            Msg::Completion(token::messages::CompletionMsg::InlineStatisticsSaved(
-                Ok(())
-            ))
-        ));
-        let Msg::Layout(LayoutMsg::FilePrepared {
-            result: Ok(prepared),
-            ..
-        }) = rx.recv_timeout(std::time::Duration::from_secs(5)).unwrap()
-        else {
-            panic!("statistics resource reply")
-        };
-        let PreparedFile::Loaded { document, .. } = *prepared else {
-            panic!("statistics resource document")
-        };
-        let statistics: Statistics = serde_json::from_str(&document.buffer.to_string()).unwrap();
-        assert_eq!(statistics.providers["local"].accepted, 1);
-        drop(rx);
-        for _ in 0..4 {
-            worker.send(accepted()).unwrap();
-        }
-        drop(worker);
-        let statistics: Statistics = serde_json::from_slice(
-            &std::fs::read(dir.path().join("inline-statistics.json")).unwrap(),
-        )
-        .unwrap();
-        assert_eq!(statistics.providers["local"].accepted, 5);
-    }
-
-    #[test]
-    fn statistics_file_worker_reports_missing_configuration_and_queue_failure() {
-        use token::completion::statistics::{Outcome, UsageEvent};
-        let job = || {
-            FileJob::InlineUsage(UsageEvent {
-                provider: "local".into(),
-                outcome: Outcome::Dismissed,
-            })
-        };
-        for reply in [job().run(None), job().failed("worker unavailable".into())] {
-            assert!(matches!(
-                reply,
-                Msg::Completion(token::messages::CompletionMsg::InlineStatisticsSaved(Err(
-                    _
-                )))
-            ));
-        }
     }
 
     #[test]

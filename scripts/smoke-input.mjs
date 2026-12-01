@@ -18,7 +18,6 @@ const binary = path.resolve(
 const configYaml = `
 lsp:
   enabled: false
-hover_on_mouse: false
 auto_save:
   mode: on_focus_loss
 session:

@@ -7,6 +7,7 @@ pub use closing::UnsavedChangesState;
 pub mod decorations;
 pub mod document;
 mod file_io;
+pub(crate) use file_io::PendingWorkspaceEdit;
 pub use file_io::{
     DiskContent, ExternalFileChange, FileConflictAction, FileConflictState, FileOpenPolicy,
     FileOpenRequest, FileOpenSource, FileRequest, FileWriteGuard, KnownFile, ObservedFile,
@@ -14,15 +15,10 @@ pub use file_io::{
 };
 pub(crate) use file_io::{FileIoState, FileRequestKind};
 pub(crate) use file_io::{FileOpenState, OpenOrigin, OpenPosition, PendingFileOpen};
-pub(crate) use file_io::{PendingWorkspaceEdit, WorkspaceEditAction};
 pub mod editor;
 pub mod editor_area;
 #[cfg(feature = "ui-gallery")]
 pub mod gallery;
-mod ghost_text;
-pub mod hover;
-pub use ghost_text::GhostText;
-pub(crate) use ghost_text::{GhostProjection, GhostRow};
 mod overview;
 mod save;
 mod text_settings;
@@ -31,7 +27,6 @@ pub use text_settings::{DocumentTextSettings, IndentStyle, LineEnding, TextPrefe
 pub mod scroll;
 pub mod select;
 pub mod status_bar;
-pub mod styled_text;
 pub mod ui;
 pub mod usages;
 pub mod workspace;
@@ -55,14 +50,12 @@ pub use status_bar::{
     sync_status_bar, RenderedSegment, SegmentContent, SegmentId, SegmentPosition, StatusBar,
     StatusBarLayout, StatusSegment, TransientMessage,
 };
-pub use styled_text::{runs_in_spans, Span, SpanStyle, StyledText};
 pub use ui::{
-    CodeActionItem, CommandMatch, CommandPaletteState, CursorOverlayKind, CursorOverlayState,
-    DropState, FileFinderState, FileMatch, FindReplaceField, FindReplaceState, FocusTarget,
-    GotoLineState, HoverCardState, HoverRegion, LanguagePickerState, LspServersState, ModalId,
-    ModalState, OutlinePanelState, ProblemsPanelState, RenameSymbolState, ScrollbarDragAxis,
-    ScrollbarDragState, SearchTab, SidebarResizeState, SignatureHelpState, SignatureView, UiState,
-    COMMAND_PALETTE_MAX_VISIBLE,
+    CommandMatch, CommandPaletteState, CursorOverlayKind, CursorOverlayState, DropState,
+    FileFinderState, FileMatch, FindReplaceField, FindReplaceState, FocusTarget, GotoLineState,
+    HoverRegion, LanguagePickerState, LspServersState, ModalId, ModalState, OutlinePanelState,
+    ProblemsPanelState, RenameSymbolState, ScrollbarDragAxis, ScrollbarDragState, SearchTab,
+    SidebarResizeState, UiState, COMMAND_PALETTE_MAX_VISIBLE,
 };
 pub use workspace::{FileExtension, FileNode, FileTree, ScanOptions, Workspace};
 
@@ -368,7 +361,6 @@ pub fn gutter_border_x_scaled(
 /// `LspMsg::ServerStateChanged`.
 #[derive(Debug, Clone, Default)]
 pub struct LspUiState {
-    pub workspace_symbol_providers: Vec<crate::lsp::workspace_symbols::SymbolProvider>,
     pub servers: HashMap<LspServerId, ServerState>,
     /// One-shot routing hint consumed by `update::open_lsp_document`
     /// immediately after a cross-file go-to-definition jump opens a new
@@ -387,16 +379,6 @@ pub struct LspUiState {
     /// clearing rules (server exit/restart, LSP toggle-off, language
     /// change) — see `App::clear_diagnostics_for_roots`.
     pub diagnostics: std::collections::BTreeMap<std::path::PathBuf, Vec<lsp_types::Diagnostic>>,
-    /// Per-server `completionProvider.triggerCharacters`, mirrored from
-    /// `LspMsg::ServerCompletionTriggers` (sent once per `initialize`).
-    /// `update/completion.rs` consults this to keep the menu open across a
-    /// trigger character (`.`) and tag the re-request with it. Keyed by
-    /// server id like `servers`; an empty vec clears the entry's value.
-    pub completion_trigger_characters: HashMap<LspServerId, Vec<String>>,
-    /// Per-server `signatureHelpProvider` `(triggerCharacters,
-    /// retriggerCharacters)`, mirrored from `LspMsg::ServerSignatureTriggers`
-    /// the same way as `completion_trigger_characters`.
-    pub signature_trigger_characters: HashMap<LspServerId, (Vec<String>, Vec<String>)>,
 }
 
 /// One entry in the general, group-tagged jump-history back stack

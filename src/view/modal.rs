@@ -9,7 +9,6 @@
 //! `overlay_surface::layout()`, so geometry can't drift between paint and
 //! hit-test (overlay-surface.md "Hit-testing": one layout, two consumers).
 
-use crate::completion::menu::MenuItemKind;
 use crate::context_menu::ContextMenuState;
 use crate::model::ui::{LanguagePickerState, LspServersState};
 use crate::model::AppModel;
@@ -20,7 +19,7 @@ use super::frame::{Frame, RoundedRectMaskCache, TextPainter};
 use super::geometry::WidgetRect;
 use super::overlay_surface::{
     self, Accessory, Anchor, Body, ChoicePresentation, Field, FlatIndex, Footer, Header,
-    OverlayLayout, OverlaySpec, Row, RowIcon, Section, TabBar, WidthRule, Zones,
+    OverlayLayout, OverlaySpec, Row, RowIcon, Section, TabBar, WidthRule,
 };
 use super::text_field::{TextFieldContent, TextFieldRenderer};
 
@@ -163,7 +162,6 @@ fn command_rows<'a>(
             label: m.def.label,
             match_indices: &m.indices,
             detail: None,
-            detail_style: None,
             accessory: match accessory {
                 PaletteAccessory::None => Accessory::None,
                 PaletteAccessory::DimText(kb) => Accessory::DimText(kb),
@@ -184,7 +182,6 @@ fn file_rows(results: &[crate::model::FileMatch], icon_color: u32) -> Vec<Row<'_
             label: &m.filename,
             match_indices: &m.indices,
             detail: Some(&m.relative_path),
-            detail_style: None,
             accessory: Accessory::None,
         })
         .collect()
@@ -219,10 +216,7 @@ fn search_tab_bar<'a>(
         // "All" is a match count for the current query too — the union of
         // the Commands and Files counts (overlay-surface.md Phase 4: "Tab
         // counts are match counts for the current query").
-        (
-            "All",
-            count_for(commands_total + file_total + state.symbols.results.items.len()),
-        ),
+        ("All", count_for(commands_total + file_total)),
         ("Commands", count_for(commands_total)),
         (
             "Files",
@@ -234,14 +228,6 @@ fn search_tab_bar<'a>(
                     .as_ref()
                     .map(|f| count_for(f.results.len()))
                     .unwrap_or(TabCount::Hidden)
-            },
-        ),
-        (
-            "Symbols",
-            if state.symbols.available {
-                count_for(state.symbols.results.items.len())
-            } else {
-                TabCount::Unavailable
             },
         ),
     ];
@@ -276,24 +262,6 @@ fn render_command_palette_modal(
         .as_ref()
         .map(|f| file_rows(&f.results, icon_color))
         .unwrap_or_default();
-    let symbol_rows: Vec<_> = state
-        .symbols
-        .results
-        .items
-        .iter()
-        .map(|symbol| Row {
-            icon: RowIcon::Glyph {
-                ch: '◇',
-                color: icon_color,
-            },
-            label: &symbol.name,
-            match_indices: &[],
-            detail: Some(&symbol.detail),
-            detail_style: None,
-            accessory: Accessory::None,
-        })
-        .collect();
-
     let (tab_labels, active_tab_idx) = search_tab_bar(state);
     let tabs = TabBar {
         tabs: &tab_labels,
@@ -355,11 +323,6 @@ fn render_command_palette_modal(
                             let rows = &file_rows_all[file_offset..file_offset + len];
                             file_offset += len;
                             Section { title, rows }
-                        } else if title == Some("Symbols") {
-                            Section {
-                                title,
-                                rows: &symbol_rows[..len],
-                            }
                         } else {
                             let rows = &cmd_rows[cmd_offset..cmd_offset + len];
                             cmd_offset += len;
@@ -374,18 +337,6 @@ fn render_command_palette_modal(
                     all_tab_max_visible(&sections_spec),
                 )
             }
-            SearchTab::Symbols => (
-                sections_spec
-                    .iter()
-                    .map(|&(title, len)| Section {
-                        title,
-                        rows: &symbol_rows[..len],
-                    })
-                    .collect(),
-                state.symbols.selected_index,
-                state.symbols.scroll_offset,
-                COMMAND_PALETTE_MAX_VISIBLE,
-            ),
         };
 
     let spec = OverlaySpec {
@@ -397,7 +348,7 @@ fn render_command_palette_modal(
         header: Some(Header {
             glyph: Some(PALETTE_HEADER_GLYPH),
             text: &input_text,
-            placeholder: "Search commands, files, symbols\u{2026}",
+            placeholder: "Search commands and files\u{2026}",
             caret: Some(
                 state
                     .editable
@@ -416,18 +367,10 @@ fn render_command_palette_modal(
             max_visible,
         },
         footer: Some(Footer {
-            leading: if matches!(state.active_tab, SearchTab::All | SearchTab::Symbols)
-                && state.symbols.available
-            {
-                state.symbols.status()
-            } else {
-                None
-            }
-            .unwrap_or("\u{2191}\u{2193} navigate \u{00b7} \u{21b5} run \u{00b7} \u{21e5} tab"),
+            leading: "\u{2191}\u{2193} navigate \u{00b7} \u{21b5} run \u{00b7} \u{21e5} tab",
             trailing: "esc dismiss",
         }),
         hover_row: model.ui.modal_hover_row.map(FlatIndex),
-        docs: None,
     };
 
     overlay_surface::render(
@@ -454,7 +397,6 @@ fn render_command_palette_modal(
             Some("No files match your query")
         }
         SearchTab::All if sections.is_empty() => Some("No matches"),
-        SearchTab::Symbols if symbol_rows.is_empty() => state.symbols.status(),
         _ => None,
     };
     if let Some(text) = empty_message {
@@ -493,7 +435,6 @@ fn render_file_finder_modal(
             label: &m.filename,
             match_indices: &m.indices,
             detail: Some(&m.relative_path),
-            detail_style: None,
             accessory: Accessory::None,
         })
         .collect();
@@ -535,7 +476,6 @@ fn render_file_finder_modal(
             trailing: "esc dismiss",
         }),
         hover_row: model.ui.modal_hover_row.map(FlatIndex),
-        docs: None,
     };
 
     overlay_surface::render(
@@ -617,7 +557,6 @@ fn render_recent_files_modal(
                     label: &display_paths[gi][ri],
                     match_indices: &[],
                     detail: None,
-                    detail_style: None,
                     accessory: Accessory::DimText(&time_strings[gi][ri]),
                 })
                 .collect()
@@ -667,7 +606,6 @@ fn render_recent_files_modal(
             trailing: "esc dismiss",
         }),
         hover_row: model.ui.modal_hover_row.map(FlatIndex),
-        docs: None,
     };
 
     overlay_surface::render(
@@ -731,7 +669,6 @@ fn render_theme_picker_modal(
                         label: &theme_info.name,
                         match_indices: &[],
                         detail: None,
-                        detail_style: None,
                         accessory: Accessory::Swatches {
                             colors: &swatch.colors,
                             active: is_active,
@@ -780,7 +717,6 @@ fn render_theme_picker_modal(
         },
         footer: None,
         hover_row: model.ui.modal_hover_row.map(FlatIndex),
-        docs: None,
     };
 
     overlay_surface::render(
@@ -994,7 +930,6 @@ pub(crate) fn with_settings_spec<R>(
                         } else {
                             Some(&details[index])
                         },
-                        detail_style: None,
                         match_indices: &[],
                         accessory: if let (RowKind::FormField(field), Some(form)) =
                             (entry.kind.clone(), &state.form)
@@ -1181,32 +1116,6 @@ pub(crate) fn with_settings_spec<R>(
                             })
                             .collect(),
                     ),
-                    FormKind::InlineProvider(id) => {
-                        let mut ids = model
-                            .config
-                            .completion
-                            .providers
-                            .keys()
-                            .map(String::as_str)
-                            .collect::<Vec<_>>();
-                        ids.sort();
-                        (
-                            crate::settings::CategoryId::AiProviders.label(),
-                            "Configure providers for optional inline suggestions.",
-                            id.as_deref(),
-                            ids.into_iter()
-                                .map(|id| SettingsRecord {
-                                    id,
-                                    detail: model.config.completion.providers[id]
-                                        .model
-                                        .clone()
-                                        .unwrap_or_else(|| "No model selected".into()),
-                                    enabled: model.config.completion.inline.provider == id,
-                                    status: None,
-                                })
-                                .collect(),
-                        )
-                    }
                 };
                 SettingsCollection {
                     health: match &form.kind {
@@ -1216,7 +1125,6 @@ pub(crate) fn with_settings_spec<R>(
                     enable_label: match form.kind {
                         FormKind::Formatter(_) => None,
                         FormKind::LanguageServer(_) => Some("Enable language servers"),
-                        FormKind::InlineProvider(_) => Some("Enable inline suggestions"),
                     },
                     select_cursor: form.select_cursor,
                     select_scroll: form.select_scroll,
@@ -1230,7 +1138,6 @@ pub(crate) fn with_settings_spec<R>(
                     enabled: match form.kind {
                         FormKind::Formatter(_) => false,
                         FormKind::LanguageServer(_) => model.config.lsp.enabled,
-                        FormKind::InlineProvider(_) => model.config.completion.inline.enabled,
                     },
                     open_select: form.open_select,
                 }
@@ -1298,7 +1205,6 @@ pub(crate) fn with_settings_spec<R>(
                 "←→ change · Tab category · Esc close"
             },
         }),
-        docs: None,
         hover_row: model.ui.modal_hover_row.map(FlatIndex),
     };
     f(&spec)
@@ -1369,7 +1275,6 @@ fn render_language_picker_modal(
             label: language.display_name(),
             match_indices: &[],
             detail: None,
-            detail_style: None,
             accessory: if Some(language) == current {
                 Accessory::Check
             } else {
@@ -1409,7 +1314,6 @@ fn render_language_picker_modal(
             max_visible: COMMAND_PALETTE_MAX_VISIBLE,
         },
         footer: None,
-        docs: None,
         hover_row: model.ui.modal_hover_row.map(FlatIndex),
     };
 
@@ -1461,7 +1365,6 @@ fn render_lsp_servers_modal(
                 label: id,
                 match_indices: &[],
                 detail: Some(detail.as_str()),
-                detail_style: None,
                 accessory: lsp_server_accessory(enabled),
             }
         })
@@ -1499,7 +1402,6 @@ fn render_lsp_servers_modal(
         },
         footer: None,
         hover_row: model.ui.modal_hover_row.map(FlatIndex),
-        docs: None,
     };
 
     overlay_surface::render(
@@ -1543,7 +1445,6 @@ fn render_single_field_modal(
         },
         footer: None,
         hover_row: None,
-        docs: None,
     };
 
     overlay_surface::render(
@@ -1645,11 +1546,6 @@ pub(crate) fn with_modal_overlay_layout<R>(
                     COMMAND_PALETTE_MAX_VISIBLE,
                 ),
                 SearchTab::All => (state.all_selected, 0, all_tab_max_visible(&sections_spec)),
-                SearchTab::Symbols => (
-                    state.symbols.selected_index,
-                    state.symbols.scroll_offset,
-                    COMMAND_PALETTE_MAX_VISIBLE,
-                ),
             };
 
             let spec = OverlaySpec {
@@ -1677,7 +1573,6 @@ pub(crate) fn with_modal_overlay_layout<R>(
                     trailing: "",
                 }),
                 hover_row: None,
-                docs: None,
             };
             let l = overlay_surface::layout(&spec, window_width, window_height, scale_factor);
             Some(f(&spec, &l))
@@ -1773,7 +1668,6 @@ pub(crate) fn with_modal_overlay_layout<R>(
                 },
                 footer: None,
                 hover_row: None,
-                docs: None,
             };
             let l = overlay_surface::layout(&spec, window_width, window_height, scale_factor);
             Some(f(&spec, &l))
@@ -1827,7 +1721,6 @@ pub(crate) fn with_modal_overlay_layout<R>(
                 },
                 footer: None,
                 hover_row: None,
-                docs: None,
             };
             let l = overlay_surface::layout(&spec, window_width, window_height, scale_factor);
             Some(f(&spec, &l))
@@ -1889,7 +1782,6 @@ fn with_confirmation_spec<R>(
             label,
             match_indices: &[],
             detail: None,
-            detail_style: None,
             accessory: Accessory::None,
         })
         .collect();
@@ -1917,7 +1809,6 @@ fn placeholder_rows(count: usize) -> Vec<Row<'static>> {
             label: "",
             match_indices: &[],
             detail: None,
-            detail_style: None,
             accessory: Accessory::None,
         })
         .collect()
@@ -1961,7 +1852,6 @@ fn list_shape_spec<'a>(
             trailing: "",
         }),
         hover_row: None,
-        docs: None,
     }
 }
 
@@ -2165,16 +2055,9 @@ pub fn render_drop_overlay(
             dim_alpha: 0x80,
         },
         header: None,
-        body: Body::Zones(overlay_surface::Zones {
-            center_text: true,
-            banner: None,
-            code: None,
-            text: Some(&text),
-            ..Default::default()
-        }),
+        body: Body::Message(&text),
         footer: None,
         hover_row: None,
-        docs: None,
     };
 
     overlay_surface::render(
@@ -2206,115 +2089,6 @@ fn cursor_overlay_anchor(model: &AppModel) -> Option<(usize, usize, usize)> {
     Some((rect.x, rect.y, rect.h))
 }
 
-/// Build the real Completion popup's rows from `UiState::completion_menu`,
-/// in filtered/sorted order.
-fn completion_rows(state: &crate::completion::CompletionMenuState) -> Vec<Row<'_>> {
-    state
-        .filtered
-        .iter()
-        .filter_map(|(_, idx, indices)| state.items.get(*idx).map(|item| (item, indices)))
-        .map(|(item, indices)| Row {
-            icon: RowIcon::KindBadge(item.kind),
-            label: &item.label,
-            match_indices: indices,
-            detail: item.detail.as_deref(),
-            // A server's `detail` is a type signature: chip it. Offline
-            // sources ("snippet") keep the dim meta text.
-            detail_style: (item.source == crate::completion::menu::MenuSourceId::Lsp)
-                .then_some(crate::model::SpanStyle::Code),
-            accessory: Accessory::None,
-        })
-        .collect()
-}
-
-/// Dummy rows exercising the Completion list shell (kind badges, dim
-/// signature accessory) — manual-testing content only; the real completion
-/// source is [autocomplete.md](autocomplete.md) Phase 1.
-fn debug_completion_rows() -> Vec<Row<'static>> {
-    const ITEMS: &[(MenuItemKind, &str, &str)] = &[
-        (MenuItemKind::Method, "to_string", "fn() -> String"),
-        (MenuItemKind::Method, "trim", "fn() -> &str"),
-        (MenuItemKind::Variable, "value", "i32"),
-        (MenuItemKind::Type, "String", "struct"),
-        (MenuItemKind::Keyword, "match", "keyword"),
-        (MenuItemKind::Field, "len", "usize"),
-        (MenuItemKind::Module, "std::fmt", "module"),
-        (MenuItemKind::Constant, "MAX", "usize"),
-    ];
-    ITEMS
-        .iter()
-        .map(|&(kind, label, detail)| Row {
-            icon: RowIcon::KindBadge(kind),
-            label,
-            match_indices: &[],
-            detail: Some(detail),
-            detail_style: None,
-            accessory: Accessory::None,
-        })
-        .collect()
-}
-
-/// Row count of the debug Completion demo — `runtime::input`'s cursor-
-/// overlay key branch needs this to wrap Up/Down without duplicating (or
-/// importing) the row content itself.
-pub fn debug_completion_row_count() -> usize {
-    debug_completion_rows().len()
-}
-
-/// Maps an LSP diagnostic severity onto the overlay surface's severity
-/// palette. `None` (server left severity to the client) and `ERROR` both
-/// resolve to `Error` — matches `model::decorations::diagnostic_mark`'s
-/// same "more visible when unstated" rule.
-fn diagnostic_severity_to_overlay(
-    severity: Option<lsp_types::DiagnosticSeverity>,
-) -> overlay_surface::Severity {
-    use lsp_types::DiagnosticSeverity as S;
-    match severity {
-        Some(S::WARNING) => overlay_surface::Severity::Warning,
-        Some(S::INFORMATION) => overlay_surface::Severity::Info,
-        Some(S::HINT) => overlay_surface::Severity::Hint,
-        _ => overlay_surface::Severity::Error,
-    }
-}
-
-/// Flattens every `relatedInformation` entry across `diagnostics` into
-/// "note: <message> (<file>:<line>)" lines — rust-analyzer's "first borrow
-/// occurs here" is half the value of the error (lsp-integration.md Phase
-/// 4). `None` when nothing has related info.
-pub fn related_information_text(diagnostics: &[&lsp_types::Diagnostic]) -> Option<String> {
-    let lines: Vec<String> = diagnostics
-        .iter()
-        .flat_map(|d| d.related_information.iter().flatten())
-        .map(|info| {
-            let file = crate::lsp::uri_to_path(&info.location.uri)
-                .and_then(|p| p.file_name().map(|n| n.to_string_lossy().into_owned()))
-                .unwrap_or_else(|| info.location.uri.as_str().to_owned());
-            format!(
-                "note: {} ({file}:{})",
-                info.message,
-                info.location.range.start.line + 1
-            )
-        })
-        .collect();
-    (!lines.is_empty()).then(|| lines.join("\n"))
-}
-
-/// Dummy content exercising the hover `Zones` card (banner/code/text,
-/// severity conventions) — manual-testing content only; the real hover
-/// source is [lsp-integration.md](lsp-integration.md) Phase 4.
-fn debug_hover_zones() -> overlay_surface::Zones<'static> {
-    overlay_surface::Zones {
-        banner: Some((
-            overlay_surface::Severity::Warning,
-            "unused variable: `x`",
-            "rustc",
-        )),
-        code: Some("fn foo(x: i32) -> i32"),
-        text: Some("This value is never read.\nConsider prefixing with an underscore: `_x`."),
-        ..Default::default()
-    }
-}
-
 /// Build the cursor-overlay `OverlaySpec` for whichever kind is open and
 /// hand it to `f`. The spec borrows per-branch temporaries (row buffers,
 /// section arrays), which is why it is delivered through a closure rather
@@ -2331,57 +2105,10 @@ pub fn with_cursor_overlay_spec<R>(
 ) -> Option<R> {
     let state = model.ui.cursor_overlay?;
 
-    if state.kind == crate::model::CursorOverlayKind::Completion {
-        let menu = model.ui.completion.completion_menu.as_ref()?;
-        let rect = super::caret::editor_text_rect_at(
-            model,
-            menu.query_start.line,
-            menu.query_start.column,
-            model.char_width,
-            model.line_height,
-        )?;
-        let rows = completion_rows(menu);
-        let sections = [Section {
-            title: None,
-            rows: &rows,
-        }];
-        let docs = menu.selected_documentation(state.selected);
-        let spec = OverlaySpec {
-            tabs: None,
-            anchor: Anchor::Cursor {
-                x: rect.x,
-                y: rect.y,
-                h: rect.h,
-                prefer_below: true,
-                width: WidthRule {
-                    pct: 0.0,
-                    min: 240.0,
-                    max: 320.0,
-                },
-            },
-            header: None,
-            body: Body::List {
-                sections: &sections,
-                selected: FlatIndex(state.selected.min(rows.len().saturating_sub(1))),
-                scroll: state.scroll,
-                max_visible: overlay_surface::MAX_VISIBLE_COMPLETION,
-            },
-            footer: None,
-            hover_row: state.hover_row.map(FlatIndex),
-            docs: docs.map(|text| overlay_surface::Documentation {
-                text,
-                state: state.documentation,
-            }),
-        };
-        return Some(f(&spec));
-    }
-
     // The context menu carries its own open-time anchor (`ui.context_menu.
     // anchor` — the click point, or the caret rect for Shift+F10), never
-    // derived from the live caret/hover state the block below reads —
-    // early-return like Completion, before that block's `focused_editor`/
-    // `focused_document` requirements (a right-click on a file-tree item
-    // has neither).
+    // derived from the live caret the usages popup below reads (a
+    // right-click on a file-tree item has no caret).
     if state.kind == crate::model::CursorOverlayKind::ContextMenu {
         let menu = model.ui.context_menu.as_ref()?;
         let chip_steps = context_menu_chip_steps(menu);
@@ -2413,264 +2140,57 @@ pub fn with_cursor_overlay_spec<R>(
             },
             footer: None,
             hover_row: state.hover_row.map(FlatIndex),
-            docs: None,
         };
         return Some(f(&spec));
     }
 
-    // A mouse-dwell hover anchors to the hovered text cell instead of the
-    // caret (`HoverCardState::anchor`, set only for `ShowHoverAt` replies);
-    // every other kind — including a keyboard-invoked hover — keeps
-    // anchoring to the live caret rect.
-    let dwell_anchor = (state.kind == crate::model::CursorOverlayKind::Hover)
-        .then(|| model.ui.hover_card.as_ref().and_then(|c| c.anchor))
-        .flatten();
-    let (x, y, h) = match dwell_anchor {
-        Some((line, col)) => {
-            let rect = super::caret::editor_text_rect_at(
-                model,
-                line,
-                col,
-                model.char_width,
-                model.line_height,
-            )?;
-            (rect.x, rect.y, rect.h)
-        }
-        None => cursor_overlay_anchor(model)?,
+    let (x, y, h) = cursor_overlay_anchor(model)?;
+    let items = model.ui.reference_list.as_deref().unwrap_or(&[]);
+    let (details, accessories) = reference_row_text(model, items);
+    let rows: Vec<Row> = items
+        .iter()
+        .zip(details.iter())
+        .zip(accessories.iter())
+        .map(|((item, detail), accessory)| Row {
+            icon: RowIcon::None,
+            label: if item.preview.is_empty() {
+                detail.as_str()
+            } else {
+                item.preview.as_str()
+            },
+            match_indices: &[],
+            detail: Some(detail.as_str()),
+            accessory: Accessory::DimText(accessory.as_str()),
+        })
+        .collect();
+    let sections = [Section {
+        title: None,
+        rows: &rows,
+    }];
+    let spec = OverlaySpec {
+        tabs: None,
+        anchor: Anchor::Cursor {
+            x,
+            y,
+            h,
+            prefer_below: true,
+            width: WidthRule {
+                pct: 0.0,
+                min: 320.0,
+                max: 520.0,
+            },
+        },
+        header: None,
+        body: Body::List {
+            sections: &sections,
+            selected: FlatIndex(state.selected.min(rows.len().saturating_sub(1))),
+            scroll: state.scroll,
+            max_visible: overlay_surface::MAX_VISIBLE_POPUP_ROWS,
+        },
+        footer: None,
+        hover_row: state.hover_row.map(FlatIndex),
     };
-
-    match state.kind {
-        crate::model::CursorOverlayKind::Completion => unreachable!("handled above"),
-        crate::model::CursorOverlayKind::ContextMenu => unreachable!("handled above"),
-        crate::model::CursorOverlayKind::DebugCompletion => {
-            let rows = debug_completion_rows();
-            let sections = [Section {
-                title: None,
-                rows: &rows,
-            }];
-            let spec = OverlaySpec {
-                tabs: None,
-                anchor: Anchor::Cursor {
-                    x,
-                    y,
-                    h,
-                    prefer_below: true,
-                    width: WidthRule {
-                        pct: 0.0,
-                        min: 240.0,
-                        max: 320.0,
-                    },
-                },
-                header: None,
-                body: Body::List {
-                    sections: &sections,
-                    selected: FlatIndex(state.selected.min(rows.len().saturating_sub(1))),
-                    scroll: state.scroll,
-                    max_visible: overlay_surface::MAX_VISIBLE_COMPLETION,
-                },
-                footer: None,
-                hover_row: state.hover_row.map(FlatIndex),
-                docs: None,
-            };
-            Some(f(&spec))
-        }
-        crate::model::CursorOverlayKind::DebugHover => {
-            let spec = OverlaySpec {
-                tabs: None,
-                anchor: Anchor::Cursor {
-                    x,
-                    y,
-                    h,
-                    // Hover is "Cursor, above-preferred" (Contexts table),
-                    // unlike Completion.
-                    prefer_below: false,
-                    width: WidthRule {
-                        pct: 0.42,
-                        min: 360.0,
-                        max: 560.0,
-                    },
-                },
-                header: None,
-                body: Body::Zones(debug_hover_zones()),
-                footer: None,
-                hover_row: None,
-                docs: None,
-            };
-            Some(f(&spec))
-        }
-        crate::model::CursorOverlayKind::Hover => {
-            let doc = model.try_document()?;
-            // Diagnostics-under-hover reads at the hovered cell for a
-            // dwell card, or the caret for a keyboard-invoked one — same
-            // position `HoverResolved` resolved content against.
-            let cursor = dwell_anchor
-                .map(|(line, col)| crate::model::editor::Position::new(line, col))
-                .unwrap_or_else(|| model.editor().active_cursor().to_position());
-            let diagnostics = crate::model::decorations::diagnostics_at_position(doc, cursor);
-            // Diagnostic messages quote identifiers in backticks: chip
-            // them, but treat nothing else as markdown.
-            let banner_text = diagnostics
-                .first()
-                .map(|d| crate::lsp::markdown::code_spans_only(&d.message));
-            let banner = diagnostics
-                .first()
-                .zip(banner_text.as_ref())
-                .map(|(d, msg)| {
-                    (
-                        diagnostic_severity_to_overlay(d.severity),
-                        msg.text.as_str(),
-                        d.source.as_deref().unwrap_or(""),
-                    )
-                });
-            let banner_spans: &[crate::model::Span] =
-                banner_text.as_ref().map_or(&[], |t| t.spans.as_slice());
-            let hover_text = model
-                .ui
-                .hover_card
-                .as_ref()
-                .and_then(|s| s.content.as_ref());
-            let related = related_information_text(&diagnostics);
-            // A hover that opens with a code fence (rust-analyzer's
-            // signature block) puts that block in the code zone; the
-            // prose after it is the text zone.
-            let (code, prose) = hover_text
-                .map(|h| h.split_leading_code())
-                .unwrap_or((None, crate::model::StyledText::default()));
-            let mut text = prose;
-            if let Some(r) = related.as_deref() {
-                if !text.is_empty() {
-                    text.push_str("\n\n");
-                }
-                text.push_str(r);
-            }
-            let spec = OverlaySpec {
-                tabs: None,
-                anchor: Anchor::Cursor {
-                    x,
-                    y,
-                    h,
-                    // "Cursor, above-preferred" per the Contexts table.
-                    prefer_below: false,
-                    width: WidthRule {
-                        pct: 0.42,
-                        min: 360.0,
-                        max: 560.0,
-                    },
-                },
-                header: None,
-                body: Body::Zones(Zones {
-                    documentation: Some(state.documentation),
-                    banner,
-                    banner_spans,
-                    code: code.as_ref().map(|c| c.text.as_str()),
-                    code_spans: code.as_ref().map_or(&[], |c| c.spans.as_slice()),
-                    text: (!text.is_empty()).then_some(text.text.as_str()),
-                    text_spans: &text.spans,
-                    ..Default::default()
-                }),
-                footer: None,
-                hover_row: None,
-                docs: None,
-            };
-            Some(f(&spec))
-        }
-        crate::model::CursorOverlayKind::CodeActions => {
-            let items = model.ui.code_action_list.as_deref().unwrap_or(&[]);
-            let rows: Vec<Row> = items
-                .iter()
-                .map(|item| Row {
-                    icon: RowIcon::None,
-                    label: item.title.as_str(),
-                    match_indices: &[],
-                    detail: None,
-                    detail_style: None,
-                    accessory: item
-                        .kind
-                        .as_deref()
-                        .map_or(Accessory::None, Accessory::DimText),
-                })
-                .collect();
-            let sections = [Section {
-                title: None,
-                rows: &rows,
-            }];
-            let spec = OverlaySpec {
-                tabs: None,
-                anchor: Anchor::Cursor {
-                    x,
-                    y,
-                    h,
-                    prefer_below: true,
-                    width: WidthRule {
-                        pct: 0.0,
-                        min: 320.0,
-                        max: 520.0,
-                    },
-                },
-                header: None,
-                body: Body::List {
-                    sections: &sections,
-                    selected: FlatIndex(state.selected.min(rows.len().saturating_sub(1))),
-                    scroll: state.scroll,
-                    max_visible: overlay_surface::MAX_VISIBLE_COMPLETION,
-                },
-                footer: None,
-                hover_row: state.hover_row.map(FlatIndex),
-                docs: None,
-            };
-            Some(f(&spec))
-        }
-        crate::model::CursorOverlayKind::References => {
-            let items = model.ui.reference_list.as_deref().unwrap_or(&[]);
-            let (details, accessories) = reference_row_text(model, items);
-            let rows: Vec<Row> = items
-                .iter()
-                .zip(details.iter())
-                .zip(accessories.iter())
-                .map(|((item, detail), accessory)| Row {
-                    icon: RowIcon::None,
-                    label: if item.preview.is_empty() {
-                        detail.as_str()
-                    } else {
-                        item.preview.as_str()
-                    },
-                    match_indices: &[],
-                    detail: Some(detail.as_str()),
-                    detail_style: None,
-                    accessory: Accessory::DimText(accessory.as_str()),
-                })
-                .collect();
-            let sections = [Section {
-                title: None,
-                rows: &rows,
-            }];
-            let spec = OverlaySpec {
-                tabs: None,
-                anchor: Anchor::Cursor {
-                    x,
-                    y,
-                    h,
-                    prefer_below: true,
-                    width: WidthRule {
-                        pct: 0.0,
-                        min: 320.0,
-                        max: 520.0,
-                    },
-                },
-                header: None,
-                body: Body::List {
-                    sections: &sections,
-                    selected: FlatIndex(state.selected.min(rows.len().saturating_sub(1))),
-                    scroll: state.scroll,
-                    max_visible: overlay_surface::MAX_VISIBLE_COMPLETION,
-                },
-                footer: None,
-                hover_row: state.hover_row.map(FlatIndex),
-                docs: None,
-            };
-            Some(f(&spec))
-        }
-    }
+    Some(f(&spec))
 }
 
 /// Per-row keycap chips for `context_menu_rows` — `None` for an unbound
@@ -2715,7 +2235,6 @@ fn context_menu_rows<'a>(
                 label: &item.label,
                 match_indices: &[],
                 detail: None,
-                detail_style: None,
                 accessory,
             }
         })
@@ -2773,82 +2292,7 @@ fn reference_row_text(
     (details, accessories)
 }
 
-/// Signature help's caret-anchored float, a sibling of
-/// `with_cursor_overlay_spec` rather than a `CursorOverlayKind`: it never
-/// routes keys and may show together with the completion menu (menu
-/// below the caret, this above). Inert to hit-testing.
-pub fn with_signature_help_spec<R>(
-    model: &AppModel,
-    f: impl FnOnce(&OverlaySpec) -> R,
-) -> Option<R> {
-    // A completion's documentation or explicit quick docs owns the reading
-    // surface. Retain signature state so it can return when the menu closes.
-    if model.ui.has_modal() || model.ui.cursor_overlay.is_some() {
-        return None;
-    }
-    let help = model.ui.signature_help.as_ref()?;
-    let sig = help.signatures.get(help.active)?;
-    let (x, y, h) = cursor_overlay_anchor(model)?;
-    // The active parameter is an `Accent` run in the signature; the
-    // parameter doc keeps its markdown spans; the "(n of m)" counter is dim.
-    let mut code = crate::model::StyledText::plain(sig.label.clone());
-    if let Some((start, end)) = sig.active_parameter_range {
-        code.style_chars(start, end, crate::model::SpanStyle::Accent);
-    }
-    // Parameter doc first (it's what the caret is on), then the
-    // signature's own doc, then the counter.
-    let mut text = crate::model::StyledText::default();
-    for part in [sig.parameter_doc.as_ref(), sig.doc.as_ref()]
-        .into_iter()
-        .flatten()
-    {
-        if !text.is_empty() {
-            text.push_str("\n\n");
-        }
-        text.extend(part);
-    }
-    if help.signatures.len() > 1 {
-        if !text.is_empty() {
-            text.push_str("\n\n");
-        }
-        text.push_styled(
-            &format!("({} of {})", help.active + 1, help.signatures.len()),
-            crate::model::SpanStyle::Dim,
-        );
-    }
-    let spec = OverlaySpec {
-        tabs: None,
-        anchor: Anchor::Cursor {
-            x,
-            y,
-            h,
-            prefer_below: false,
-            width: WidthRule {
-                pct: 0.0,
-                min: 280.0,
-                max: 480.0,
-            },
-        },
-        header: None,
-        body: Body::Zones(Zones {
-            banner: None,
-            banner_spans: &[],
-            code: Some(code.text.as_str()),
-            code_spans: &code.spans,
-            text: (!text.is_empty()).then_some(text.text.as_str()),
-            text_spans: &text.spans,
-            ..Default::default()
-        }),
-        footer: None,
-        hover_row: None,
-        docs: None,
-    };
-    Some(f(&spec))
-}
-
-/// Render the active cursor-anchored popup(s): signature help first so
-/// a simultaneously open completion menu paints over it if they ever
-/// collide.
+/// Render the active cursor-anchored popup.
 pub fn render_cursor_overlay(
     frame: &mut Frame,
     painter: &mut TextPainter,
@@ -2875,23 +2319,9 @@ pub(crate) fn render_cursor_overlay_with_underlay(
     window_width: usize,
     window_height: usize,
     mask_cache: &mut RoundedRectMaskCache,
-    mut underlay: Option<&mut Vec<super::frame::SavedRegion>>,
+    underlay: Option<&mut Vec<super::frame::SavedRegion>>,
 ) {
     let scale_factor = model.metrics.scale_factor;
-    with_signature_help_spec(model, |spec| {
-        overlay_surface::render_with_underlay(
-            frame,
-            painter,
-            mask_cache,
-            &model.theme,
-            spec,
-            window_width,
-            window_height,
-            scale_factor,
-            model.ui.cursor_visible,
-            underlay.as_deref_mut(),
-        );
-    });
     with_cursor_overlay_spec(model, |spec| {
         overlay_surface::render_with_underlay(
             frame,
@@ -3255,58 +2685,6 @@ mod tests {
         );
     }
 
-    #[test]
-    fn workspace_symbols_rows_share_flat_indices_with_hit_testing() {
-        use crate::lsp::workspace_symbols::{SymbolItem, SymbolProvider};
-        use crate::model::{CommandPaletteState, ModalState, SearchTab};
-        for tab in [SearchTab::All, SearchTab::Symbols] {
-            let mut state = CommandPaletteState {
-                active_tab: tab,
-                ..Default::default()
-            };
-            state.matches.truncate(5);
-            state.symbols.available = true;
-            state.symbols.results.items = (0..20)
-                .map(|i| SymbolItem {
-                    name: format!("symbol{i}"),
-                    detail: "source.rs".into(),
-                    kind: lsp_types::SymbolKind::FUNCTION,
-                    location: lsp_types::Location {
-                        uri: "file:///ws/source.rs".parse().unwrap(),
-                        range: Default::default(),
-                    },
-                    provider: SymbolProvider {
-                        server_id: "fake".into(),
-                        root: "/ws".into(),
-                        generation: 1,
-                    },
-                })
-                .collect();
-            if tab == SearchTab::Symbols {
-                state.symbols.scroll_offset = 5;
-            }
-            let mut model = AppModel::new(1200, 800, 1.0);
-            model.ui.open_modal(ModalState::CommandPalette(state));
-            let (row, expected) = with_modal_overlay_layout(&model, 1200, 800, 1.0, |_, layout| {
-                if tab == SearchTab::All {
-                    assert_eq!(
-                        layout.rows.len(),
-                        12,
-                        "two headings and capped command/symbol groups"
-                    );
-                    (layout.rows[11], 9)
-                } else {
-                    (layout.rows[0], 5)
-                }
-            })
-            .unwrap();
-            let point = Point::new((row.x + row.w / 2) as f64, (row.y + row.h / 2) as f64);
-            assert!(
-                matches!(hit_test_modal(&model, point), Some(HitTarget::ModalRow {flat_index}) if flat_index == expected)
-            );
-        }
-    }
-
     /// Regression for the reported blocker: the shape-only spec
     /// `with_modal_overlay_layout` builds for hit-testing/caret placement
     /// used to hardcode `tabs: None`, silently dropping the tab bar the
@@ -3317,7 +2695,7 @@ mod tests {
         let model = opened_palette_model();
         let result = with_modal_overlay_layout(&model, 1200, 800, 1.0, |spec, layout| {
             assert!(spec.tabs.is_some(), "shape spec dropped the tab bar");
-            assert_eq!(layout.tab_rects.len(), 4, "All/Commands/Files/Symbols");
+            assert_eq!(layout.tab_rects.len(), 3, "All/Commands/Files");
         });
         assert!(result.is_some(), "expected an active modal");
     }
@@ -3425,7 +2803,7 @@ mod tests {
             .expect("focused group")
             .rect = crate::model::editor_area::Rect::new(0.0, 0.0, 400.0, 800.0);
         // Line 36 lands near the bottom of the window: not enough room
-        // below for an 8-row completion popup, plenty of room above.
+        // below for an 8-row usages popup, plenty of room above.
         let caret =
             crate::view::caret::active_text_input_rect(&model, model.char_width, model.line_height)
                 .expect("text caret");
@@ -3436,8 +2814,18 @@ mod tests {
             caret.h
         );
 
+        model.ui.reference_list = Some(
+            (0..8)
+                .map(|line| crate::update::navigation::LocationItem {
+                    path: "/fixture/example.rs".into(),
+                    position: lsp_types::Position { line, character: 0 },
+                    preview: "usage".into(),
+                    route_hint: None,
+                })
+                .collect(),
+        );
         model.ui.cursor_overlay = Some(crate::model::CursorOverlayState::new(
-            CursorOverlayKind::DebugCompletion,
+            CursorOverlayKind::References,
         ));
         let l = with_cursor_overlay_spec(&model, |spec| {
             overlay_surface::layout(spec, 400, 800, 1.0).panel
@@ -3680,225 +3068,5 @@ mod tests {
         let chip_steps = context_menu_chip_steps(&menu);
         let rows = context_menu_rows(&menu, &chip_steps);
         assert!(matches!(rows[0].accessory, Accessory::DimText(_)));
-    }
-
-    /// The docs card only exists when the selected completion item carries
-    /// documentation, and then sits to the right of the menu panel.
-    /// Acceptance: the active parameter is an `Accent` span over the exact
-    /// label range (no `‹›` brackets in the text), the parameter doc keeps
-    /// its markdown spans, and the signature counter is dim.
-    #[test]
-    fn signature_help_spec_styles_the_active_parameter_doc_and_counter() {
-        use crate::model::{SignatureHelpState, SignatureView, SpanStyle};
-
-        let mut model = AppModel::new(800, 600, 1.0);
-        let label = "fn f(a: i32, b: &str)";
-        model.ui.signature_help = Some(SignatureHelpState {
-            signatures: vec![
-                SignatureView {
-                    label: label.to_owned(),
-                    active_parameter_range: Some((13, 20)), // "b: &str"
-                    doc: Some(crate::lsp::markdown::markdown_to_styled("Does *f*.")),
-                    parameter_doc: Some(crate::lsp::markdown::markdown_to_styled(
-                        "the **second** one, see `foo`",
-                    )),
-                },
-                SignatureView {
-                    label: "fn f()".to_owned(),
-                    active_parameter_range: None,
-                    doc: None,
-                    parameter_doc: None,
-                },
-            ],
-            active: 0,
-        });
-
-        let (code, code_spans, text, text_spans) =
-            with_signature_help_spec(&model, |spec| match &spec.body {
-                Body::Zones(z) => (
-                    z.code.unwrap().to_owned(),
-                    z.code_spans.to_vec(),
-                    z.text.unwrap().to_owned(),
-                    z.text_spans.to_vec(),
-                ),
-                _ => panic!("signature help renders a Zones body"),
-            })
-            .expect("signature help open");
-
-        assert_eq!(code, label, "no bracket markers in the signature text");
-        assert_eq!(code_spans.len(), 1);
-        assert_eq!(&code[code_spans[0].range.clone()], "b: &str");
-        assert_eq!(code_spans[0].style, SpanStyle::Accent);
-
-        assert_eq!(text, "the second one, see foo\n\nDoes f.\n\n(1 of 2)");
-        let styled: Vec<(&str, SpanStyle)> = text_spans
-            .iter()
-            .map(|s| (&text[s.range.clone()], s.style))
-            .collect();
-        assert_eq!(
-            styled,
-            vec![
-                ("second", SpanStyle::Strong),
-                ("foo", SpanStyle::Code),
-                ("f", SpanStyle::Strong),
-                ("(1 of 2)", SpanStyle::Dim),
-            ]
-        );
-        model.ui.cursor_overlay = Some(crate::model::CursorOverlayState::new(
-            crate::model::CursorOverlayKind::Completion,
-        ));
-        assert!(with_signature_help_spec(&model, |_| ()).is_none());
-        assert!(
-            model.ui.signature_help.is_some(),
-            "priority hides rather than discards signature state"
-        );
-        model.ui.cursor_overlay = None;
-        assert!(with_signature_help_spec(&model, |_| ()).is_some());
-    }
-
-    /// Hover content keeps its markdown spans all the way to the card.
-    #[test]
-    fn hover_card_spec_carries_markdown_spans() {
-        use crate::model::{CursorOverlayKind, CursorOverlayState, HoverCardState, SpanStyle};
-
-        let mut model = AppModel::new(800, 600, 1.0);
-        model.ui.hover_card = Some(HoverCardState {
-            content: Some(crate::lsp::markdown::markdown_to_styled(
-                "```rust\nfn foo()\n```\nReturns **nothing**.",
-            )),
-            ..Default::default()
-        });
-        model.ui.cursor_overlay = Some(CursorOverlayState::new(CursorOverlayKind::Hover));
-
-        let (code, text, spans) = with_cursor_overlay_spec(&model, |spec| match &spec.body {
-            Body::Zones(z) => (
-                z.code.map(str::to_owned),
-                z.text.unwrap().to_owned(),
-                z.text_spans.to_vec(),
-            ),
-            _ => panic!("hover renders a Zones body"),
-        })
-        .expect("hover open");
-        // The leading fence lands in the code zone; the prose keeps its
-        // emphasis span.
-        assert_eq!(code.as_deref(), Some("fn foo()"));
-        assert_eq!(text, "Returns nothing.");
-        let styled: Vec<(&str, SpanStyle)> = spans
-            .iter()
-            .map(|s| (&text[s.range.clone()], s.style))
-            .collect();
-        assert_eq!(styled, vec![("nothing", SpanStyle::Strong)]);
-    }
-
-    #[test]
-    fn completion_rows_show_server_method_metadata_without_altering_label() {
-        let item = serde_json::from_value(serde_json::json!({
-            "label": "compile", "kind": 2,
-            "labelDetails": { "detail": "(output: &str)", "description": "()" }
-        }))
-        .unwrap();
-        let items = crate::completion::lsp::items_to_menu_items(
-            vec![item],
-            &crate::lsp::LspServerId::from("rust-analyzer"),
-            std::path::Path::new("/tmp/proj"),
-            None,
-        );
-        let menu = crate::completion::CompletionMenuState {
-            identity: crate::completion::menu::MenuIdentity::default(),
-            document_id: crate::model::DocumentId(1),
-            revision: 0,
-            query_start: crate::model::Cursor::at(0, 8),
-            query: String::new(),
-            items,
-            filtered: vec![(0, 0, vec![])],
-            is_incomplete: false,
-            pending_resolve: None,
-            context: crate::completion::context::CompletionContext::Member,
-            selection_changed: false,
-        };
-        let rows = completion_rows(&menu);
-        assert!(matches!(
-            rows[0].icon,
-            RowIcon::KindBadge(MenuItemKind::Method)
-        ));
-        assert_eq!(rows[0].detail, Some("(output: &str) ()"));
-        assert_eq!(menu.selected_item(0).unwrap().label, "compile");
-    }
-
-    #[test]
-    fn completion_docs_panel_follows_the_selected_items_documentation() {
-        use crate::completion::menu::{
-            CompletionMenuState, LspInsert, MenuInsert, MenuItem, MenuItemKind, MenuSourceId,
-        };
-        use crate::model::{CursorOverlayKind, CursorOverlayState};
-
-        let mut model = AppModel::new(800, 600, 1.0);
-        model.document_mut().buffer = ropey::Rope::from_str("va\n");
-        let doc = model.document();
-        let (document_id, revision) = (doc.id.unwrap(), doc.revision);
-        let item = |label: &str, docs: Option<&str>| MenuItem {
-            id: crate::completion::session::CandidateId::UNASSIGNED,
-            label: label.to_owned(),
-            filter_text: label.to_owned(),
-            insert: MenuInsert::Lsp(Box::new(LspInsert {
-                text: label.to_owned(),
-                server_id: crate::lsp::LspServerId::from("rust-analyzer"),
-                root: std::path::PathBuf::from("/tmp/proj"),
-                raw: std::sync::Arc::new(lsp_types::CompletionItem {
-                    label: label.into(),
-                    ..Default::default()
-                }),
-                can_resolve: true,
-                resolved: true,
-                request_position: None,
-                request_query: None,
-                text_edit: None,
-                additional_text_edits: Vec::new(),
-                commit_characters: std::sync::Arc::from([]),
-                documentation: docs.map(crate::model::StyledText::from),
-                caret_offset: None,
-            })),
-            kind: MenuItemKind::Function,
-            source: MenuSourceId::Lsp,
-            detail: None,
-            sort_text: None,
-            preselect: false,
-        };
-        model.ui.completion.completion_menu = Some(CompletionMenuState {
-            identity: crate::completion::menu::MenuIdentity::default(),
-            document_id,
-            revision,
-            query_start: crate::model::Cursor::at(0, 0),
-            query: "va".to_owned(),
-            items: vec![
-                item("value_plain", None),
-                item("value_documented", Some("Returns the value.")),
-            ],
-            filtered: vec![(0, 0, Vec::new()), (0, 1, Vec::new())],
-            is_incomplete: false,
-            pending_resolve: None,
-            context: Default::default(),
-            selection_changed: false,
-        });
-        model.ui.cursor_overlay = Some(CursorOverlayState::new(CursorOverlayKind::Completion));
-
-        let layout_for = |model: &AppModel| {
-            with_cursor_overlay_spec(model, |spec| overlay_surface::layout(spec, 800, 600, 1.0))
-                .expect("completion overlay open")
-        };
-
-        let without = layout_for(&model);
-        assert!(without.docs_panel.is_none(), "no docs -> no card");
-
-        model.ui.cursor_overlay.as_mut().unwrap().selected = 1;
-        let with = layout_for(&model);
-        let docs = with.docs_panel.expect("documented item -> card");
-        assert_eq!(
-            docs.x,
-            with.panel.x + with.panel.w,
-            "card sits right of the panel"
-        );
-        assert_eq!(docs.y, with.panel.y);
-        assert!(with.docs_text.is_some());
     }
 }

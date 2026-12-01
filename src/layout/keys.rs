@@ -56,15 +56,8 @@ pub enum UiKey {
     OverlayRows,
     OverlayFieldLabel(usize),
     OverlayFieldInput(usize),
-    OverlayZoneBanner,
-    OverlayZoneCode,
-    OverlayZoneText,
+    OverlayMessage,
     OverlayFooter,
-    /// Documentation card floated beside the completion panel.
-    OverlayDocsPanel,
-    OverlayDocsText,
-    /// The docs card's leading code block (a signature fence), above its prose.
-    OverlayDocsCode,
 
     // --- Window shell ---
     Sidebar,

@@ -2554,10 +2554,10 @@ mod tests {
     #[test]
     fn settings_collection_dropdown_and_record_targets_match_layout() {
         use crate::settings::{forms::SettingsForm, SettingsState};
-        for (width, height, scale) in [(1200, 900, 1.0), (700, 600, 1.0), (1200, 900, 2.0)] {
+        for (width, height, scale) in [(1200, 900, 1.0), (700, 600, 1.0), (2400, 1800, 2.0)] {
             let model = crate::model::AppModel::new(width, height, scale);
             let mut state = SettingsState {
-                form: Some(SettingsForm::inline_provider(None, &model.config)),
+                form: Some(SettingsForm::formatter(None, &model.config)),
                 ..SettingsState::default()
             };
             state.refresh_entries(&model.config);
@@ -2570,7 +2570,13 @@ mod tests {
             crate::view::modal::with_settings_spec(&model, &state, |spec| {
                 let layout = super::super::layout(spec, width as usize, height as usize, scale);
                 let options = select_options(spec, &layout);
-                assert_eq!(options.len(), 5);
+                // The language dropdown windows a long list: a contiguous run
+                // of options from the first choice.
+                assert!(options.len() > 1);
+                assert!(options
+                    .iter()
+                    .enumerate()
+                    .all(|(index, (_, choice, _, _))| *choice == index));
                 for (row, choice, _, rect) in options {
                     assert_eq!(
                         super::super::hit_test(
@@ -2581,7 +2587,7 @@ mod tests {
                         ),
                         OverlayHit::Choice { row, choice }
                     );
-                    assert!(rect.y + rect.h <= layout.footer.unwrap().y);
+                    assert!(rect.y + rect.h <= height as usize);
                 }
             });
             state.form = Some(SettingsForm::language_server(
@@ -2661,7 +2667,6 @@ mod tests {
             icon: RowIcon::None,
             label: "Transport",
             detail: Some("API protocol"),
-            detail_style: None,
             match_indices: &[],
             accessory: Accessory::Choices {
                 labels,

@@ -12,23 +12,17 @@ This document describes how to run benchmarks and profile the Token editor.
   same-binary on/off pairs for the bounded inference and shared decoration pass.
 - [2026-09-08: forward multi-cursor edits](2026-09-08-multicursor.md) — CPU
   attribution and coincident-position conversion reuse, with before/after repeats.
-- [2026-09-08: recency context refresh](2026-09-08-recency-refresh.md) — exact
-  unchanged-snapshot reuse, CPU sample, edited-path control and allocation tradeoff.
 - [2026-09-08: ASCII literal Find](2026-09-08-find-literals.md) — gated literal
   matching, before/after CPU timings and constructor allocation tradeoff.
 - [2026-09-08: Find overview projection](2026-09-08-find-overview.md) — incremental
   Rope chunk traversal, before/after results and a rejected slower prototype.
 - [2026-09-08: cold Find](2026-09-08-cold-find.md) — dense/sparse/absent scans,
   worker computation, independent repeat and native CPU stack samples.
-- [2026-09-08: completion response ownership](2026-09-08-completion-responses.md) —
-  deferred JSON serialization, before/after allocations and independent repeat.
-- [2026-09-08: workspace retrieval](2026-09-08-workspace-retrieval.md) — optimized
-  warm declaration-ranking costs and allocations; collection and inference excluded.
 - [2026-09-08: Settings scrolling](2026-09-08-settings-scroll.md) — debug versus
   optimized CPU costs, shared backdrop dimming and the opaque-panel follow-up.
 - [2026-09-07: current optimized working tree](2026-09-07-current.md) — fresh
-  edit/history, Find, CPU-rendering and completion measurements, with raw output
-  and a separately identified later dropdown-keystroke refresh.
+  edit/history, Find and CPU-rendering measurements with raw output; its
+  completion sections cover features that were later removed.
 - [2026-08-11: historical baseline](2026-08-11-baseline.md) — preserved startup,
   search and syntax experiments; includes debug measurements and older fixtures.
 - [September refactoring audit](../archived/refactoring-audit-2026-09-06.md) — detailed
@@ -63,13 +57,6 @@ just profile-workloads settings
 # Explicitly unoptimized, for debug-only diagnosis
 just profile-workloads-debug settings
 
-# Completion suite; this recipe forwards filters/options to Divan
-just bench-completion
-just bench-completion recency
-just bench-completion sample-recency-refresh
-just bench-completion workspace_retrieval_rank
-just bench-completion ghost
-
 # Profilers (interactive recipes launch the editor)
 just build-prof
 just profile-render
@@ -85,41 +72,6 @@ load. `just workspace` is a debug build; the F2 overlay forces full redraw while
 visible. Neither is evidence for release-equivalent frame rates.
 
 ## Benchmark Suites
-
-### completion
-
-Run `just bench-completion` for the existing dropdown and inline-filter probes,
-or `just bench-completion recency` for idle-context stages. The recipe forwards
-arguments to Divan, so individual names can also be selected.
-
-Recency probes compile the runtime's private implementation into the benchmark;
-there is no duplicate algorithm or public profiling API. They measure first idle
-fill, full-ring refresh after saves, unchanged-state observation and request
-attachment separately. Fixtures contain 8 or 32 open buffers with distinct,
-identifier-heavy 8 KiB snippets. Setup is outside timed regions; no user config,
-file reads, network, model inference or window presentation is measured.
-The near-duplicate refresh case shares about 94% of tokens (Jaccard similarity
-just below 90%), with shared tokens sorting first. Setup asserts the retained
-count. Unchanged refresh can reuse exact snapshots; `recency_idle_refresh_edited`
-changes every payload before queuing saves and still exercises long comparisons.
-`sample-recency-refresh` prints its PID and runs a 12-second unchanged-refresh
-loop for a native CPU sampler; that loop includes save queuing as well as draining.
-Each case uses 100 samples and the existing Rust allocation profiler. These are
-local release-stage timings, not end-to-end completion latency or frame rates.
-
-Run `just bench-completion ghost` for editor-side insertion previews: arrival,
-alternative cycling, blink updates, matching type-through, width reflow and
-warmed CPU rendering. Fixtures use 100 or 10,000 source lines, two alternatives
-with eight inserted newlines, and 80-, 4,096- or 65,536-character anchor lines.
-Input generation excludes fixture setup; provider responses are already prepared
-and returned runtime effects are not executed. Width reflow includes rewrapping
-the whole source document. Rendering uses the shared 1100×720 benchmark renderer;
-setup asserts the anchor, all ghost rows and following source line are visible
-after font/viewport refresh. Plain and ghost frames contain different text, so
-their timing difference is not a measure of incremental ghost-rendering overhead.
-Each case uses 100 samples and the existing allocation profiler. See the
-[native checks and profiling record](../archived/refactoring-audit-2026-09-06.md#ghost-native-checks-and-release-profiling--2026-09-07)
-for results and remaining verification limits.
 
 ### rope_operations
 
@@ -167,7 +119,7 @@ state outside timing; text, stack sizes, cursor count/order/desired columns,
 directional selections and active index are asserted after every stage.
 The source contains `a🙂b` lines plus an untouched final line. Selection
 duplication selects the emoji; line duplication uses collapsed carets.
-Completion, LSP and bracket matching are disabled. The probe times deterministic
+LSP and bracket matching are disabled. The probe times deterministic
 updates only: returned effects, parsing, rendering and presentation are excluded.
 These are unsaved scratch-buffer fixtures, not loaded-file fixtures; comparing
 an undone buffer with equal saved content is not part of these measurements.
@@ -310,7 +262,7 @@ claiming a frame rate or end-to-end latency.
 ## Adding New Benchmarks
 
 Microbenchmarks use Divan. Follow the existing fixtures in
-[`benches/completion.rs`](../../benches/completion.rs):
+[`benches/search.rs`](../../benches/search.rs):
 [`with_inputs`](https://docs.rs/divan/latest/divan/struct.Bencher.html#method.with_inputs)
 keeps fixture creation outside the measured operation. Use
 [`benches/editor_workloads.rs`](../../benches/editor_workloads.rs) for production
@@ -352,5 +304,5 @@ workload under the same conditions, preferably alternating baseline/candidate
 runs; record medians and spread, not just the fastest observation.
 
 Do not use Criterion's `--save-baseline` / `--baseline` options with these Divan
-suites. Check forwarded options with `just bench-completion --help`. A dated
+suites. Check forwarded options with `just bench-search --help`. A dated
 report is a snapshot, not a statistically controlled regression verdict.

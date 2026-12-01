@@ -101,7 +101,6 @@ just bench-glyph         # Font rasterization, cache hit patterns
 just bench-loop          # Main update→render cycle
 just bench-multicursor   # Multi-cursor subset of the main loop bench
 just bench-large         # Large-file benchmarks across all groups
-just bench-completion    # Completion engine
 just bench-wrap          # Soft-wrap layout
 just profile-workloads   # End-to-end editor workloads (editor_workloads bench)
 just bench-search        # Find/replace operations
@@ -109,7 +108,7 @@ just bench-layout        # Text measurement, viewport calculation
 just bench-syntax        # Syntax highlighting (parser, highlight, expansion benches)
 ```
 
-Individual bench files live in `benches/` (`completion`, `editor_workloads`, `glyph_cache`, `hot_paths`, `layout`, `main_loop`, `rendering`, `rope_operations`, `search`, `syntax`, `workspace`, `wrap`). Run a specific one:
+Individual bench files live in `benches/` (`editor_workloads`, `glyph_cache`, `hot_paths`, `layout`, `main_loop`, `rendering`, `rope_operations`, `search`, `syntax`, `workspace`, `wrap`). Run a specific one:
 
 ```bash
 cargo bench --bench hot_paths

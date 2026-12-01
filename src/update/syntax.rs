@@ -199,11 +199,7 @@ pub(super) fn update_syntax(model: &mut AppModel, msg: SyntaxMsg) -> Option<Cmd>
             if folds_changed {
                 super::folding::install(model, document_id);
             }
-            let completion = super::completion::refresh_after_syntax(model, document_id);
-            Some(match completion {
-                Some(completion) => Cmd::Batch(vec![Cmd::redraw_editor(), completion]),
-                None => Cmd::redraw_editor(),
-            })
+            Some(Cmd::redraw_editor())
         }
 
         SyntaxMsg::LanguageChanged {

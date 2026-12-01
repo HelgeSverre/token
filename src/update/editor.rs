@@ -79,26 +79,9 @@ fn move_cursors(
 
 /// Handle editor messages (cursor movement, viewport scrolling)
 pub(super) fn update_editor(model: &mut AppModel, msg: EditorMsg) -> Option<Cmd> {
-    // Navigation and selection operate on source text. Clear virtual rows before
-    // computing destinations; otherwise Down can repeatedly hit the ghost anchor.
-    // Mouse position messages already carry source coordinates from hit testing.
-    let dismissed = if matches!(
-        msg,
-        EditorMsg::Scroll(_)
-            | EditorMsg::ScrollHorizontal(_)
-            | EditorMsg::ScrollPixels { .. }
-            | EditorMsg::ToggleSoftWrap
-            | EditorMsg::StartRectangleSelection { .. }
-    ) {
-        None
-    } else {
-        let dismissed = super::inline::dismiss(model);
-        super::inline::sync_projection(model);
-        dismissed
-    };
     let result = update_editor_inner(model, msg);
     compute_matched_brackets(model);
-    super::merge_cmds(result, dismissed)
+    result
 }
 
 fn update_editor_inner(model: &mut AppModel, msg: EditorMsg) -> Option<Cmd> {
@@ -734,29 +717,12 @@ fn update_editor_inner(model: &mut AppModel, msg: EditorMsg) -> Option<Cmd> {
 
         // === Rectangle Selection ===
         EditorMsg::StartRectangleSelection { line, visual_col } => {
-            // Rectangle input is in display coordinates. Preserve its source
-            // anchor before dismissing, then store coordinates in the new map.
-            let projected = model.editor().ghost_text.0.is_some();
-            let position = model
-                .editor()
-                .viewport_map(model.document())
-                .position_at_display_column(model.document(), line, visual_col);
-            let dismissed = super::inline::dismiss(model);
-            super::inline::sync_projection(model);
-            let (line, visual_col) = if projected {
-                model
-                    .editor()
-                    .viewport_map(model.document())
-                    .display_position(model.document(), position.line, position.column)
-            } else {
-                (line, visual_col)
-            };
             model.editor_mut().rectangle_selection.active = true;
             model.editor_mut().rectangle_selection.start_line = line;
             model.editor_mut().rectangle_selection.start_visual_col = visual_col;
             model.editor_mut().rectangle_selection.current_line = line;
             model.editor_mut().rectangle_selection.current_visual_col = visual_col;
-            super::merge_cmds(Some(Cmd::redraw_editor()), dismissed)
+            Some(Cmd::redraw_editor())
         }
 
         EditorMsg::UpdateRectangleSelection { line, visual_col } => {
@@ -957,8 +923,7 @@ fn shrink_selection(model: &mut AppModel) {
     }
 }
 
-/// Scrolls invalidate documentation (including pending replies) and menus
-/// anchored to the previous viewport. Keep their effects in the returned batch.
+/// Scrolls invalidate the context menu anchored to the previous viewport.
 fn finish_scroll(model: &mut AppModel, scrolled: bool) -> Option<Cmd> {
     if !scrolled {
         return None;
@@ -971,7 +936,7 @@ fn finish_scroll(model: &mut AppModel, scrolled: bool) -> Option<Cmd> {
         model.ui.cursor_overlay = None;
         model.ui.context_menu = None;
     }
-    super::merge_cmds(Some(Cmd::redraw_editor()), super::hover::dismiss(model))
+    Some(Cmd::redraw_editor())
 }
 
 fn strictly_contains(outer: &Selection, inner: &Selection) -> bool {
@@ -1166,7 +1131,7 @@ fn find_matching_backward(
 #[cfg(test)]
 mod scroll_tests {
     use super::*;
-    use crate::model::{CursorOverlayKind, CursorOverlayState, HoverCardState};
+    use crate::model::{CursorOverlayKind, CursorOverlayState};
 
     #[test]
     fn scroll_dismisses_an_open_context_menu() {
@@ -1201,66 +1166,17 @@ mod scroll_tests {
         )
     }
 
-    /// lsp-integration.md: a hover card re-anchors from the doc line it
-    /// was opened against every frame — once a scroll carries that line
-    /// out of the viewport it must be dismissed, not left snapped to the
-    /// viewport edge describing an off-screen token.
+    /// The usages popup keeps its own dismissal rules — scroll must not clear it.
     #[test]
-    fn scrolling_dismisses_an_open_hover_card() {
+    fn scrolling_does_not_dismiss_the_usages_popup() {
         let mut model = model_with_many_lines();
-        model.ui.hover_card = Some(HoverCardState {
-            content: Some("fn main()".into()),
-            anchor: Some((0, 0)),
-        });
-        model.ui.cursor_overlay = Some(CursorOverlayState::new(CursorOverlayKind::Hover));
-
-        let cmd = update_editor(&mut model, EditorMsg::Scroll(20));
-
-        assert!(cmd.is_some(), "the scroll itself must still happen");
-        assert!(model.ui.hover_card.is_none());
-        assert!(model.ui.cursor_overlay.is_none());
-    }
-
-    /// The async race: a mouse-dwell hover request is in flight
-    /// (a hover intent set) when a scroll happens before the reply
-    /// lands — the scroll must clear the target too, or `HoverResolved`'s
-    /// dwell-match guard (`update/lsp.rs`) still opens a card for a token
-    /// that has since scrolled away from the pointer.
-    #[test]
-    fn scrolling_clears_a_pending_mouse_dwell_target() {
-        let mut model = model_with_many_lines();
-        super::super::hover::show(
-            &mut model,
-            crate::model::Position::new(0, 0),
-            crate::model::hover::HoverOrigin::Mouse,
-        );
-        assert!(model.ui.hover_request.is_some());
-
-        update_editor(&mut model, EditorMsg::Scroll(20));
-
-        assert!(model.ui.hover_request.is_none());
-    }
-
-    #[test]
-    fn scrolling_with_no_open_overlay_is_a_no_op_on_overlay_state() {
-        let mut model = model_with_many_lines();
-        update_editor(&mut model, EditorMsg::Scroll(20));
-        assert!(model.ui.hover_card.is_none());
-        assert!(model.ui.cursor_overlay.is_none());
-    }
-
-    /// Non-hover overlays (e.g. Completion) aren't scroll-anchored the same
-    /// way and keep their own dismissal rules — scroll must not clear them.
-    #[test]
-    fn scrolling_does_not_dismiss_a_non_hover_overlay() {
-        let mut model = model_with_many_lines();
-        model.ui.cursor_overlay = Some(CursorOverlayState::new(CursorOverlayKind::Completion));
+        model.ui.cursor_overlay = Some(CursorOverlayState::new(CursorOverlayKind::References));
 
         update_editor(&mut model, EditorMsg::Scroll(20));
 
         assert_eq!(
             model.ui.cursor_overlay.map(|s| s.kind),
-            Some(CursorOverlayKind::Completion)
+            Some(CursorOverlayKind::References)
         );
     }
 }

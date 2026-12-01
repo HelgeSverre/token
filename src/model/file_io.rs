@@ -55,7 +55,6 @@ impl std::fmt::Display for FileOpenSource {
                 ConfigResource::EditorSettings => "editor configuration",
                 ConfigResource::Keybindings => "keybindings",
                 ConfigResource::Log => "log file",
-                ConfigResource::InlineStatistics => "inline completion statistics",
             }),
         }
     }
@@ -141,28 +140,11 @@ pub(crate) struct PendingFileOpen {
 }
 
 #[derive(Debug, Clone)]
-pub(crate) enum WorkspaceEditAction {
-    Rename,
-    CodeAction {
-        title: String,
-        command: Option<lsp_types::Command>,
-        document_id: Option<DocumentId>,
-    },
-    Server {
-        server_id: crate::lsp::LspServerId,
-        root: PathBuf,
-        request_id: serde_json::Value,
-        label: Option<String>,
-    },
-}
-
-#[derive(Debug, Clone)]
 pub(crate) struct PendingWorkspaceEdit {
     pub waiting: std::collections::HashSet<u64>,
     pub expected: Vec<(DocumentId, u64, Option<PathBuf>)>,
     pub failed: bool,
     pub edit: lsp_types::WorkspaceEdit,
-    pub action: WorkspaceEditAction,
 }
 
 #[derive(Debug, Clone, Default)]

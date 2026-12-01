@@ -92,7 +92,6 @@ pub struct TextViewportMap<'a> {
     line_count: usize,
     wrap_cache: Option<&'a WrapCache>,
     folds: Option<&'a crate::folding::FoldProjection>,
-    ghost: Option<&'a super::GhostProjection>,
 }
 
 impl<'a> TextViewportMap<'a> {
@@ -105,7 +104,6 @@ impl<'a> TextViewportMap<'a> {
             line_count,
             wrap_cache: None,
             folds: None,
-            ghost: None,
         }
     }
 
@@ -124,7 +122,6 @@ impl<'a> TextViewportMap<'a> {
             line_count,
             wrap_cache: Some(wrap_cache),
             folds: None,
-            ghost: None,
         }
     }
 
@@ -188,17 +185,7 @@ impl<'a> TextViewportMap<'a> {
         let base = self
             .wrap_cache
             .map_or(self.line_count, WrapCache::total_visual_lines);
-        let base = self.folds.map_or(base, |folds| folds.row_count(base));
-        self.ghost.map_or(base, |ghost| {
-            base - self.base_line_rows(ghost.anchor.line) + ghost.rows.len()
-        })
-    }
-
-    fn base_line_row(&self, line: usize) -> usize {
-        let row = self
-            .wrap_cache
-            .map_or(line, |cache| cache.logical_line_to_visual(line));
-        self.folds.map_or(row, |folds| folds.project(row))
+        self.folds.map_or(base, |folds| folds.row_count(base))
     }
 
     fn base_line_rows(&self, line: usize) -> usize {
@@ -206,44 +193,13 @@ impl<'a> TextViewportMap<'a> {
             .map_or(1, |cache| cache.visual_line_count(line))
     }
 
-    /// Remove the insertion's row displacement to address the ordinary cache.
+    /// Undo the fold projection to address the ordinary wrap cache.
     fn base_row(&self, row: usize) -> usize {
-        let row = self.ghost.map_or(row, |ghost| {
-            let start = self.base_line_row(ghost.anchor.line);
-            if row < start {
-                row
-            } else if row < start + ghost.rows.len() {
-                start
-            } else {
-                row - ghost.rows.len() + self.base_line_rows(ghost.anchor.line)
-            }
-        });
         self.folds.map_or(row, |folds| folds.unproject(row))
     }
 
     fn projected_row(&self, base: usize) -> usize {
-        let base = self.folds.map_or(base, |folds| folds.project(base));
-        let Some(ghost) = self.ghost else {
-            return base;
-        };
-        let end = self.base_line_row(ghost.anchor.line) + self.base_line_rows(ghost.anchor.line);
-        if base < end {
-            base
-        } else {
-            base - self.base_line_rows(ghost.anchor.line) + ghost.rows.len()
-        }
-    }
-
-    pub(crate) fn ghost_row_for_visible_row(
-        &self,
-        visible_row: usize,
-    ) -> Option<&'a super::GhostRow> {
-        let ghost = self.ghost?;
-        let index = self
-            .top_line
-            .saturating_add(visible_row)
-            .checked_sub(self.base_line_row(ghost.anchor.line))?;
-        ghost.rows.get(index)
+        self.folds.map_or(base, |folds| folds.project(base))
     }
 
     #[inline]
@@ -279,10 +235,7 @@ impl<'a> TextViewportMap<'a> {
             return None;
         }
         let visual_line = self.visual_line_for_position(doc_line, 0);
-        let rows = self
-            .ghost
-            .filter(|g| g.anchor.line == doc_line)
-            .map_or_else(|| self.base_line_rows(doc_line), |g| g.rows.len());
+        let rows = self.base_line_rows(doc_line);
         let last_visual_line = visual_line + rows.saturating_sub(1);
         if last_visual_line < self.top_line {
             return None;
@@ -343,10 +296,6 @@ impl<'a> TextViewportMap<'a> {
         if let Some(header) = self.hidden_header(line) {
             return self.display_position(document, header, document.line_length(header));
         }
-        if let Some(ghost) = self.ghost.filter(|g| g.anchor.line == line) {
-            let (row, column) = ghost.display_position(column);
-            return (self.base_line_row(line) + row, column);
-        }
         let row = self.visual_line_for_position(line, column);
         let start = self
             .wrap_cache
@@ -372,12 +321,6 @@ impl<'a> TextViewportMap<'a> {
         column: usize,
     ) -> Position {
         let row = row.min(self.last_line());
-        if let Some(ghost) = self.ghost {
-            let start = self.base_line_row(ghost.anchor.line);
-            if (start..start + ghost.rows.len()).contains(&row) {
-                return Position::new(ghost.anchor.line, ghost.source_column(row - start, column));
-            }
-        }
         let row = self.base_row(row);
         let (line, start, end) = if let Some(cache) = self.wrap_cache {
             let line = cache.visual_line_to_logical(row);
@@ -428,9 +371,6 @@ impl<'a> TextViewportMap<'a> {
 
     #[inline]
     pub fn visual_line_for_position(&self, line: usize, column: usize) -> usize {
-        if let Some(ghost) = self.ghost.filter(|g| g.anchor.line == line) {
-            return self.base_line_row(line) + ghost.display_position(column).0;
-        }
         self.projected_row(
             self.wrap_cache
                 .map_or(line, |cache| cache.logical_to_visual(line, column).0),
@@ -450,27 +390,6 @@ impl<'a> TextViewportMap<'a> {
         let visual_line = self.top_line.saturating_add(visible_row);
         if visual_line >= self.row_count() {
             return None;
-        }
-        if let Some(row) = self.ghost_row_for_visible_row(visible_row) {
-            let anchor = self.ghost?.anchor;
-            let start = row
-                .sources
-                .iter()
-                .flatten()
-                .next()
-                .map_or(anchor.column, |s| s.columns.start);
-            let end = row
-                .sources
-                .iter()
-                .flatten()
-                .last()
-                .map_or(start, |s| s.columns.end);
-            return Some(WrapSegment {
-                start_col: start,
-                len: end - start,
-                visual_line,
-                is_continuation: visual_line != self.base_line_row(anchor.line),
-            });
         }
         let base = self.base_row(visual_line);
         self.wrap_cache
@@ -714,8 +633,6 @@ pub struct EditorState {
     /// Per-pane logical/visual row mapping, rebuilt by revision and width.
     pub wrap_cache: WrapCache,
     pub folds: crate::folding::FoldState,
-    /// Derived inline insertion geometry for this pane only.
-    pub ghost_text: super::GhostText,
     /// Shared Find/diagnostic scrollbar projection, memoized per pane.
     pub overview_cache: super::OverviewCache,
 }
@@ -742,7 +659,6 @@ impl EditorState {
             soft_wrap: false,
             wrap_cache: WrapCache::new(),
             folds: Default::default(),
-            ghost_text: super::GhostText::default(),
             overview_cache: super::OverviewCache::default(),
         }
     }
@@ -907,14 +823,6 @@ impl EditorState {
         self.deduplicate_cursors();
         self.clear_selection_history();
         self.ensure_wrap_cache(document);
-        if self.ghost_text.0.as_ref().is_some_and(|ghost| {
-            self.folds
-                .projection
-                .hidden_header(ghost.anchor.line)
-                .is_some()
-        }) {
-            self.set_ghost_text(document, None);
-        }
         true
     }
 
@@ -939,9 +847,6 @@ impl EditorState {
     pub fn toggle_soft_wrap(&mut self, document: &Document) {
         if !self.is_plain_text_mode() {
             return;
-        }
-        if self.ghost_text.0.is_some() {
-            self.set_ghost_text(document, None);
         }
         let top = self.viewport_map(document).position_at_display_column(
             document,
@@ -980,19 +885,6 @@ impl EditorState {
         if !self.soft_wrap {
             pixels.x.set_visible_cells(self.viewport.visible_columns);
         }
-        let reflow = if self.ghost_text.0.as_ref().is_some_and(|g| {
-            !self.is_plain_text_mode()
-                || !g.source_is_current(
-                    document,
-                    self.soft_wrap.then_some(self.viewport.visible_columns),
-                )
-        }) {
-            let previous = self.ghost_text.0.clone();
-            self.set_ghost_text(document, None);
-            previous
-        } else {
-            None
-        };
         if self.soft_wrap
             && self.is_plain_text_mode()
             && self
@@ -1018,17 +910,7 @@ impl EditorState {
             );
             self.viewport.animation = None;
         }
-        // Runtime metric/gutter changes also refresh viewports directly, outside
-        // update(). Retain a current suggestion across those width changes.
         if self.is_plain_text_mode() {
-            if let Some(projection) = reflow.and_then(|g| {
-                g.reflow(
-                    document,
-                    self.soft_wrap.then_some(self.viewport.visible_columns),
-                )
-            }) {
-                self.set_ghost_text(document, Some(std::sync::Arc::new(projection)));
-            }
             let rows = self.viewport_map(document).row_count();
             let y = self.viewport.pixels.y.position(self.viewport.top_line);
             self.viewport
@@ -1385,49 +1267,8 @@ impl EditorState {
         };
         if self.is_plain_text_mode() {
             map.folds = Some(&self.folds.projection);
-            map.ghost = self
-                .ghost_text
-                .0
-                .as_deref()
-                .filter(|ghost| map.hidden_header(ghost.anchor.line).is_none());
         }
         map
-    }
-
-    pub(crate) fn set_ghost_text(
-        &mut self,
-        document: &Document,
-        ghost: Option<std::sync::Arc<super::GhostProjection>>,
-    ) {
-        if !self.is_plain_text_mode() {
-            self.ghost_text.0 = None;
-            self.overview_cache = super::OverviewCache::default();
-            return;
-        }
-        let top = self.viewport_map(document).position_at_display_column(
-            document,
-            self.viewport.top_line,
-            0,
-        );
-        self.ghost_text.0 = ghost;
-        let map = self.viewport_map(document);
-        let row = map.visual_line_for_position(top.line, top.column);
-        let rows = map.row_count();
-        let y = self.viewport.pixels.y.position(row);
-        self.viewport
-            .pixels
-            .y
-            .set_position(&mut self.viewport.top_line, y, rows);
-        // A wide suggestion can be the only horizontally scrollable content.
-        // Removing it must not leave the source document off the left edge.
-        let x = self.viewport.pixels.x.position(self.viewport.left_column);
-        let columns = self.scrollable_columns(document);
-        self.viewport
-            .pixels
-            .x
-            .set_position(&mut self.viewport.left_column, x, columns);
-        self.viewport.animation = None;
-        self.overview_cache = super::OverviewCache::default();
     }
 
     /// Clamp the viewport's top line against the current document.
@@ -1457,22 +1298,17 @@ impl EditorState {
         }
         let viewport = self.viewport_map(document);
         (0..viewport.end_line().saturating_sub(viewport.top_line()))
-            .filter_map(|row| {
-                if let Some(ghost) = viewport.ghost_row_for_visible_row(row) {
-                    Some(document.text_settings.tabs.visual_width(ghost.text.chars()))
+            .filter_map(|row| viewport.doc_line_for_visible_row(row))
+            .map(|line| {
+                let length = document.line_length(line);
+                let text = document.buffer.line(line);
+                if text.chunks().any(|chunk| chunk.contains('\t')) {
+                    document
+                        .text_settings
+                        .tabs
+                        .visual_width(text.chars().take(length))
                 } else {
-                    viewport.doc_line_for_visible_row(row).map(|line| {
-                        let length = document.line_length(line);
-                        let text = document.buffer.line(line);
-                        if text.chunks().any(|chunk| chunk.contains('\t')) {
-                            document
-                                .text_settings
-                                .tabs
-                                .visual_width(text.chars().take(length))
-                        } else {
-                            length
-                        }
-                    })
+                    length
                 }
             })
             .max()

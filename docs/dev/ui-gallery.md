@@ -26,13 +26,8 @@ The catalog currently contains 77 static specimens and one interactive sandbox:
 - A production Settings composition with typed checkbox, select and disclosure
   presentation; visible labels no longer determine the control kind.
 - Menus and rows: selected/hovered menu rows with shortcut keycaps and a
-  separator; a selected completion row with a kind badge.
-- Contextual overlays: completion with long documentation at the top and scrolled
-  down independently of the selected completion, hover documentation below its
-  anchor and flipped above a bottom-edge caret marker, and
-  signature help with an accented active parameter. These are static reading
-  states, not simulated loading/error cards that production does not provide.
-- Search Everywhere: grouped Commands and Files, workspace-symbol loading, and a
+  separator.
+- Search Everywhere: grouped Commands and Files, and a
   non-selectable empty state rendered by the production modal.
 - Surface swatches: panel, secondary, recessed.
 - Document tabs: active/inactive, save-error marker, clipped/scrolling title and
@@ -52,8 +47,7 @@ The catalog currently contains 77 static specimens and one interactive sandbox:
   underline and the block cursor, rendered through the dock with its tab strip.
 - Editor: seven real editor-group renders of a 28-line Rust sample: multiple
   cursors with a selection and matched brackets, indent guides, a collapsed
-  fold, error/warning/hint diagnostics with the marks lane, inlay hints with
-  ghost text, a docked Find bar with match tints, and a soft-wrapped selection
+  fold, error/warning/hint diagnostics with the marks lane, a docked Find bar with match tints, and a soft-wrapped selection
   ending with a continuation-row caret. The wrap fixture preserves the same
   source text at wide/narrow widths and tests caret-to-text hit mapping.
 - Settings records: selected language-server records, the production empty
@@ -102,7 +96,7 @@ does not flip or shift when a row reaches the window edge. Metadata and previews
 use consistent columns rather than opposite edges of a wide window. Every
 specimen sits inside a padded, darker canvas with a dotted boundary; that boundary
 also makes the specimen's hard clipping area visible. List-like fixtures show at
-least five entries. Metadata for full-width Settings and completion/documentation
+least five entries. Metadata for full-width Settings
 compositions is stacked above the canvas instead of competing for horizontal room.
 
 This remains an increment of the [component inventory](ui-component-inventory.md),

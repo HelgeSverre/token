@@ -15,12 +15,6 @@ mod file_io;
 mod file_watch;
 mod find_worker;
 mod formatting;
-mod inline_cache;
-mod inline_context;
-mod inline_retrieval;
-mod inline_server;
-mod inline_statistics;
-pub mod inline_worker;
 pub mod input;
 mod keymap_settings;
 mod latest_worker;
@@ -28,7 +22,6 @@ mod lsp_slot;
 #[cfg(target_os = "macos")]
 mod macos_menu;
 pub mod mouse;
-mod path_completion;
 mod session;
 pub mod webview;
 

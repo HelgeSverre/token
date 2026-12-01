@@ -79,7 +79,6 @@ fn build_editor_menu(
         MenuItem::separator(),
         MenuItem::from_command(CommandId::GotoDefinition, "Go to Definition", lsp_available),
         MenuItem::from_command(CommandId::ShowUsages, "Show Usages", lsp_available),
-        MenuItem::from_command(CommandId::ShowHover, "Show Hover", true),
         MenuItem::separator(),
         MenuItem::from_command(
             CommandId::RevealInSidebar,
@@ -272,7 +271,6 @@ mod tests {
                 "---",
                 "Go to Definition",
                 "Show Usages",
-                "Show Hover",
                 "---",
                 "Reveal in File Explorer",
             ]
@@ -280,7 +278,6 @@ mod tests {
         assert!(!items[0].enabled, "Cut needs a selection");
         assert!(!items[1].enabled, "Copy needs a selection");
         assert!(!items[2].enabled, "Paste needs clipboard content");
-        assert!(items[6].enabled, "Show Hover is always enabled");
     }
 
     #[test]

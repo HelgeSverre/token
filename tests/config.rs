@@ -60,24 +60,6 @@ fn test_themes_dir_is_subdir_of_config() {
 // ========================================================================
 
 #[test]
-fn inline_statistics_config_defaults_and_explicit_opt_out_roundtrip() {
-    for yaml in ["{}", "completion: {}", "completion:\n  inline: {}"] {
-        let config: EditorConfig = serde_yaml::from_str(yaml).unwrap();
-        assert!(config.completion.inline.statistics);
-        assert!(!config.completion.inline.enabled);
-    }
-    let config: EditorConfig =
-        serde_yaml::from_str("completion:\n  inline:\n    enabled: true\n    statistics: false")
-            .unwrap();
-    assert!(!config.completion.inline.statistics);
-    assert!(config.completion.inline.enabled);
-    let reloaded: EditorConfig =
-        serde_yaml::from_str(&serde_yaml::to_string(&config).unwrap()).unwrap();
-    assert!(!reloaded.completion.inline.statistics);
-    assert!(reloaded.completion.inline.enabled);
-}
-
-#[test]
 fn test_default_config() {
     let config = EditorConfig::default();
     assert_eq!(config.theme, "default-dark");
@@ -128,11 +110,8 @@ fn test_config_serialize_deserialize() {
         auto_reload: true,
         explorer_auto_reveal: false,
         status_bar_font_size: 12.0,
-        hover_on_mouse: true,
-        hover_delay_ms: 300,
         lsp: token::config::LspConfig::default(),
         formatters: token::config::default_formatters(),
-        completion: token::config::CompletionConfig::default(),
         format_on_save: false,
         auto_save: Default::default(),
     };

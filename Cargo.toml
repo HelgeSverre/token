@@ -56,7 +56,6 @@ winit = "0.30.12"
 softbuffer = "0.4"
 ropey = "1.6"
 memchr = "2"
-unicode-ident = "1"
 
 # For font rendering
 fontdue = "0.9.3"
@@ -90,8 +89,7 @@ clap = { version = "4", features = ["derive"] }
 clap_complete = "4"
 clap_complete_nushell = "4"
 rmcp = { version = "3.0.1", features = ["server", "transport-io"] }
-tokio = { version = "1", features = ["io-std", "rt", "sync", "macros", "time", "net", "process"] }
-reqwest = { version = "0.12.28", default-features = false, features = ["json", "rustls-tls"] }
+tokio = { version = "1", features = ["io-std", "rt", "macros", "time", "process"] }
 thiserror = "2"
 
 # LSP protocol types (serde-only; framing is hand-rolled, see src/lsp/transport.rs)
@@ -396,10 +394,6 @@ inherits = "release"
 debug = true
 lto = false
 strip = false
-
-[[bench]]
-name = "completion"
-harness = false
 
 [[bench]]
 name = "editor_workloads"

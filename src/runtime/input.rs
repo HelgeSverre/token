@@ -17,8 +17,8 @@ use winit::keyboard::{Key, NamedKey};
 
 use token::commands::Cmd;
 use token::messages::{
-    CompletionMsg, CsvMsg, Direction, DocumentMsg, EditorMsg, LayoutMsg, ModalMsg, Msg, OutlineMsg,
-    ProblemsMsg, TerminalMsg, UiMsg, WorkspaceMsg,
+    CsvMsg, Direction, DocumentMsg, EditorMsg, LayoutMsg, ModalMsg, Msg, OutlineMsg, ProblemsMsg,
+    TerminalMsg, UiMsg, WorkspaceMsg,
 };
 use token::model::{AppModel, FocusTarget, ModalState};
 use token::panel::{DockPosition, PanelId};
@@ -137,64 +137,6 @@ pub fn handle_key(
     modifiers: KeyModifiers,
     option_double_tapped: bool,
 ) -> Option<Cmd> {
-    let dismissal = dismiss_hover_for_key(model, &key, modifiers);
-    if dismissal.is_some() && key == Key::Named(NamedKey::Escape) {
-        return dismissal;
-    }
-    let result = handle_key_inner(model, key, physical_key, modifiers, option_double_tapped);
-    match (dismissal, result) {
-        (Some(a), Some(b)) => Some(Cmd::Batch(vec![a, b])),
-        (a, b) => a.or(b),
-    }
-}
-
-pub(crate) fn is_modifier_key(key: &Key) -> bool {
-    matches!(
-        key,
-        Key::Named(
-            NamedKey::Shift | NamedKey::Control | NamedKey::Alt | NamedKey::Super | NamedKey::Meta
-        )
-    )
-}
-
-fn dismiss_hover_for_key(model: &mut AppModel, key: &Key, modifiers: KeyModifiers) -> Option<Cmd> {
-    if is_modifier_key(key)
-        || documentation_key(model, key, modifiers).is_some()
-        || !model.ui.has_hover()
-    {
-        return None;
-    }
-    update(model, Msg::Lsp(token::messages::LspMsg::DismissHover))
-}
-
-/// One shortcut policy for dispatch and pre-dispatch hover invalidation.
-pub(super) fn documentation_key(
-    model: &AppModel,
-    key: &Key,
-    modifiers: KeyModifiers,
-) -> Option<UiMsg> {
-    if !model.ui.has_documentation() || modifiers.ctrl || modifiers.logo || modifiers.shift {
-        return None;
-    }
-    match key {
-        Key::Named(NamedKey::F1) if !modifiers.alt => Some(UiMsg::ToggleDocumentation),
-        Key::Named(NamedKey::PageUp) if modifiers.alt => {
-            Some(UiMsg::PageDocumentation { forward: false })
-        }
-        Key::Named(NamedKey::PageDown) if modifiers.alt => {
-            Some(UiMsg::PageDocumentation { forward: true })
-        }
-        _ => None,
-    }
-}
-
-fn handle_key_inner(
-    model: &mut AppModel,
-    key: Key,
-    physical_key: winit::keyboard::PhysicalKey,
-    modifiers: KeyModifiers,
-    option_double_tapped: bool,
-) -> Option<Cmd> {
     if let Some(cmd) = handle_settings_capture_key(model, &key, physical_key, modifiers) {
         return Some(cmd);
     }
@@ -220,19 +162,13 @@ fn handle_key_inner(
         return handle_find_key(model, key, physical_key, modifiers);
     }
 
-    // Cursor-anchored popups are not modals — they consume exactly
-    // Up/Down/Enter/Esc/Tab and pass every other key through to the editor
-    // (overlay-surface.md Phase 5). Anything not matched here falls out of
-    // this `if` and is handled by the normal editor key path below.
+    // Cursor-anchored popups (usages, context menu) are not modals, but while
+    // one is open it navigates on Up/Down/Enter and every other key dismisses
+    // it without reaching the editor.
     if model.ui.cursor_overlay.is_some() {
         if let Some(cmd) = handle_cursor_overlay_key(model, &key, modifiers) {
             return cmd;
         }
-    } else if model.ui.signature_help.is_some() && key == Key::Named(NamedKey::Escape) {
-        // Signature help only claims Escape when no cursor overlay is
-        // open — the completion menu keeps priority (it closes first).
-        model.ui.signature_help = None;
-        return Some(Cmd::Redraw);
     }
 
     if let Some(action) = find_editor_key(model, &key, modifiers) {
@@ -412,64 +348,26 @@ fn handle_key_inner(
     }
 }
 
-/// Handle keys that remain imperative for non-completion cursor overlays.
-/// Completion uses normal named keymap actions, so it deliberately returns
-/// `None` here and participates in ordinary binding precedence/rebinding.
+/// Handle keys for the usages popup and the context menu.
 pub(crate) fn handle_cursor_overlay_key(
     model: &mut AppModel,
     key: &Key,
     modifiers: KeyModifiers,
 ) -> Option<Option<Cmd>> {
-    if model.ui.cursor_overlay.is_none()
-        && model.ui.completion.completion_menu.is_some()
-        && matches!(key, Key::Named(NamedKey::Escape))
-        && !(modifiers.ctrl || modifiers.shift || modifiers.alt || modifiers.logo)
-    {
-        let completion = update(model, Msg::Completion(CompletionMsg::Dismiss));
-        let inline = update(model, Msg::Completion(CompletionMsg::DismissInline));
-        return Some(Some(Cmd::Batch(
-            completion.into_iter().chain(inline).collect(),
-        )));
-    }
     let overlay = model.ui.cursor_overlay?;
     let kind = overlay.kind;
-    if let Some(message) = documentation_key(model, key, modifiers) {
-        return Some(update(model, Msg::Ui(message)));
-    }
-    if kind == token::model::CursorOverlayKind::DebugHover
-        || kind == token::model::CursorOverlayKind::Hover
-    {
-        // Normal keypress invalidation happens before runtime keymap dispatch;
-        // do not discard its cancellation command as a side effect here.
-        if matches!(key, Key::Named(NamedKey::Escape)) {
-            return Some(update(
-                model,
-                Msg::Lsp(token::messages::LspMsg::DismissHover),
-            ));
-        }
-        return None;
-    }
     let KeyModifiers {
         ctrl,
         shift,
         alt,
         logo,
     } = modifiers;
-    if kind == token::model::CursorOverlayKind::References
-        || kind == token::model::CursorOverlayKind::CodeActions
-    {
-        // Checked ahead of the modifier gate below: unlike Completion/the
-        // demo shells, References (and the identically-routed Code
-        // Actions popup) dismisses-and-consumes on *any* key that isn't
+    if kind == token::model::CursorOverlayKind::References {
+        // The usages popup dismisses-and-consumes on *any* key that isn't
         // Up/Down/Enter/Escape, including a modified one (Shift+letter for
         // uppercase typing must not reach the document either) —
         // context-menu.md's "flat list with no query" routing policy.
-        let is_references = kind == token::model::CursorOverlayKind::References;
-        let len = if is_references {
-            model.ui.reference_list.as_ref().map_or(0, Vec::len)
-        } else {
-            model.ui.code_action_list.as_ref().map_or(0, Vec::len)
-        };
+        let len = model.ui.reference_list.as_ref().map_or(0, Vec::len);
         if !(ctrl || shift || alt || logo) {
             match key {
                 Key::Named(NamedKey::ArrowUp) => {
@@ -486,12 +384,10 @@ pub(crate) fn handle_cursor_overlay_key(
                 }
                 Key::Named(NamedKey::Enter) => {
                     let index = model.ui.cursor_overlay?.selected;
-                    let msg = if is_references {
-                        token::messages::LspMsg::ActivateReference { index }
-                    } else {
-                        token::messages::LspMsg::ActivateCodeAction { index }
-                    };
-                    return Some(update(model, Msg::Lsp(msg)));
+                    return Some(update(
+                        model,
+                        Msg::Lsp(token::messages::LspMsg::ActivateReference { index }),
+                    ));
                 }
                 _ => {}
             }
@@ -499,15 +395,12 @@ pub(crate) fn handle_cursor_overlay_key(
         // Escape and every unclaimed key: dismiss-and-consume.
         model.ui.cursor_overlay = None;
         model.ui.reference_list = None;
-        model.ui.code_action_list = None;
         return Some(Some(Cmd::Redraw));
     }
-    if kind == token::model::CursorOverlayKind::ContextMenu {
-        // Checked ahead of the modifier gate below, same as References:
-        // *any* key that isn't Up/Down/Enter/Escape dismisses-and-consumes,
-        // including a modified one — context-menu.md "Key & Mouse Routing"
-        // (the one behavioral divergence from Completion, which lets
-        // unclaimed keys pass through to narrow its filter).
+    {
+        // Context menu, same as the usages popup: *any* key that isn't
+        // Up/Down/Enter/Escape dismisses-and-consumes, including a modified
+        // one — context-menu.md "Key & Mouse Routing".
         if !(ctrl || shift || alt || logo) {
             match key {
                 Key::Named(NamedKey::ArrowUp | NamedKey::ArrowDown) => {
@@ -538,59 +431,7 @@ pub(crate) fn handle_cursor_overlay_key(
         }
         model.ui.cursor_overlay = None;
         model.ui.context_menu = None;
-        return Some(Some(Cmd::Redraw));
-    }
-    // The five claimed keys are unmodified only — Shift+Up/Down (selection
-    // extension), Ctrl/Cmd+Tab (group focus), Shift+Enter (find-previous in
-    // modals reusing this path), etc. must fall through to the keymap
-    // instead of being swallowed as menu navigation.
-    if ctrl || shift || alt || logo {
-        return None;
-    }
-    if kind == token::model::CursorOverlayKind::Completion {
-        return None;
-    }
-    let state = model.ui.cursor_overlay.as_mut()?;
-    match key {
-        Key::Named(NamedKey::ArrowUp) => {
-            let total = row_count_for(state.kind);
-            if total > 0 {
-                state.selected = (state.selected + total - 1) % total;
-            }
-            Some(Some(Cmd::Redraw))
-        }
-        Key::Named(NamedKey::ArrowDown) => {
-            let total = row_count_for(state.kind);
-            if total > 0 {
-                state.selected = (state.selected + 1) % total;
-            }
-            Some(Some(Cmd::Redraw))
-        }
-        // Enter/Tab would accept the selection in a real consumer
-        // (autocomplete.md / lsp-integration.md); this demo shell just
-        // dismisses, matching Escape.
-        Key::Named(NamedKey::Enter | NamedKey::Tab | NamedKey::Escape) => {
-            model.ui.cursor_overlay = None;
-            Some(Some(Cmd::Redraw))
-        }
-        _ => None,
-    }
-}
-
-fn row_count_for(kind: token::model::CursorOverlayKind) -> usize {
-    use token::model::CursorOverlayKind;
-    match kind {
-        CursorOverlayKind::DebugCompletion => token::view::modal::debug_completion_row_count(),
-        CursorOverlayKind::DebugHover | CursorOverlayKind::Hover => 0,
-        // Handled earlier in `handle_cursor_overlay_key` (routes through
-        // `update()` instead of this raw index math).
-        CursorOverlayKind::Completion => 0,
-        // Handled earlier in `handle_cursor_overlay_key` (needs
-        // `model.ui.reference_list`'s length, which this kind-only helper
-        // doesn't have access to).
-        CursorOverlayKind::References | CursorOverlayKind::CodeActions => 0,
-        // Handled earlier using the context menu's navigation policy.
-        CursorOverlayKind::ContextMenu => 0,
+        Some(Some(Cmd::Redraw))
     }
 }
 
@@ -813,12 +654,7 @@ pub(super) fn find_editor_key(
         return None;
     }
     match key {
-        Key::Named(NamedKey::Escape)
-            if model.ui.signature_help.is_none()
-                && token::update::inline::visible(model).is_none() =>
-        {
-            Some(UiMsg::CloseFind)
-        }
+        Key::Named(NamedKey::Escape) => Some(UiMsg::CloseFind),
         Key::Named(NamedKey::F3) => Some(UiMsg::Modal(if modifiers.shift {
             ModalMsg::FindPrevious
         } else {
@@ -1536,23 +1372,6 @@ mod tests {
     use token::terminal::{PtyHandle, TerminalSession};
     use winit::keyboard::{KeyCode, PhysicalKey};
 
-    fn dispatch_binding(model: &mut AppModel, stroke: token::keymap::Keystroke) -> Option<Cmd> {
-        let context = token::keymap::KeyContext::from_model(model);
-        let action = model
-            .ui
-            .keymap
-            .handle_keystroke_with_context([stroke], Some(&context));
-        let token::keymap::KeyAction::Execute(command) = action else {
-            return None;
-        };
-        let commands: Vec<_> = command
-            .to_msgs()
-            .into_iter()
-            .filter_map(|msg| update(model, msg))
-            .collect();
-        (!commands.is_empty()).then_some(Cmd::Batch(commands))
-    }
-
     #[cfg(any(test, debug_assertions))]
     fn focused_terminal_model() -> (AppModel, mpsc::Receiver<Vec<u8>>) {
         let mut model = AppModel::new(800, 600, 1.0);
@@ -1567,57 +1386,6 @@ mod tests {
             .push(TerminalSession::new(7, 24, 80, pty, msg_tx));
 
         (model, pty_rx)
-    }
-
-    #[test]
-    fn commit_character_keyboard_payloads_distinguish_one_key_from_composed_text() {
-        use token::completion::lsp::items_to_menu_items;
-        use token::lsp::LspServerId;
-        use token::messages::LspMsg;
-
-        for (payload, expected) in [("(", "vacuum("), ("(é", "va(é"), ("🦀", "vacuum🦀")] {
-            let mut model = AppModel::new(800, 600, 1.0);
-            model.document_mut().language = token::syntax::LanguageId::Rust;
-            model.document_mut().file_path = Some("/tmp/proj/lib.rs".into());
-            for ch in "va".chars() {
-                update(&mut model, Msg::Document(DocumentMsg::InsertChar(ch)));
-            }
-            let menu = model.ui.completion.completion_menu.clone().unwrap();
-            let item = lsp_types::CompletionItem {
-                label: "vacuum".into(),
-                commit_characters: Some(vec!["(".into(), "🦀".into()]),
-                ..Default::default()
-            };
-            let items = items_to_menu_items(
-                vec![item],
-                &LspServerId::from("rust-analyzer"),
-                std::path::Path::new("/tmp/proj"),
-                None,
-            );
-            update(
-                &mut model,
-                Msg::Lsp(LspMsg::CompletionResolved {
-                    document_id: menu.document_id,
-                    session: menu.identity.session,
-                    position: lsp_types::Position::new(0, 2),
-                    revision: menu.revision,
-                    items,
-                    is_incomplete: false,
-                }),
-            );
-            let history = model.document().undo_stack.len();
-            handle_key(
-                &mut model,
-                Key::Character(payload.into()),
-                PhysicalKey::Code(KeyCode::Digit9),
-                KeyModifiers::default(),
-                false,
-            );
-            assert_eq!(model.document().buffer.to_string(), expected);
-            assert_eq!(model.document().undo_stack.len(), history + 1);
-            update(&mut model, Msg::Document(DocumentMsg::Undo));
-            assert_eq!(model.document().buffer.to_string(), "va");
-        }
     }
 
     #[test]
@@ -1986,288 +1754,10 @@ mod tests {
     // Cursor-anchored popups (overlay-surface.md Phase 5)
     // =========================================================================
 
-    fn model_with_completion_demo_open() -> AppModel {
-        let mut model = AppModel::new(800, 600, 1.0);
-        model.ui.cursor_overlay = Some(token::model::CursorOverlayState::new(
-            token::model::CursorOverlayKind::DebugCompletion,
-        ));
-        model
-    }
-
-    #[test]
-    fn cursor_overlay_claims_up_down_enter_esc_tab() {
-        for key in [
-            Key::Named(NamedKey::ArrowUp),
-            Key::Named(NamedKey::ArrowDown),
-            Key::Named(NamedKey::Enter),
-            Key::Named(NamedKey::Escape),
-            Key::Named(NamedKey::Tab),
-        ] {
-            let mut model = model_with_completion_demo_open();
-            let cmd = handle_key(
-                &mut model,
-                key.clone(),
-                PhysicalKey::Code(KeyCode::ArrowUp),
-                KeyModifiers::default(),
-                false,
-            );
-            assert!(
-                matches!(cmd, Some(Cmd::Redraw)),
-                "{key:?} should be claimed by the cursor overlay"
-            );
-        }
-    }
-
-    #[test]
-    fn cursor_overlay_up_down_wrap_the_selection() {
-        let mut model = model_with_completion_demo_open();
-        let total = token::view::modal::debug_completion_row_count();
-        assert_eq!(model.ui.cursor_overlay.unwrap().selected, 0);
-
-        handle_key(
-            &mut model,
-            Key::Named(NamedKey::ArrowUp),
-            PhysicalKey::Code(KeyCode::ArrowUp),
-            KeyModifiers::default(),
-            false,
-        );
-        // Wraps to the last row when moving up from the first.
-        assert_eq!(model.ui.cursor_overlay.unwrap().selected, total - 1);
-
-        handle_key(
-            &mut model,
-            Key::Named(NamedKey::ArrowDown),
-            PhysicalKey::Code(KeyCode::ArrowDown),
-            KeyModifiers::default(),
-            false,
-        );
-        assert_eq!(model.ui.cursor_overlay.unwrap().selected, 0);
-    }
-
-    #[test]
-    fn cursor_overlay_enter_esc_tab_dismiss_it() {
-        for key in [
-            Key::Named(NamedKey::Enter),
-            Key::Named(NamedKey::Escape),
-            Key::Named(NamedKey::Tab),
-        ] {
-            let mut model = model_with_completion_demo_open();
-            handle_key(
-                &mut model,
-                key,
-                PhysicalKey::Code(KeyCode::Escape),
-                KeyModifiers::default(),
-                false,
-            );
-            assert!(model.ui.cursor_overlay.is_none());
-        }
-    }
-
-    #[test]
-    fn cursor_overlay_passes_every_other_key_through_to_the_editor() {
-        let mut model = model_with_completion_demo_open();
-        model.document_mut().buffer = ropey::Rope::from("");
-
-        let cmd = handle_key(
-            &mut model,
-            Key::Character("x".into()),
-            PhysicalKey::Code(KeyCode::KeyX),
-            KeyModifiers::default(),
-            false,
-        );
-
-        assert!(cmd.is_some(), "character input should still be handled");
-        // The popup stays open — only the five claimed keys dismiss/consume it.
-        assert!(model.ui.cursor_overlay.is_some());
-        assert_eq!(model.document().buffer.to_string(), "x");
-    }
-
-    #[test]
-    fn cursor_overlay_ignores_the_five_keys_when_modified() {
-        // Shift+Down (selection extension), Ctrl+Tab (group focus), etc.
-        // must reach the keymap instead of being swallowed as menu nav.
-        for (key, modifiers) in [
-            (
-                Key::Named(NamedKey::ArrowDown),
-                KeyModifiers {
-                    shift: true,
-                    ..KeyModifiers::default()
-                },
-            ),
-            (
-                Key::Named(NamedKey::Tab),
-                KeyModifiers {
-                    ctrl: true,
-                    ..KeyModifiers::default()
-                },
-            ),
-            (
-                Key::Named(NamedKey::Enter),
-                KeyModifiers {
-                    shift: true,
-                    ..KeyModifiers::default()
-                },
-            ),
-        ] {
-            let mut model = model_with_completion_demo_open();
-            let result = handle_cursor_overlay_key(&mut model, &key, modifiers);
-            assert!(
-                result.is_none(),
-                "{key:?} with {modifiers:?} must not be claimed by the overlay"
-            );
-            assert!(model.ui.cursor_overlay.is_some());
-        }
-    }
-
-    #[test]
-    fn cursor_overlay_still_claims_the_five_keys_unmodified() {
-        let mut model = model_with_completion_demo_open();
-        let result = handle_cursor_overlay_key(
-            &mut model,
-            &Key::Named(NamedKey::ArrowDown),
-            KeyModifiers::default(),
-        );
-        assert!(result.is_some());
-    }
-
-    /// The real menu-completion popup's key routing (as opposed to the
-    /// `DebugCompletion` demo shell above), driven the same way production
-    /// does: `sync_after_document_edit` opens it as the user types, then
-    /// the keymap dispatches Up/Down/Enter through `update()` into the named
-    /// completion actions.
-    #[test]
-    fn real_completion_popup_routes_navigation_and_accept() {
-        use token::messages::DocumentMsg;
-
-        let mut model = AppModel::new(800, 600, 1.0);
-        model.document_mut().buffer = ropey::Rope::from("value_one\nvalue_two\n");
-        model.editor_mut().cursors[0] = token::model::Cursor::at(2, 0);
-        model.editor_mut().clear_selection();
-
-        for ch in "val".chars() {
-            update(&mut model, Msg::Document(DocumentMsg::InsertChar(ch)));
-        }
-        assert!(
-            model.ui.completion.completion_menu.is_some(),
-            "menu should open"
-        );
-        assert_eq!(
-            model.ui.cursor_overlay.map(|o| o.kind),
-            Some(token::model::CursorOverlayKind::Completion)
-        );
-        assert_eq!(model.ui.cursor_overlay.unwrap().selected, 0);
-
-        dispatch_binding(
-            &mut model,
-            token::keymap::Keystroke::key(token::keymap::KeyCode::Down),
-        );
-        assert_eq!(
-            model.ui.cursor_overlay.unwrap().selected,
-            1,
-            "ArrowDown should move the real menu's selection"
-        );
-
-        dispatch_binding(
-            &mut model,
-            token::keymap::Keystroke::key(token::keymap::KeyCode::Enter),
-        );
-        assert!(
-            model.ui.completion.completion_menu.is_none(),
-            "Enter should accept and close the real menu"
-        );
-        let line = model.document().get_line_cow(2).unwrap();
-        // The nearer value_two starts selected; Down moves to value_one.
-        assert_eq!(line, "value_one");
-    }
-
-    #[test]
-    fn completion_menu_tab_override_is_honored_by_dispatch() {
-        let mut model = AppModel::new(800, 600, 1.0);
-        model.document_mut().buffer = ropey::Rope::from("value_one\n\n");
-        model.editor_mut().cursors[0] = token::model::Cursor::at(1, 0);
-        model.editor_mut().clear_selection();
-        for ch in "val".chars() {
-            update(&mut model, Msg::Document(DocumentMsg::InsertChar(ch)));
-        }
-        let tab = token::keymap::Keystroke::key(token::keymap::KeyCode::Tab);
-        let override_binding =
-            token::keymap::Keybinding::new(tab, token::keymap::Command::DismissMenuCompletion)
-                .when_single(token::keymap::Condition::CompletionMenuVisible);
-        model.ui.keymap = token::keymap::Keymap::with_bindings(token::keymap::merge_bindings(
-            token::keymap::default_bindings(),
-            vec![override_binding],
-        ));
-
-        dispatch_binding(&mut model, tab);
-
-        assert!(model.ui.completion.completion_menu.is_none());
-        assert_eq!(model.document().buffer.to_string(), "value_one\nval\n");
-    }
-
-    #[test]
-    fn pending_completion_only_claims_escape_not_editing_keys() {
-        let mut model = AppModel::new(800, 600, 1.0);
-        model.document_mut().buffer = ropey::Rope::from("builder.");
-        model.document_mut().language = token::syntax::LanguageId::Rust;
-        model.document_mut().file_path = Some("/tmp/proj/build.rs".into());
-        model.editor_mut().cursors[0] = token::model::Cursor::at(0, 8);
-        model.editor_mut().clear_selection();
-        update(&mut model, Msg::Completion(CompletionMsg::TriggerMenu));
-        assert!(model.ui.completion.completion_menu.is_some());
-        assert!(model.ui.cursor_overlay.is_none());
-        for key in [
-            NamedKey::Tab,
-            NamedKey::Enter,
-            NamedKey::ArrowDown,
-            NamedKey::ArrowUp,
-        ] {
-            assert!(handle_cursor_overlay_key(
-                &mut model,
-                &Key::Named(key),
-                KeyModifiers::default()
-            )
-            .is_none());
-        }
-        dispatch_binding(
-            &mut model,
-            token::keymap::Keystroke::key(token::keymap::KeyCode::Escape),
-        );
-        assert!(model.ui.completion.completion_menu.is_none());
-    }
-
-    /// Hover is not the completion popup: overlay-surface.md's Contexts
-    /// table says "Dismissal is per-context ... Hover = any keypress
-    /// dismisses" — unlike Completion, arrow keys don't cycle a selection
-    /// (there's nothing to select) and every key, not just the five
-    /// claimed ones, closes it while still reaching the editor normally.
-    #[test]
-    fn hover_overlay_dismisses_on_any_key_and_still_passes_it_through() {
-        let mut model = AppModel::new(800, 600, 1.0);
-        model.ui.cursor_overlay = Some(token::model::CursorOverlayState::new(
-            token::model::CursorOverlayKind::DebugHover,
-        ));
-        model.document_mut().buffer = ropey::Rope::from("");
-
-        let cmd = handle_key(
-            &mut model,
-            Key::Character("x".into()),
-            PhysicalKey::Code(KeyCode::KeyX),
-            KeyModifiers::default(),
-            false,
-        );
-
-        assert!(cmd.is_some(), "character input should still be handled");
-        assert!(
-            model.ui.cursor_overlay.is_none(),
-            "any key should dismiss a hover card"
-        );
-        assert_eq!(model.document().buffer.to_string(), "x");
-    }
-
     /// References is a flat list with no query (context-menu.md's routing
     /// policy) — any key that isn't Up/Down/Enter/Escape dismisses the
-    /// popup *and* consumes the keystroke: unlike Hover/DebugHover, a
-    /// typed character must never reach the document.
+    /// popup *and* consumes the keystroke: a typed character must never
+    /// reach the document.
     #[test]
     fn references_overlay_dismisses_and_consumes_a_typed_character() {
         let mut model = AppModel::new(800, 600, 1.0);
@@ -2343,6 +1833,10 @@ mod tests {
     }
 
     fn menu_model() -> AppModel {
+        menu_model_with_clipboard(false)
+    }
+
+    fn menu_model_with_clipboard(clipboard_has_content: bool) -> AppModel {
         let mut model = AppModel::new(800, 600, 1.0);
         model.document_mut().buffer = ropey::Rope::from("");
         model.document_mut().file_path = Some("/tmp/menu.txt".into());
@@ -2350,7 +1844,7 @@ mod tests {
             &model,
             &token::context_menu::ContextMenuTarget::Editor {
                 group_id: model.editor_area.focused_group_id,
-                clipboard_has_content: false,
+                clipboard_has_content,
             },
             (0, 0, 0),
         );
@@ -2362,8 +1856,7 @@ mod tests {
         model
     }
 
-    /// The context menu's one behavioral divergence from Completion
-    /// (context-menu.md "Key & Mouse Routing"): a context menu has no
+    /// Context menu key routing (context-menu.md "Key & Mouse Routing"): a context menu has no
     /// query to narrow, so any key that isn't Up/Down/Enter/Escape must
     /// dismiss *and* consume — never leak into the document, even a
     /// modified key like Shift+X.
@@ -2409,14 +1902,14 @@ mod tests {
 
     #[test]
     fn context_menu_up_down_skip_disabled_rows_and_wrap() {
-        let mut model = menu_model();
-        // Only Show Hover (5) and Reveal in File Explorer (6) are enabled.
-        assert_eq!(model.ui.cursor_overlay.unwrap().selected, 5);
+        let mut model = menu_model_with_clipboard(true);
+        // Only Paste (2) and Reveal in File Explorer (5) are enabled.
+        assert_eq!(model.ui.cursor_overlay.unwrap().selected, 2);
         for (key, code, expected) in [
-            (NamedKey::ArrowDown, KeyCode::ArrowDown, 6),
             (NamedKey::ArrowDown, KeyCode::ArrowDown, 5),
-            (NamedKey::ArrowUp, KeyCode::ArrowUp, 6),
+            (NamedKey::ArrowDown, KeyCode::ArrowDown, 2),
             (NamedKey::ArrowUp, KeyCode::ArrowUp, 5),
+            (NamedKey::ArrowUp, KeyCode::ArrowUp, 2),
         ] {
             let cmd = handle_key(
                 &mut model,
@@ -2464,35 +1957,6 @@ mod tests {
         assert!(cmd.is_some());
         assert!(model.ui.cursor_overlay.is_none());
         assert!(model.ui.context_menu.is_none());
-    }
-
-    #[test]
-    fn real_hover_card_dismisses_on_any_key_and_clears_hover_card_state() {
-        let mut model = AppModel::new(800, 600, 1.0);
-        model.ui.cursor_overlay = Some(token::model::CursorOverlayState::new(
-            token::model::CursorOverlayKind::Hover,
-        ));
-        model.ui.hover_card = Some(token::model::HoverCardState {
-            content: Some("fn foo() -> i32".into()),
-            ..Default::default()
-        });
-        model.document_mut().buffer = ropey::Rope::from("");
-
-        let cmd = handle_key(
-            &mut model,
-            Key::Character("x".into()),
-            PhysicalKey::Code(KeyCode::KeyX),
-            KeyModifiers::default(),
-            false,
-        );
-
-        assert!(cmd.is_some(), "the key must still reach the editor");
-        assert_eq!(model.document().buffer.to_string(), "x");
-        assert!(model.ui.cursor_overlay.is_none());
-        assert!(
-            model.ui.hover_card.is_none(),
-            "hover_card must be cleared alongside cursor_overlay"
-        );
     }
 
     #[cfg(any(test, debug_assertions))]

@@ -37,7 +37,7 @@ is dispatched after the startup session is prepared.
 │  Msg::Image / Msg::Preview  - Image tabs, markdown/HTML preview         │
 │  Msg::Workspace(WorkspaceMsg) - File tree, sidebar operations           │
 │  Msg::Dock / Outline / Problems / Usages / Terminal - Dock panels       │
-│  Msg::Completion / Lsp / Formatting - Language tooling                  │
+│  Msg::Lsp / Formatting      - Language tooling                          │
 │  Msg::ContextMenu(ContextMenuMsg) - Right-click menus                   │
 └─────────────────────────────────────────────────────────────────────────┘
                                     │
@@ -54,10 +54,10 @@ is dispatched after the startup session is prepared.
 │    ├── csv.rs       → CsvMsg handlers (CSV operations)                   │
 │    ├── workspace.rs → WorkspaceMsg handlers (file tree)                  │
 │    ├── image.rs / preview.rs / dock.rs / outline.rs / problems.rs /      │
-│    │   usages.rs / terminal.rs / completion.rs / lsp.rs /                │
+│    │   usages.rs / terminal.rs / lsp.rs /                                │
 │    │   formatting.rs / context_menu.rs → one handler per Msg variant     │
-│    └── text_edits.rs → shared edit transactions (typing, completion,     │
-│                        Find, LSP TextEdit/WorkspaceEdit)                 │
+│    └── text_edits.rs → shared edit transactions (typing, Find,           │
+│                        LSP TextEdit/WorkspaceEdit)                       │
 └─────────────────────────────────────────────────────────────────────────┘
                                     │
                                     ▼
@@ -82,7 +82,7 @@ is dispatched after the startup session is prepared.
 │    │     ├── active_modal: Option<ModalState>                            │
 │    │     ├── find_bar: Option<FindReplaceState>                          │
 │    │     ├── hover: HoverRegion, focus: FocusTarget                      │
-│    │     ├── completion, hover_card, context_menu, signature_help        │
+│    │     ├── cursor_overlay, reference_list, context_menu                │
 │    │     └── cursor_visible: bool                                        │
 │    ├── dock_layout, terminal, outline_panel, problems_panel,             │
 │    │   usages_panel                (dock panels)                         │
@@ -100,8 +100,7 @@ is dispatched after the startup session is prepared.
 │      PrepareFileOpen / ResolveFilePolicy                                 │
 │  Cmd::ScheduleAutoSave / CancelAutoSave     - Auto-save timers          │
 │  Cmd::DebouncedSyntaxParse / RunSyntaxParse - Syntax worker             │
-│  Cmd::Lsp* / RunFormatter / RunFindSearch / - Language + search workers │
-│      WorkspaceSymbols / *Inline* / CompletePaths                         │
+│  Cmd::Lsp* / RunFormatter / RunFindSearch   - Language + search workers │
 │  Cmd::SpawnTerminal / CloseTerminal, dialogs, clipboard, config, Quit   │
 └─────────────────────────────────────────────────────────────────────────┘
                                     │
@@ -154,7 +153,7 @@ src/
 │   ├── input.rs         handle_key() - keyboard shortcuts → Msg
 │   ├── mouse.rs         Mouse handling
 │   ├── auto_save.rs, file_io.rs, file_watch.rs, configuration.rs
-│   ├── find_worker.rs, formatting.rs, lsp_slot.rs, inline_*.rs
+│   ├── find_worker.rs, formatting.rs, lsp_slot.rs
 │   └── webview.rs       Native preview webview
 │
 ├── view/
@@ -178,7 +177,7 @@ src/
 │   ├── status_bar.rs    StatusBar, segments, sync_status_bar()
 │   ├── ui.rs            UiState, ModalState, HoverRegion
 │   ├── workspace.rs     Workspace, FileTree, FileNode
-│   └── hover.rs, usages.rs, save.rs, file_io.rs, ghost_text.rs, ...
+│   └── usages.rs, save.rs, file_io.rs, ...
 │
 ├── update/
 │   ├── mod.rs           update() dispatcher with tracing
@@ -190,8 +189,8 @@ src/
 │   ├── syntax.rs        Syntax highlighting parse scheduling
 │   ├── csv.rs           CSV grid navigation, cell editing
 │   ├── workspace.rs     File tree operations, sidebar
-│   ├── text_edits.rs    Shared edit transactions (typing, completion, LSP edits)
-│   └── lsp.rs, completion.rs, terminal.rs, dock.rs, folding.rs, hover.rs,
+│   ├── text_edits.rs    Shared edit transactions (typing, Find, LSP edits)
+│   └── lsp.rs, terminal.rs, dock.rs, folding.rs,
 │       navigation.rs, preview.rs, image.rs, outline.rs, problems.rs, ...
 │
 ├── keymap/              Configurable keybindings system
@@ -212,7 +211,6 @@ src/
 │   └── folding.rs / selection.rs  Syntax-driven folds and selection
 │
 ├── lsp/                 Language server client, transport, sync
-├── completion/          Menu + inline completion (providers, sessions)
 ├── terminal/            PTY sessions, integrated terminal
 ├── panel/               Dock layout; panels/ has panel views
 ├── layout/              Chrome/editor layout algorithm and snapshots
@@ -306,7 +304,7 @@ render()
   │       ├─► Command palette / Goto line / Settings
   │       └─► Fuzzy file finder
   │
-  ├─► render_cursor_overlay_phase()     # Hover cards, completion menus
+  ├─► render_cursor_overlay_phase()     # Usages popup, context menu
   │
   └─► render_drop_overlay_phase()       # File drag-and-drop indicator
 ```
@@ -439,8 +437,7 @@ EditorArea
 │       ├── cursors: Vec<Cursor>             # Multi-cursor support
 │       ├── selections: Vec<Selection>
 │       ├── viewport: Viewport
-│       ├── folds: FoldState, soft_wrap: bool, wrap_cache: WrapCache
-│       └── ghost_text: GhostText            # Inline completion preview
+│       └── folds: FoldState, soft_wrap: bool, wrap_cache: WrapCache
 │
 └── documents: HashMap<DocumentId, Document>
     └── Document
@@ -484,8 +481,8 @@ ModalState (enum)
 │   ├── editable: EditableState<StringBuffer>  # Query input
 │   ├── matches: Vec<CommandMatch>           # Filtered, ranked commands
 │   ├── selected_index: usize                # List selection
-│   ├── active_tab: SearchTab                # Commands / Files / Symbols / All
-│   └── files: Option<FileFinderState>, symbols: WorkspaceSymbolsState
+│   ├── active_tab: SearchTab                # All / Commands / Files
+│   └── files: Option<FileFinderState>
 │
 ├── GotoLine(GotoLineState)                  # Cmd+L
 ├── FileFinder(FileFinderState)              # Fuzzy file finder
@@ -557,10 +554,9 @@ All three are handled in `src/runtime/app.rs` under `#[cfg(debug_assertions)]`.
 - **Supports**: 70+ tree-sitter grammars registered in `registry.rs` (Rust, JavaScript, Python, etc.)
 - **Integration**: Document stores `syntax_highlights`, renderer uses for colors; also drives folding, outline and syntax-aware selection
 
-### Language Tooling (`src/lsp/`, `src/completion/`, `src/runtime/formatting.rs`)
+### Language Tooling (`src/lsp/`, `src/runtime/formatting.rs`)
 
-- **LSP**: Client/transport per server, document sync, hover, definition, references, rename, code actions, diagnostics (Problems panel)
-- **Completion**: Menu completion (LSP, path, recency sources) and inline/ghost-text completion with its own worker
+- **LSP**: Client/transport per server, document sync, diagnostics (Problems panel), definition, references (Usages), rename
 - **Formatting**: LSP formatting or external formatter presets (`src/tooling/`)
 
 ### Dock Panels and Terminal (`src/panel/`, `src/panels/`, `src/terminal/`)

@@ -19,15 +19,15 @@ use winit::window::Icon;
 use winit::window::{CursorIcon, Window};
 
 use token::cli::{StartupConfig, StartupMode};
-use token::commands::{Cmd, Damage, DamageArea, ResolvePurpose};
+use token::commands::{Cmd, Damage, DamageArea};
 use token::fs_watcher::{FileSystemEvent, FileSystemWatcher};
 use token::keymap::{
     keystroke_from_winit, load_default_keymap, Command, KeyAction, KeyContext, Keymap,
 };
 use token::lsp::{self, client::ServerHandle, LspServerId, ServerState};
 use token::messages::{
-    AppMsg, CompletionMsg, DefinitionOutcome, EditorMsg, HoverOutcome, ImageMsg, LayoutMsg, LspMsg,
-    ModalMsg, Msg, ReferencesOutcome, SyntaxMsg, UiMsg, WorkspaceMsg,
+    AppMsg, DefinitionOutcome, EditorMsg, ImageMsg, LayoutMsg, LspMsg, ModalMsg, Msg,
+    ReferencesOutcome, SyntaxMsg, UiMsg, WorkspaceMsg,
 };
 use token::model::editor::Position;
 use token::model::{AppModel, JumpEntry};
@@ -39,15 +39,8 @@ use super::input::{
     is_terminal_dock_focused, is_usages_dock_focused, KeyModifiers, OptionKeyGesture,
 };
 use super::lsp_slot::{FeatureSlot, PendingRequest, RequestKey};
-#[path = "hover.rs"]
-mod hover;
-use hover::HoverDwell;
-#[path = "document_features.rs"]
-mod document_features;
 #[path = "references.rs"]
 mod references;
-#[path = "workspace_symbols.rs"]
-mod workspace_symbols;
 use super::mouse::{
     end_tab_drag, handle_mouse_press, handle_mouse_wheel_with_perf, make_mouse_event,
     update_hover_target, update_tab_drag, ClickTracker, DragState,
@@ -173,7 +166,7 @@ impl AppPreparation {
 /// Redirect config/theme/recent-files/command-history loading to a temp
 /// directory for the lifetime of the test binary, so `App::new()`-based
 /// tests never read the developer's real `~/.config/token-editor/`. Without
-/// this, a local `config.yaml` (e.g. `completion.enabled: false`, saved from
+/// this, a local `config.yaml` (e.g. `lsp.enabled: false`, saved from
 /// actually using the app) silently changes what hundreds of tests observe.
 ///
 /// `OnceLock::get_or_init` runs the closure for exactly one caller; every
@@ -277,9 +270,6 @@ pub struct App {
     last_scroll_frame: Option<Instant>,
     modifiers: ModifiersState,
     mouse_position: Option<(f64, f64)>,
-    /// A stable text target, not raw pointer coordinates.
-    hover_dwell: Option<HoverDwell>,
-    hover_hide_at: Option<Instant>,
     /// Carries sub-line trackpad scroll remainders between wheel events.
     scroll_accumulator: ScrollAccumulator,
     option_gesture: OptionKeyGesture,
@@ -289,7 +279,6 @@ pub struct App {
     file_io_tx: Option<super::file_io::FileWorker>,
     clipboard_worker: Option<super::clipboard::ClipboardWorker>,
     find_worker: Option<super::find_worker::FindWorker>,
-    path_worker: Option<super::path_completion::PathWorker>,
     perf: PerfStats,
     /// Channel to send parse requests to syntax worker
     syntax_tx: Sender<SyntaxWorkerRequest>,
@@ -328,12 +317,6 @@ pub struct App {
     automation_profile: Option<AutomationProfile>,
     /// `--wait` handoffs still waiting for their documents to close.
     document_waiters: Vec<DocumentWaiter>,
-    /// Only the focused pane can own an inline debounce/request.
-    inline_deadline: Option<(Instant, token::completion::inline::RequestSnapshot, bool)>,
-    inline_context: super::inline_context::InlineContextRing,
-    inline_retrieval: Option<super::inline_retrieval::RetrievalWorker>,
-    /// Requests for the completion worker thread.
-    inline_worker: super::inline_worker::InlineWorker,
     /// When this window last gained focus (process start until then);
     /// automation clients pick the most recently focused instance.
     focused_at: std::time::SystemTime,
@@ -396,59 +379,24 @@ const RESTART_BACKOFF_BASE_MS: u64 = 200;
 const RESTART_BACKOFF_MAX_MS: u64 = 5_000;
 
 /// UI-level abandonment timeout for `textDocument/definition` (design
-/// doc's "~30 s for definition/hover (cold rust-analyzer legitimately
+/// doc's "~30 s for definition (cold rust-analyzer legitimately
 /// exceeds 10 s)"). Not a server-side cancellation guarantee — the
 /// request is still marked abandoned and `$/cancelRequest` sent, but a
 /// late reply is simply consumed and discarded (same as supersession).
 const DEFINITION_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// UI-level abandonment timeout for `textDocument/hover` — same class as
-/// `DEFINITION_TIMEOUT` per the design doc.
-const HOVER_TIMEOUT: Duration = Duration::from_secs(30);
-
 /// UI-level abandonment timeout for `textDocument/references` — same
-/// class as `DEFINITION_TIMEOUT`/`HOVER_TIMEOUT`.
+/// class as `DEFINITION_TIMEOUT`.
 const REFERENCES_TIMEOUT: Duration = Duration::from_secs(30);
 
-/// UI-level abandonment timeout for `textDocument/completion`. Shorter
-/// than definition/hover's 30 s: a completion list arriving tens of
-/// seconds after typing is worse than none, and the menu degrades
-/// silently to words/snippets either way (completion never flashes a
-/// status transient).
-const COMPLETION_TIMEOUT: Duration = Duration::from_secs(10);
-/// Signature help is typing-driven like completion — same silent, short
-/// abandonment window.
-const SIGNATURE_HELP_TIMEOUT: Duration = Duration::from_secs(10);
 /// Rename is explicit and may touch the whole workspace — as patient as
 /// references.
 const RENAME_TIMEOUT: Duration = Duration::from_secs(30);
-/// Code actions are user-invoked with a popup waiting on them — a
-/// definition-class wait, but the "server did not answer" status makes a
-/// shorter window acceptable.
-const CODE_ACTIONS_TIMEOUT: Duration = Duration::from_secs(10);
 /// Explicit Format Document/Selection waits this long for the server.
 const FORMATTING_TIMEOUT: Duration = Duration::from_secs(10);
 /// A `format_on_save` request must not hold the save hostage — past this
 /// the file is written unformatted.
 const FORMAT_ON_SAVE_TIMEOUT: Duration = Duration::from_secs(2);
-
-/// UI-level abandonment timeout for a deferred accept's
-/// `completionItem/resolve` round trip. On expiry the accept applies with
-/// whatever the original item carried (auto-import edits are lost, but
-/// Enter still works).
-const RESOLVE_TIMEOUT: Duration = Duration::from_secs(3);
-
-/// Per-document debounce between "the menu selection changed" and the
-/// docs-purpose `completionItem/resolve` going out — arrowing through a
-/// list coalesces into one request for the row the user lands on.
-const RESOLVE_DEBOUNCE: Duration = Duration::from_millis(150);
-
-/// Per-document debounce between "the completion query changed" and the
-/// `textDocument/completion` request actually going out — typing-driven,
-/// unlike definition/hover's single-shot requests. Coalesces a burst of
-/// keystrokes into one request; flush-before-request still guarantees the
-/// server sees current text when it fires.
-const COMPLETION_DEBOUNCE: Duration = Duration::from_millis(120);
 
 /// Show Usages caps preparation and popup rows at this many unique locations.
 use token::model::usages::MAX_REFERENCE_LOCATIONS;
@@ -459,9 +407,6 @@ use token::model::usages::MAX_REFERENCE_LOCATIONS;
 /// design doc's Process Model (non-`Debug`/`Clone` handles must never
 /// reach `AppModel`, which the automation layer snapshots wholesale).
 struct LspManager {
-    sema_evals: HashMap<token::model::DocumentId, (u64, u64)>,
-    document_features: HashMap<RequestKey, document_features::PendingDocumentFeature>,
-    symbols: workspace_symbols::SymbolSearch,
     servers: HashMap<(LspServerId, PathBuf), ServerHandle>,
     detached_roots: Vec<PathBuf>,
     /// Crash count per `(server_id, root)` — keyed the same as `servers`
@@ -514,40 +459,16 @@ struct LspManager {
     /// `process_async_messages`'s interception pass and is swept for
     /// abandonment by `check_lsp_definition_deadlines`.
     definition: FeatureSlot<PendingDefinition>,
-    /// In-flight `textDocument/hover` requests, mirroring `definition`;
-    /// swept for abandonment by `check_lsp_hover_deadlines`.
-    hover: FeatureSlot<PendingHover>,
     /// In-flight `textDocument/references` (Show Usages / Find Usages)
-    /// requests, mirroring `hover`; swept for abandonment by
+    /// requests, mirroring `definition`; swept for abandonment by
     /// `check_lsp_references_deadlines`.
     references: FeatureSlot<PendingReferences>,
-    /// In-flight `textDocument/codeAction` requests, mirroring `references`.
-    code_actions: FeatureSlot<PendingCodeActions>,
-    /// In-flight `textDocument/completion` requests, mirroring
-    /// `references`; swept for abandonment by
-    /// `check_lsp_completion_deadlines` (silently — completion never
-    /// flashes a status transient).
-    completion: FeatureSlot<PendingCompletion>,
-    /// In-flight `textDocument/signatureHelp` requests, mirroring
-    /// `completion` (silent sweep).
-    signature_help: FeatureSlot<PendingSignatureHelp>,
     /// In-flight `textDocument/prepareRename` requests.
     prepare_rename: FeatureSlot<PendingPrepareRename>,
     /// In-flight `textDocument/rename` requests.
     rename: FeatureSlot<PendingRename>,
     /// In-flight `textDocument/formatting` / `rangeFormatting` requests.
     formatting: FeatureSlot<PendingFormatting>,
-    /// In-flight `completionItem/resolve` requests; swept by
-    /// `check_lsp_resolve_deadlines`, which emits an empty
-    /// `CompletionItemResolved` for `Accept`-purpose ones so the blocked
-    /// accept applies anyway (`Docs`-purpose ones just drop).
-    resolve: FeatureSlot<PendingResolve>,
-    /// Completion requests waiting out `COMPLETION_DEBOUNCE`, keyed by
-    /// document. Fired by `check_lsp_completion_debounces`.
-    completion_debounces: HashMap<token::model::editor_area::DocumentId, ScheduledCompletion>,
-    /// Docs-purpose resolves waiting out `RESOLVE_DEBOUNCE`, keyed by
-    /// document. Fired by `check_lsp_resolve_debounces`.
-    resolve_debounces: HashMap<token::model::editor_area::DocumentId, ScheduledResolve>,
     /// `(server_id, root)` pairs whose spawn attempt already reported
     /// `ServerState::Missing` — `ensure_lsp_server` skips these outright
     /// (design doc's "one-time transient, no error spam"). Without this,
@@ -576,35 +497,6 @@ struct PendingDefinition {
 }
 
 impl PendingRequest for PendingDefinition {
-    fn document_id(&self) -> token::model::editor_area::DocumentId {
-        self.document_id
-    }
-}
-
-/// What `LspManager` needs to turn a `textDocument/hover` response into
-/// `LspMsg::HoverResolved` — mirrors `PendingDefinition`.
-struct PendingHover {
-    document_id: token::model::editor_area::DocumentId,
-    revision: u64,
-    cursor: token::model::editor::Position,
-}
-
-impl PendingRequest for PendingHover {
-    fn document_id(&self) -> token::model::editor_area::DocumentId {
-        self.document_id
-    }
-}
-
-/// What `LspManager` needs to turn a `textDocument/signatureHelp`
-/// response into `LspMsg::SignatureHelpResolved` — same shape as
-/// `PendingHover`.
-struct PendingSignatureHelp {
-    document_id: token::model::editor_area::DocumentId,
-    revision: u64,
-    cursor: token::model::editor::Position,
-}
-
-impl PendingRequest for PendingSignatureHelp {
     fn document_id(&self) -> token::model::editor_area::DocumentId {
         self.document_id
     }
@@ -676,7 +568,7 @@ impl PendingFormatting {
 }
 
 /// What `LspManager` needs to turn a `textDocument/references` response
-/// into `LspMsg::ReferencesResolved` — same shape as `PendingHover`.
+/// into `LspMsg::ReferencesResolved`.
 struct PendingReferences {
     target: token::model::usages::ReferencesTarget,
     document_id: token::model::editor_area::DocumentId,
@@ -691,96 +583,8 @@ impl PendingRequest for PendingReferences {
     }
 }
 
-/// What `LspManager` needs to turn a `textDocument/codeAction` response
-/// into `LspMsg::CodeActionsResolved` — same shape as `PendingReferences`.
-struct PendingCodeActions {
-    document_id: token::model::editor_area::DocumentId,
-    revision: u64,
-    cursor: token::model::editor::Position,
-}
-
-impl PendingRequest for PendingCodeActions {
-    fn document_id(&self) -> token::model::editor_area::DocumentId {
-        self.document_id
-    }
-}
-
-impl PendingCodeActions {
-    fn resolved(
-        self,
-        actions: Vec<token::model::CodeActionItem>,
-        outcome: ReferencesOutcome,
-    ) -> Msg {
-        Msg::Lsp(LspMsg::CodeActionsResolved {
-            document_id: self.document_id,
-            revision: self.revision,
-            cursor: self.cursor,
-            actions,
-            outcome,
-        })
-    }
-}
-
-/// What `LspManager` needs to turn a `textDocument/completion` response
-/// into `LspMsg::CompletionResolved` — mirrors `PendingHover` minus the
-/// cursor (the menu's own query/revision guards do the rest update-side).
-struct PendingCompletion {
-    document_id: token::model::editor_area::DocumentId,
-    session: token::completion::session::SessionId,
-    position: lsp_types::Position,
-    revision: u64,
-}
-
-impl PendingRequest for PendingCompletion {
-    fn document_id(&self) -> token::model::editor_area::DocumentId {
-        self.document_id
-    }
-}
-
-/// What `LspManager` needs to turn a `completionItem/resolve` response
-/// into `LspMsg::CompletionItemResolved` — the deferred accept's context.
-/// Candidate identity survives row filtering/reordering update-side.
-struct PendingResolve {
-    document_id: token::model::editor_area::DocumentId,
-    revision: u64,
-    candidate: token::completion::session::CandidateId,
-    purpose: ResolvePurpose,
-}
-
-impl PendingRequest for PendingResolve {
-    fn document_id(&self) -> token::model::editor_area::DocumentId {
-        self.document_id
-    }
-}
-
-/// A completion request waiting out `COMPLETION_DEBOUNCE`, armed by
-/// `Cmd::LspScheduleCompletion`. Re-arming the same document resets the
-/// deadline (a keystroke burst coalesces into one request); dismissal
-/// drops it (`Cmd::LspCancelCompletion`).
-struct ScheduledCompletion {
-    session: token::completion::session::SessionId,
-    position: lsp_types::Position,
-    revision: u64,
-    trigger_character: Option<String>,
-    deadline: Instant,
-}
-
-/// A docs-purpose resolve waiting out `RESOLVE_DEBOUNCE`, armed by
-/// `Cmd::LspScheduleResolve` — same lifecycle as `ScheduledCompletion`.
-struct ScheduledResolve {
-    revision: u64,
-    server_id: LspServerId,
-    root: PathBuf,
-    raw_item: std::sync::Arc<lsp_types::CompletionItem>,
-    candidate: token::completion::session::CandidateId,
-    deadline: Instant,
-}
-
 /// Why `send_lsp_feature_request` couldn't put a request on the wire — the
-/// caller maps this to its own outcome enum. `NoServer` and `Unsupported`
-/// happen to map to the same outcome (`NotSupported`) for both definition
-/// and hover today, but stay distinct here since a future feature might
-/// tell them apart.
+/// caller maps this to its own outcome enum.
 enum FeatureGateError {
     NoServer,
     NotReady,
@@ -788,7 +592,7 @@ enum FeatureGateError {
 }
 
 /// Static description of one position-based LSP feature (definition,
-/// hover, references, completion): the method, the capability gate, and
+/// references, rename, formatting): the method, the capability gate, and
 /// which slot owns its bookkeeping. Implemented via the `lsp_feature!`
 /// macro below.
 trait LspFeature: PendingRequest + Sized {
@@ -804,14 +608,7 @@ trait LspFeature: PendingRequest + Sized {
 /// feature, kept out of `LspFeature` so the mechanical parts stay
 /// macro-generated. Both are functions on the *consumed* pending payload
 /// rather than data: definition needs its captured jump-history `origin`
-/// for the failure message, hover needs the cursor, and completion is
-/// silent on every failure (`None`) — a "not supported" transient
-/// flashing on each keystroke in an unsynced buffer would be noise.
-///
-/// `completionItem/resolve` is intentionally NOT covered by either
-/// trait: it isn't position-based (no `send_lsp_feature_request` gating)
-/// and its sweep is not silent — a blocked accept must unblock. It stays
-/// bespoke.
+/// for the failure message.
 trait LspOutcomePolicy: Sized {
     /// Message emitted when the request never reached the server, if the
     /// feature surfaces failures at all. Must not read the payload's
@@ -844,12 +641,6 @@ lsp_feature!(
     definition,
     lsp::client::supports_definition
 );
-lsp_feature!(
-    PendingHover,
-    "textDocument/hover",
-    hover,
-    lsp::client::supports_hover
-);
 // References always sends `context.includeDeclaration: true`.
 lsp_feature!(
     PendingReferences,
@@ -857,42 +648,6 @@ lsp_feature!(
     references,
     lsp::client::supports_references
 );
-lsp_feature!(
-    PendingCompletion,
-    "textDocument/completion",
-    completion,
-    lsp::client::supports_completion
-);
-lsp_feature!(
-    PendingCodeActions,
-    "textDocument/codeAction",
-    code_actions,
-    lsp::client::supports_code_action
-);
-
-impl LspOutcomePolicy for PendingCodeActions {
-    fn on_gate_error(self, err: FeatureGateError) -> Option<Msg> {
-        let outcome = match err {
-            FeatureGateError::NoServer | FeatureGateError::Unsupported => {
-                ReferencesOutcome::NotSupported
-            }
-            FeatureGateError::NotReady => ReferencesOutcome::StillIndexing,
-        };
-        Some(self.resolved(Vec::new(), outcome))
-    }
-
-    fn on_timeout(self) -> Option<Msg> {
-        Some(self.resolved(Vec::new(), ReferencesOutcome::NoResult))
-    }
-}
-
-lsp_feature!(
-    PendingSignatureHelp,
-    "textDocument/signatureHelp",
-    signature_help,
-    lsp::client::supports_signature_help
-);
-
 lsp_feature!(
     PendingPrepareRename,
     "textDocument/prepareRename",
@@ -947,18 +702,6 @@ impl LspOutcomePolicy for PendingFormatting {
     }
 }
 
-impl LspOutcomePolicy for PendingSignatureHelp {
-    /// Silent like completion: a float that simply doesn't appear is the
-    /// right failure mode for a typing-driven request.
-    fn on_gate_error(self, _err: FeatureGateError) -> Option<Msg> {
-        None
-    }
-
-    fn on_timeout(self) -> Option<Msg> {
-        None
-    }
-}
-
 impl LspOutcomePolicy for PendingDefinition {
     fn on_gate_error(self, err: FeatureGateError) -> Option<Msg> {
         let outcome = match err {
@@ -981,35 +724,6 @@ impl LspOutcomePolicy for PendingDefinition {
             revision: self.revision,
             origin: self.origin,
             outcome: DefinitionOutcome::NoResult,
-        }))
-    }
-}
-
-impl LspOutcomePolicy for PendingHover {
-    fn on_gate_error(self, err: FeatureGateError) -> Option<Msg> {
-        let outcome = match err {
-            FeatureGateError::NoServer | FeatureGateError::Unsupported => {
-                HoverOutcome::NotSupported
-            }
-            FeatureGateError::NotReady => HoverOutcome::StillIndexing,
-        };
-        Some(Msg::Lsp(LspMsg::HoverResolved {
-            document_id: self.document_id,
-            revision: self.revision,
-            cursor: self.cursor,
-            outcome,
-        }))
-    }
-
-    fn on_timeout(self) -> Option<Msg> {
-        // `HoverOutcome` has no "no result" variant distinct from
-        // `Content(None)` — an abandoned request resolves the same way a
-        // fast `null` reply would have.
-        Some(Msg::Lsp(LspMsg::HoverResolved {
-            document_id: self.document_id,
-            revision: self.revision,
-            cursor: self.cursor,
-            outcome: HoverOutcome::Content(None),
         }))
     }
 }
@@ -1044,18 +758,6 @@ impl LspOutcomePolicy for PendingReferences {
     }
 }
 
-impl LspOutcomePolicy for PendingCompletion {
-    /// Completion degrades silently to the menu's offline items — never a
-    /// status transient, on gate failure or timeout alike.
-    fn on_gate_error(self, _err: FeatureGateError) -> Option<Msg> {
-        None
-    }
-
-    fn on_timeout(self) -> Option<Msg> {
-        None
-    }
-}
-
 /// What `LspManager` remembers about a `didOpen`'d document — enough to
 /// send `didChange`/`didSave`/`didClose` without touching the model, and
 /// to re-`didOpen` it against a freshly restarted server.
@@ -1071,9 +773,6 @@ struct OpenDocState {
 impl LspManager {
     fn new() -> Self {
         Self {
-            sema_evals: HashMap::new(),
-            document_features: HashMap::new(),
-            symbols: workspace_symbols::SymbolSearch::default(),
             servers: HashMap::new(),
             detached_roots: Vec::new(),
             restart_attempts: HashMap::new(),
@@ -1085,17 +784,10 @@ impl LspManager {
             diagnostics: HashMap::new(),
             diagnostics_versions: HashMap::new(),
             definition: FeatureSlot::new(DEFINITION_TIMEOUT),
-            hover: FeatureSlot::new(HOVER_TIMEOUT),
             references: FeatureSlot::new(REFERENCES_TIMEOUT),
-            code_actions: FeatureSlot::new(CODE_ACTIONS_TIMEOUT),
-            completion: FeatureSlot::new(COMPLETION_TIMEOUT),
-            signature_help: FeatureSlot::new(SIGNATURE_HELP_TIMEOUT),
             prepare_rename: FeatureSlot::new(RENAME_TIMEOUT),
             rename: FeatureSlot::new(RENAME_TIMEOUT),
             formatting: FeatureSlot::new(FORMATTING_TIMEOUT),
-            resolve: FeatureSlot::new(RESOLVE_TIMEOUT),
-            completion_debounces: HashMap::new(),
-            resolve_debounces: HashMap::new(),
             missing_servers: std::collections::HashSet::new(),
         }
     }
@@ -1137,9 +829,6 @@ impl App {
                     let _ = proxy.send_event(());
                 }) as std::sync::Arc<dyn Fn() + Send + Sync>
             });
-        // Spawn the inline-suggestion worker (autocomplete.md Phase 2).
-        let inline_worker =
-            super::inline_worker::InlineWorker::start(msg_tx.clone(), automation_proxy.clone());
         // Spawn syntax highlighting worker thread
         let (syntax_tx, syntax_rx) = mpsc::channel::<SyntaxWorkerRequest>();
         {
@@ -1168,8 +857,6 @@ impl App {
             last_scroll_frame: None,
             modifiers: ModifiersState::empty(),
             mouse_position: None,
-            hover_dwell: None,
-            hover_hide_at: None,
             scroll_accumulator: ScrollAccumulator::default(),
             option_gesture: OptionKeyGesture::default(),
             drag: DragState::default(),
@@ -1178,7 +865,6 @@ impl App {
             file_io_tx: None,
             clipboard_worker: None,
             find_worker: None,
-            path_worker: None,
             perf: PerfStats::default(),
             syntax_tx,
             fs_watcher: None,
@@ -1200,10 +886,6 @@ impl App {
             automation_tx,
             automation_profile: None,
             document_waiters: Vec::new(),
-            inline_deadline: None,
-            inline_context: super::inline_context::InlineContextRing::default(),
-            inline_retrieval: None,
-            inline_worker,
             focused_at: std::time::SystemTime::now(),
             syntax_scheduled: HashMap::new(),
             syntax_present_pending: Vec::new(),
@@ -1476,21 +1158,6 @@ impl App {
     }
 
     fn handle_event(&mut self, event: &WindowEvent) -> Option<Cmd> {
-        let dismissal = self.prepare_hover_event(event);
-        // Escape dismisses documentation without also reaching an editor action.
-        if dismissal.is_some()
-            && matches!(event, WindowEvent::KeyboardInput { event, .. } if event.logical_key == Key::Named(NamedKey::Escape))
-        {
-            return dismissal;
-        }
-        let result = self.handle_event_inner(event);
-        match (dismissal, result) {
-            (Some(a), Some(b)) => Some(Cmd::Batch(vec![a, b])),
-            (a, b) => a.or(b),
-        }
-    }
-
-    fn handle_event_inner(&mut self, event: &WindowEvent) -> Option<Cmd> {
         match event {
             // Titlebar/OS close and Quit use the same unsaved-change guard.
             WindowEvent::CloseRequested => update(&mut self.model, Msg::App(AppMsg::Quit)),
@@ -1520,11 +1187,7 @@ impl App {
                 if *focused {
                     self.focused_at = std::time::SystemTime::now();
                 }
-                // Window focus loss dismisses the completion popup — the
-                // documented autocomplete.md gap. The popup claims
-                // Up/Down/Enter/Tab pre-keymap, so leaving it open while
-                // another app has focus leaves dead keys behind; the user's
-                // next interaction with a refocused editor reopens it.
+                // Window focus loss ends every pointer capture and drag.
                 if !focused {
                     self.model.cancel_scroll_animations();
                     self.drag.end();
@@ -1540,17 +1203,7 @@ impl App {
                     self.model.terminal.selection_drag = None;
                     self.model.terminal.hovered_link = None;
                     self.modifiers = ModifiersState::empty();
-                    let mut commands = Vec::new();
-                    commands.extend(update(&mut self.model, Msg::Ui(UiMsg::ScrollbarDragEnd)));
-                    commands.extend(update(
-                        &mut self.model,
-                        Msg::Completion(CompletionMsg::Dismiss),
-                    ));
-                    commands.extend(update(
-                        &mut self.model,
-                        Msg::Completion(CompletionMsg::DismissInline),
-                    ));
-                    (!commands.is_empty()).then_some(Cmd::Batch(commands))
+                    update(&mut self.model, Msg::Ui(UiMsg::ScrollbarDragEnd))
                 } else {
                     update(&mut self.model, Msg::App(AppMsg::FilesChanged(Vec::new())))
                 }
@@ -1677,9 +1330,8 @@ impl App {
                         logo,
                     );
 
-                    // Non-completion cursor overlays retain their specialized
-                    // imperative routing. Completion falls through to named,
-                    // conditional keymap actions so user overrides are honored.
+                    // The usages popup and context menu route keys imperatively,
+                    // ahead of the keymap.
                     if self.model.ui.cursor_overlay.is_some() {
                         if let Some(cmd) = handle_cursor_overlay_key(
                             &mut self.model,
@@ -1734,12 +1386,7 @@ impl App {
             }
             WindowEvent::CursorMoved { position, .. } => {
                 self.mouse_position = Some((position.x, position.y));
-                let mut hover_changed = self.update_cursor_icon(position.x, position.y);
-                if let Some(cmd) = self.update_hover_dwell() {
-                    hover_changed |= cmd.needs_redraw();
-                    self.pending_damage.merge(cmd.damage());
-                    self.process_cmd(cmd);
-                }
+                let hover_changed = self.update_cursor_icon(position.x, position.y);
 
                 // A modal being open doesn't rule out a drag that started
                 // before it opened (splitter/scrollbar/etc.), so those
@@ -2104,10 +1751,7 @@ impl App {
 
                 // End scrollbar drag if active
                 if self.model.ui.scrollbar_drag.is_some() {
-                    let redraw = update(&mut self.model, Msg::Ui(UiMsg::ScrollbarDragEnd));
-                    // A documentation drag can end outside the card without
-                    // another mouse move. Resume its normal dismissal grace period.
-                    return self.update_hover_dwell().or(redraw);
+                    return update(&mut self.model, Msg::Ui(UiMsg::ScrollbarDragEnd));
                 }
 
                 // End sidebar resize drag if active
@@ -2208,25 +1852,12 @@ impl App {
                     animated: matches!(delta, winit::event::MouseScrollDelta::LineDelta(..)),
                 };
 
-                if let Some(renderer) = &mut self.renderer {
-                    let mut painter = renderer.text_painter();
-                    let mut measure = token::layout::PainterMeasure::new(&mut painter);
-                    handle_mouse_wheel_with_perf(
-                        &mut self.model,
-                        self.mouse_position,
-                        scroll,
-                        Some(&mut measure),
-                        Some(&self.perf),
-                    )
-                } else {
-                    handle_mouse_wheel_with_perf(
-                        &mut self.model,
-                        self.mouse_position,
-                        scroll,
-                        None,
-                        Some(&self.perf),
-                    )
-                }
+                handle_mouse_wheel_with_perf(
+                    &mut self.model,
+                    self.mouse_position,
+                    scroll,
+                    Some(&self.perf),
+                )
             }
             WindowEvent::DroppedFile(path) => {
                 // Clear hover state first
@@ -2602,13 +2233,9 @@ impl App {
     }
 
     fn process_cmd(&mut self, cmd: Cmd) {
-        self.sync_inline_provider();
         #[cfg(target_os = "macos")]
         super::macos_menu::set_shortcut_capture(matches!(&self.model.ui.active_modal,
             Some(token::model::ModalState::Settings(state)) if state.keymap.capture.is_some()));
-        // Observe intermediate tab/edit states even when one event-loop turn
-        // dispatches several commands (including automation batches).
-        self.inline_context.observe(&self.model, Instant::now());
         match cmd {
             Cmd::ChooseSettingsFile {
                 session,
@@ -2668,65 +2295,6 @@ impl App {
             }
             Cmd::PrepareKeymap { session, save } => {
                 self.enqueue_file_job(super::file_io::FileJob::Keymap { session, save })
-            }
-            Cmd::PageDocumentation { forward } => {
-                let viewport = self.renderer.as_mut().and_then(|renderer| {
-                    let mut painter = renderer.text_painter();
-                    let mut measure = token::layout::PainterMeasure::new(&mut painter);
-                    token::view::modal::with_cursor_overlay_spec(&self.model, |spec| {
-                        token::view::overlay_surface::layout_measured(
-                            spec,
-                            self.model.window_size.0 as usize,
-                            self.model.window_size.1 as usize,
-                            self.model.metrics.scale_factor,
-                            &mut measure,
-                        )
-                        .docs_viewport
-                    })
-                    .flatten()
-                });
-                if let Some(viewport) = viewport {
-                    let lines = if forward {
-                        viewport.visible as isize
-                    } else {
-                        -(viewport.visible as isize)
-                    };
-                    let scroll = viewport.scrolled(lines);
-                    let cmd = update(
-                        &mut self.model,
-                        Msg::Ui(UiMsg::DocumentationScrolled(scroll)),
-                    );
-                    if let Some(cmd) = cmd {
-                        self.process_cmd(cmd);
-                    }
-                }
-            }
-            Cmd::CompletePaths(request) => {
-                if self.path_worker.is_none() {
-                    match super::path_completion::start(
-                        self.msg_tx.clone(),
-                        self.worker_wake.clone(),
-                    ) {
-                        Ok(worker) => self.path_worker = Some(worker),
-                        Err(error) => {
-                            let _ = self.msg_tx.send(Msg::Completion(
-                                token::messages::CompletionMsg::PathsReady {
-                                    request,
-                                    result: Err(error.to_string()),
-                                },
-                            ));
-                            return;
-                        }
-                    }
-                }
-                if let Some(worker) = &self.path_worker {
-                    worker.submit(request);
-                }
-            }
-            Cmd::CancelPathCompletion => {
-                if let Some(worker) = &self.path_worker {
-                    worker.cancel();
-                }
             }
             Cmd::RunFindSearch(request) => {
                 if self.find_worker.is_none() {
@@ -2869,9 +2437,6 @@ impl App {
                         tracing::warn!("Failed to save command history: {}", e);
                     }
                 });
-            }
-            Cmd::RecordInlineUsage(event) => {
-                self.enqueue_file_job(super::file_io::FileJob::InlineUsage(event));
             }
             Cmd::CopyToClipboard(text) => {
                 self.enqueue_clipboard(super::clipboard::Request::Copy(text));
@@ -3254,36 +2819,6 @@ impl App {
             } => {
                 self.request_lsp_definition(document_id, position, revision, origin);
             }
-            Cmd::LspRequestHover {
-                document_id,
-                position,
-                cursor,
-                revision,
-            } => {
-                self.request_lsp_hover(document_id, position, cursor, revision);
-            }
-            Cmd::LspCancelHover { document_id } => {
-                if let Some(key) = self.lsp.hover.supersede(document_id) {
-                    self.cancel_lsp_request(&key);
-                }
-            }
-            Cmd::LspRequestSignatureHelp {
-                document_id,
-                position,
-                cursor,
-                revision,
-                trigger,
-                is_retrigger,
-            } => {
-                self.request_lsp_signature_help(
-                    document_id,
-                    position,
-                    cursor,
-                    revision,
-                    trigger,
-                    is_retrigger,
-                );
-            }
             Cmd::LspRequestPrepareRename {
                 document_id,
                 position,
@@ -3351,7 +2886,6 @@ impl App {
                 self.formatters.remove(&document_id);
                 self.request_lsp_formatting(document_id, revision, range, options, save);
             }
-            Cmd::WorkspaceSymbols(request) => self.set_workspace_symbol_query(request),
             Cmd::LspRequestReferences {
                 target,
                 document_id,
@@ -3360,164 +2894,6 @@ impl App {
                 revision,
             } => {
                 self.request_lsp_references(document_id, position, cursor, revision, target);
-            }
-            Cmd::LspRequestCodeActions {
-                document_id,
-                position,
-                range,
-                cursor,
-                revision,
-                diagnostics,
-            } => {
-                self.gated_lsp_request::<PendingCodeActions>(
-                    document_id,
-                    Some(position),
-                    Some(serde_json::json!({
-                        "range": range,
-                        "context": { "diagnostics": diagnostics, "triggerKind": 1 },
-                    })),
-                    |_| PendingCodeActions {
-                        document_id,
-                        revision,
-                        cursor,
-                    },
-                );
-            }
-            Cmd::LspExecuteCommand {
-                document_id,
-                command,
-                arguments,
-            } => {
-                self.execute_lsp_command(document_id, command, arguments);
-            }
-            Cmd::LspScheduleCompletion {
-                document_id,
-                session,
-                position,
-                revision,
-                trigger_character,
-            } => {
-                // Re-arming resets the deadline: a keystroke burst
-                // coalesces into one request fired after the last char.
-                self.lsp.completion_debounces.insert(
-                    document_id,
-                    ScheduledCompletion {
-                        session,
-                        position,
-                        revision,
-                        trigger_character,
-                        deadline: Instant::now() + COMPLETION_DEBOUNCE,
-                    },
-                );
-            }
-            Cmd::ScheduleInlineRequest {
-                snapshot,
-                delay_ms,
-                explicit,
-            } => {
-                self.inline_deadline = Some((
-                    Instant::now() + Duration::from_millis(delay_ms),
-                    snapshot,
-                    explicit,
-                ));
-            }
-            Cmd::PrepareInlineRequest(mut request) => {
-                if matches!(
-                    request.provider.context,
-                    token::completion::recency::ContextStrategy::WorkspaceRetrieval { .. }
-                ) {
-                    if self.inline_retrieval.is_none() {
-                        match super::inline_retrieval::start(
-                            self.msg_tx.clone(),
-                            self.worker_wake.clone(),
-                        ) {
-                            Ok(worker) => self.inline_retrieval = Some(worker),
-                            Err(_) => {
-                                let _ = self.msg_tx.send(Msg::Completion(
-                                    token::messages::CompletionMsg::InlineFailed {
-                                        snapshot: request.request.snapshot,
-                                        error: "Could not start workspace context worker".into(),
-                                    },
-                                ));
-                                return;
-                            }
-                        }
-                    }
-                    if let Some(worker) = &self.inline_retrieval {
-                        worker.submit(super::inline_retrieval::RetrievalJob::capture(
-                            &self.model,
-                            request,
-                        ));
-                    }
-                } else {
-                    self.inline_retrieval = None;
-                    self.inline_context
-                        .attach(&self.model, &mut request, Instant::now());
-                    self.process_cmd(Cmd::RunInlineRequest(request));
-                }
-            }
-            Cmd::RunInlineRequest(request) => {
-                if !self.inline_worker.submit(request) {
-                    tracing::warn!("inline suggestion worker is gone");
-                    self.model.ui.completion.inline_in_flight = false;
-                    self.model.ui.completion.inline_session = None;
-                }
-            }
-            Cmd::CancelInlineRequest => {
-                self.inline_deadline = None;
-                self.inline_worker.cancel();
-                if let Some(worker) = &self.inline_retrieval {
-                    worker.cancel();
-                }
-            }
-            Cmd::LspCancelCompletion { document_id } => {
-                // Drop the pending debounce and supersede any in-flight
-                // request (its late reply is consumed and discarded by the
-                // interception pass; the menu it was for is gone).
-                self.lsp.completion_debounces.remove(&document_id);
-                self.lsp.resolve_debounces.remove(&document_id);
-                if let Some(old_key) = self.lsp.completion.supersede(document_id) {
-                    self.cancel_lsp_request(&old_key);
-                }
-            }
-            Cmd::LspResolveCompletionItem {
-                document_id,
-                revision,
-                server_id,
-                root,
-                raw_item,
-                candidate,
-                purpose,
-            } => {
-                self.request_lsp_resolve(
-                    document_id,
-                    revision,
-                    server_id,
-                    root,
-                    raw_item,
-                    candidate,
-                    purpose,
-                );
-            }
-            Cmd::LspScheduleResolve {
-                document_id,
-                revision,
-                server_id,
-                root,
-                raw_item,
-                candidate,
-            } => {
-                self.lsp.resolve_debounces.insert(
-                    document_id,
-                    ScheduledResolve {
-                        revision,
-                        server_id,
-                        root,
-                        raw_item,
-                        candidate,
-                        deadline: Instant::now() + RESOLVE_DEBOUNCE,
-                    },
-                );
             }
             Cmd::LspDidOpenOnServer {
                 document_id,
@@ -3542,21 +2918,6 @@ impl App {
                     self.teardown_all_lsp_servers();
                 }
             }
-            Cmd::LspRespondToServer {
-                server_id,
-                root,
-                request_id,
-                result,
-            } => {
-                if let Some(handle) = self.lsp.servers.get(&(server_id, root)) {
-                    let _ = handle
-                        .outbound_tx
-                        .send(lsp::client::WorkerCmd::ReplyToServer {
-                            id: request_id,
-                            result: Ok(result),
-                        });
-                }
-            }
             Cmd::LspSetServerEnabled { server_id, .. } => {
                 self.reconfigure_lsp_server(&server_id);
             }
@@ -3565,7 +2926,6 @@ impl App {
             // Application Commands
             // =====================================================================
             Cmd::Quit => {
-                self.process_automation_msg(Msg::Completion(CompletionMsg::DismissInline));
                 // No quit-time teardown existed anywhere in the runtime
                 // before this (not even for PTY children); this is the
                 // first one. Runs the design doc's shutdown sequence per
@@ -3590,16 +2950,9 @@ impl App {
             messages.push(msg);
         }
         messages = self.intercept_definition_replies(messages);
-        messages = self.intercept_workspace_symbols(messages);
-        messages = self.intercept_document_features(messages);
-        messages = self.intercept_hover_replies(messages);
-        messages = self.intercept_signature_help_replies(messages);
         messages = self.intercept_rename_replies(messages);
         messages = self.intercept_formatting_replies(messages);
         messages = self.intercept_references_replies(messages);
-        messages = self.intercept_code_action_replies(messages);
-        messages = self.intercept_completion_replies(messages);
-        messages = self.intercept_resolve_replies(messages);
         // Coalesce successive `publishDiagnostics` for the same URI within
         // this drain, newest wins — each publish is a full replacement, so
         // dropping the superseded ones here converges on the same end
@@ -3653,14 +3006,6 @@ impl App {
         for mut msg in messages {
             self.webview_manager.reconcile(&self.model);
             super::file_io::reject_stale_preview_reply(&mut msg);
-            let saved_document = match &msg {
-                Msg::App(AppMsg::SaveCompleted {
-                    target,
-                    result: Ok(()),
-                    ..
-                }) => Some(target.document_id),
-                _ => None,
-            };
             if let Msg::Lsp(LspMsg::DiagnosticsPublished {
                 ref uri,
                 version,
@@ -3725,10 +3070,6 @@ impl App {
             if let Some((server_id, generation)) = lsp_exited {
                 self.handle_lsp_server_exited(&server_id, generation);
             }
-            if let Some(document) = saved_document {
-                self.inline_context
-                    .saved(&self.model, document, Instant::now());
-            }
             if let Some((server_id, root)) = lsp_ready {
                 self.lsp
                     .restart_attempts
@@ -3743,16 +3084,6 @@ impl App {
                     // re-`didOpen` them (design doc's "after any restart"
                     // rule).
                     self.resync_open_documents(&server_id, &root);
-                }
-                let documents: Vec<_> = self
-                    .lsp
-                    .open_documents
-                    .iter()
-                    .filter(|(_, open)| open.server_id == server_id && open.root == root)
-                    .map(|(&id, _)| id)
-                    .collect();
-                for document in documents {
-                    self.request_document_features(document);
                 }
             }
             if let Some((document_id, revision, timing, apply_started)) = syntax_completion {
@@ -3857,80 +3188,6 @@ impl App {
             .collect()
     }
 
-    // Same interception for `textDocument/hover` replies, mirroring
-    // the definition pass above.
-    fn intercept_hover_replies(&mut self, messages: Vec<Msg>) -> Vec<Msg> {
-        messages
-            .into_iter()
-            .filter_map(|msg| {
-                let Msg::Lsp(LspMsg::HoverResponseFromServer {
-                    server_id,
-                    root,
-                    request_id,
-                    content,
-                    abandoned,
-                }) = msg
-                else {
-                    return Some(msg);
-                };
-                let key = (server_id, root, request_id);
-                let pending = self.lsp.hover.take_response(&key)?;
-                if abandoned {
-                    return None;
-                }
-                // A null/empty hover reply while the server is still
-                // `Starting`/`Indexing` means it hasn't finished analyzing
-                // yet, not that there's genuinely nothing to show (design
-                // doc lines 101/212) — mirrors the definition arm above.
-                let outcome = if content.is_some() || !self.is_lsp_indexing(&key.0) {
-                    HoverOutcome::Content(content)
-                } else {
-                    HoverOutcome::StillIndexing
-                };
-                Some(Msg::Lsp(LspMsg::HoverResolved {
-                    document_id: pending.document_id,
-                    revision: pending.revision,
-                    cursor: pending.cursor,
-                    outcome,
-                }))
-            })
-            .collect()
-    }
-
-    // Same interception for `textDocument/signatureHelp` replies; the
-    // flattening to `SignatureHelpState` happens here so `update()` stays
-    // cheap.
-    fn intercept_signature_help_replies(&mut self, messages: Vec<Msg>) -> Vec<Msg> {
-        messages
-            .into_iter()
-            .filter_map(|msg| {
-                let Msg::Lsp(LspMsg::SignatureHelpResponseFromServer {
-                    server_id,
-                    root,
-                    request_id,
-                    help,
-                    abandoned,
-                }) = msg
-                else {
-                    return Some(msg);
-                };
-                let pending = self
-                    .lsp
-                    .signature_help
-                    .take_response(&(server_id, root, request_id))?;
-                if abandoned {
-                    return None;
-                }
-                Some(Msg::Lsp(LspMsg::SignatureHelpResolved {
-                    document_id: pending.document_id,
-                    revision: pending.revision,
-                    cursor: pending.cursor,
-                    help: help.and_then(|h| lsp::client::signature_help_state(&h)),
-                }))
-            })
-            .collect()
-    }
-
     // Same interception for `textDocument/prepareRename` and
     // `textDocument/rename` replies; a `Range` placeholder is read from the
     // document buffer here so `update()` stays cheap.
@@ -4002,34 +3259,6 @@ impl App {
                     }))
                 }
                 other => Some(other),
-            })
-            .collect()
-    }
-
-    // Same interception for `textDocument/codeAction` replies (already
-    // flattened by the reader).
-    fn intercept_code_action_replies(&mut self, messages: Vec<Msg>) -> Vec<Msg> {
-        messages
-            .into_iter()
-            .filter_map(|msg| {
-                let Msg::Lsp(LspMsg::CodeActionsResponseFromServer {
-                    server_id,
-                    root,
-                    request_id,
-                    actions,
-                    abandoned,
-                }) = msg
-                else {
-                    return Some(msg);
-                };
-                let pending = self
-                    .lsp
-                    .code_actions
-                    .take_response(&(server_id, root, request_id))?;
-                if abandoned {
-                    return None;
-                }
-                Some(pending.resolved(actions, ReferencesOutcome::Found))
             })
             .collect()
     }
@@ -4128,114 +3357,6 @@ impl App {
                     outcome,
                     self.worker_wake.clone(),
                 )
-            })
-            .collect()
-    }
-
-    // Same interception for `textDocument/completion` replies. The
-    // conversion to menu items happens here (mirroring
-    // `build_reference_items`'s "real work before update()" rule):
-    // Server defaults come from the responding server's capability snapshot,
-    // which only the runtime can consult. Conversion owns the inheritance rules.
-    fn intercept_completion_replies(&mut self, messages: Vec<Msg>) -> Vec<Msg> {
-        messages
-            .into_iter()
-            .filter_map(|msg| {
-                let Msg::Lsp(LspMsg::CompletionResponseFromServer {
-                    server_id,
-                    root,
-                    request_id,
-                    items,
-                    is_incomplete,
-                    abandoned,
-                }) = msg
-                else {
-                    return Some(msg);
-                };
-                let key = (server_id, root, request_id);
-                let pending = self.lsp.completion.take_response(&key)?;
-                if abandoned {
-                    return None;
-                }
-                // An empty reply while the server is still indexing is
-                // forwarded as-is (empty): the menu keeps its offline
-                // items and the next keystroke re-requests — there is no
-                // "still indexing" transient for completion.
-                let capabilities = self
-                    .lsp
-                    .servers
-                    .get(&(key.0.clone(), key.1.clone()))
-                    .and_then(|handle| handle.capabilities_snapshot());
-                let menu_items = token::completion::lsp::items_to_menu_items(
-                    items,
-                    &key.0,
-                    &key.1,
-                    capabilities
-                        .as_ref()
-                        .and_then(|caps| caps.completion_provider.as_ref()),
-                );
-                Some(Msg::Lsp(LspMsg::CompletionResolved {
-                    document_id: pending.document_id,
-                    session: pending.session,
-                    position: pending.position,
-                    revision: pending.revision,
-                    items: menu_items,
-                    is_incomplete,
-                }))
-            })
-            .collect()
-    }
-
-    // Same interception for `completionItem/resolve` replies: fold the
-    // resolved item's accept-relevant fields into
-    // `CompletionItemResolved`. A null/unparseable result forwards
-    // empty extras — the deferred accept applies with what was known.
-    fn intercept_resolve_replies(&mut self, messages: Vec<Msg>) -> Vec<Msg> {
-        messages
-            .into_iter()
-            .filter_map(|msg| {
-                let Msg::Lsp(LspMsg::ResolveResponseFromServer {
-                    server_id,
-                    root,
-                    request_id,
-                    item,
-                    abandoned,
-                }) = msg
-                else {
-                    return Some(msg);
-                };
-                let key = (server_id, root, request_id);
-                let pending = self.lsp.resolve.take_response(&key)?;
-                if abandoned {
-                    return None;
-                }
-                let additional_text_edits = item
-                    .as_ref()
-                    .and_then(|resolved| resolved.additional_text_edits.as_ref())
-                    .map(|edits| {
-                        edits
-                            .iter()
-                            .map(|edit| (edit.range, edit.new_text.clone()))
-                            .collect()
-                    })
-                    .unwrap_or_default();
-                let documentation = item.as_ref().and_then(|resolved| {
-                    resolved
-                        .documentation
-                        .as_ref()
-                        .and_then(token::completion::lsp::documentation_to_styled)
-                });
-                let detail = item
-                    .as_deref()
-                    .and_then(token::completion::lsp::item_detail);
-                Some(Msg::Lsp(LspMsg::CompletionItemResolved {
-                    document_id: pending.document_id,
-                    revision: pending.revision,
-                    candidate: pending.candidate,
-                    detail,
-                    documentation,
-                    additional_text_edits,
-                }))
             })
             .collect()
     }
@@ -4447,12 +3568,12 @@ impl App {
         }
     }
 
-    /// Drops definition/hover request bookkeeping for `(server_id, root)`
+    /// Drops feature request bookkeeping for `(server_id, root)`
     /// pairs in `roots` — shared by `handle_lsp_server_exited` (the old
     /// worker will never answer) and `restart_lsp_server` (same reasoning,
     /// plus: a fresh `ServerHandle` restarts request-id allocation at 1,
     /// so a stale entry left behind can collide with a new request's id
-    /// and cause `check_lsp_definition_deadlines`/hover's deadline sweep
+    /// and cause `check_lsp_definition_deadlines`'s deadline sweep
     /// to abandon a live request that happens to reuse the old id).
     fn clear_pending_requests_for_roots(&mut self, server_id: &LspServerId, roots: &[PathBuf]) {
         // Persistent usages need a terminal outcome when shutdown/restart
@@ -4471,11 +3592,7 @@ impl App {
             .filter_map(|pending| pending.on_gate_error(FeatureGateError::NoServer))
             .collect();
         self.lsp.definition.clear_for_roots(server_id, roots);
-        self.lsp.hover.clear_for_roots(server_id, roots);
         self.lsp.references.clear_for_roots(server_id, roots);
-        self.lsp.code_actions.clear_for_roots(server_id, roots);
-        self.lsp.completion.clear_for_roots(server_id, roots);
-        self.lsp.signature_help.clear_for_roots(server_id, roots);
         self.lsp.prepare_rename.clear_for_roots(server_id, roots);
         self.lsp.rename.clear_for_roots(server_id, roots);
         // A stopped/restarted server cannot answer save preparation. Complete
@@ -4494,19 +3611,14 @@ impl App {
             .filter_map(PendingFormatting::unavailable)
             .collect();
         self.lsp.formatting.clear_for_roots(server_id, roots);
-        self.lsp.resolve.clear_for_roots(server_id, roots);
-        self.lsp
-            .document_features
-            .retain(|(id, root, _), _| id != server_id || !roots.contains(root));
         for message in reference_outcomes.into_iter().chain(formatting_outcomes) {
             self.emit_lsp_msg(message);
         }
     }
 
     /// Advisory `$/cancelRequest` + local abandonment for a superseded or
-    /// timed-out feature request — the shared half of the four identical
-    /// blocks `request_lsp_definition`/`request_lsp_hover`/the deadline
-    /// sweeps used to hand-roll. A no-op if the server has since exited.
+    /// timed-out feature request, shared by the request functions and the
+    /// deadline sweeps. A no-op if the server has since exited.
     fn cancel_lsp_request(&self, key: &RequestKey) {
         if let Some(handle) = self.lsp.servers.get(&(key.0.clone(), key.1.clone())) {
             handle.pending.lock().unwrap().abandon(key.2);
@@ -4685,7 +3797,6 @@ impl App {
                 synced_revision: revision,
             },
         );
-        self.request_document_features(document_id);
     }
 
     /// Whether a `publishDiagnostics` `version` for `uri` is older than
@@ -4741,14 +3852,8 @@ impl App {
         token::update::problems::clamp_problems_selection(&mut self.model);
         let mut any_had_marks = false;
         for (doc_id, _) in affected_docs {
-            self.lsp.sema_evals.remove(&doc_id);
             if let Some(doc) = self.model.editor_area.documents.get_mut(&doc_id) {
                 any_had_marks |= !doc.diagnostics.is_empty();
-                any_had_marks |= doc.lsp_features.semantic.is_some()
-                    || !doc.lsp_features.hints.is_empty()
-                    || !doc.lsp_features.lenses.is_empty()
-                    || !doc.lsp_features.eval_output.is_empty();
-                doc.lsp_features = Default::default();
                 doc.diagnostics.clear();
             }
         }
@@ -4821,8 +3926,6 @@ impl App {
             params,
         });
         state.synced_revision = revision;
-        self.lsp.sema_evals.remove(&document_id);
-        self.request_document_features(document_id);
     }
 
     /// The flush-before-request invariant
@@ -4873,18 +3976,7 @@ impl App {
     /// document is gone, so a `didChange` for it afterward would be
     /// invalid.
     fn lsp_close_document(&mut self, document_id: token::model::editor_area::DocumentId) {
-        self.lsp.sema_evals.remove(&document_id);
-        self.cancel_document_features(document_id);
-        if let Some(document) = self.model.editor_area.documents.get_mut(&document_id) {
-            document.lsp_features = Default::default();
-        }
         self.lsp_change_deadlines.take(document_id);
-        // A closed document's menu is gone; a pending completion debounce
-        // or in-flight request for it would be answered into nothing.
-        self.lsp.completion_debounces.remove(&document_id);
-        self.lsp.resolve_debounces.remove(&document_id);
-        let _ = self.lsp.completion.supersede(document_id);
-        let _ = self.lsp.resolve.supersede(document_id);
         let Some(state) = self.lsp.open_documents.remove(&document_id) else {
             return;
         };
@@ -4913,7 +4005,7 @@ impl App {
     /// definition jump, tracked under the *resolving* server/root, not
     /// its own crate's). Re-resolving on resync would pick that crate's
     /// own root, find no handle there, and return without ever
-    /// re-`didOpen`ing — leaving `didChange`/hover/definition silently
+    /// re-`didOpen`ing — leaving `didChange`/definition silently
     /// targeting a server that never saw the document.
     fn resync_open_documents(&mut self, server_id: &LspServerId, root: &Path) {
         let document_ids: Vec<_> = self
@@ -4944,7 +4036,7 @@ impl App {
     }
 
     /// The shared gate/flush/send skeleton every LSP feature request
-    /// (definition, hover, ...) goes through: `open_documents` lookup →
+    /// (definition, references, ...) goes through: `open_documents` lookup →
     /// handle lookup → capability check → flush-before-request → re-lookup
     /// the handle (flush can drop it) → send. Gates on the same
     /// information `didOpen` already established (`open_documents`)
@@ -5129,58 +4221,6 @@ impl App {
         );
     }
 
-    /// `textDocument/hover` (lsp-integration.md Phase 4). Mirrors
-    /// `request_lsp_definition` exactly — same gating, flush-before-
-    /// request, and supersede/cancel handling — with `cursor` (the
-    /// char-column position at request time) threaded through instead of
-    /// a jump-history `origin`.
-    fn request_lsp_hover(
-        &mut self,
-        document_id: token::model::editor_area::DocumentId,
-        position: lsp_types::Position,
-        cursor: token::model::editor::Position,
-        revision: u64,
-    ) {
-        self.gated_lsp_request::<PendingHover>(document_id, Some(position), None, |_| {
-            PendingHover {
-                document_id,
-                revision,
-                cursor,
-            }
-        });
-    }
-
-    /// `textDocument/signatureHelp` — `request_lsp_hover` plus the
-    /// `SignatureHelpContext` params (`triggerKind` 2 for a typed
-    /// trigger/retrigger character, 1 for an explicit invoke).
-    fn request_lsp_signature_help(
-        &mut self,
-        document_id: token::model::editor_area::DocumentId,
-        position: lsp_types::Position,
-        cursor: token::model::editor::Position,
-        revision: u64,
-        trigger: Option<String>,
-        is_retrigger: bool,
-    ) {
-        let mut context = serde_json::json!({
-            "triggerKind": if trigger.is_some() { 2 } else { 1 },
-            "isRetrigger": is_retrigger,
-        });
-        if let Some(ch) = trigger {
-            context["triggerCharacter"] = serde_json::Value::String(ch);
-        }
-        self.gated_lsp_request::<PendingSignatureHelp>(
-            document_id,
-            Some(position),
-            Some(serde_json::json!({ "context": context })),
-            |_| PendingSignatureHelp {
-                document_id,
-                revision,
-                cursor,
-            },
-        );
-    }
-
     /// Rename Symbol entry point. A server with `renameProvider` but no
     /// `prepareProvider` skips the round trip: the prompt opens right away
     /// with `fallback`. Everything else (no server, not ready, no rename
@@ -5310,7 +4350,7 @@ impl App {
     }
 
     /// `textDocument/references` (Show Usages / Find Usages). Mirrors
-    /// `request_lsp_hover` exactly — same gating, flush-before-request,
+    /// `request_lsp_definition` — same gating, flush-before-request,
     /// supersede/cancel handling — with `context.includeDeclaration: true`
     /// sent via `send_lsp_feature_request`'s `extra_params` hook.
     fn request_lsp_references(
@@ -5336,150 +4376,9 @@ impl App {
         );
     }
 
-    /// `workspace/executeCommand` on the server that owns `document_id`
-    /// (looked up like `send_lsp_feature_request`). Fire-and-forget: the
-    /// reply is resolved-and-dropped by the reader; result edits arrive
-    /// as `workspace/applyEdit`.
-    fn execute_lsp_command(
-        &mut self,
-        document_id: token::model::editor_area::DocumentId,
-        command: String,
-        arguments: Option<Vec<serde_json::Value>>,
-    ) {
-        if command == "sema.runTopLevel" {
-            self.flush_lsp_did_change(document_id);
-        }
-        let Some(state) = self.lsp.open_documents.get(&document_id) else {
-            return;
-        };
-        let key = (state.server_id.clone(), state.root.clone());
-        if let Some(handle) = self.lsp.servers.get(&key) {
-            if command == "sema.runTopLevel" && handle.id.0 == "sema" {
-                if let Some(document) = self.model.editor_area.documents.get(&document_id) {
-                    self.lsp
-                        .sema_evals
-                        .insert(document_id, (document.revision, handle.generation));
-                }
-            }
-            handle.begin_request(
-                "workspace/executeCommand",
-                serde_json::json!({ "command": command, "arguments": arguments }),
-            );
-        }
-    }
-
-    /// `textDocument/completion` (lsp-integration.md Phase 5) — fired by
-    /// `check_lsp_completion_debounces` after `COMPLETION_DEBOUNCE` quiets.
-    /// Mirrors `request_lsp_references`'s gating and flush-before-request,
-    /// but *silent* on every gate failure: completion degrades to the
-    /// menu's offline items, never a status transient (a "not supported"
-    /// flash on every keystroke in an unsynced buffer would be noise).
-    fn request_lsp_completion(
-        &mut self,
-        document_id: token::model::editor_area::DocumentId,
-        session: token::completion::session::SessionId,
-        position: lsp_types::Position,
-        revision: u64,
-        trigger_character: Option<String>,
-    ) {
-        // `triggerKind`: 2 (`TriggerCharacter`) when the keystroke that
-        // scheduled this request was one of the server's trigger
-        // characters; 1 (`Invoked`) otherwise — explicit Ctrl+Space or
-        // plain typing. `TriggerForIncompleteCompletions` (3) is not used:
-        // we always re-request the full list, which every server accepts.
-        let context = match &trigger_character {
-            Some(ch) => serde_json::json!({
-                "triggerKind": 2,
-                "triggerCharacter": ch,
-            }),
-            None => serde_json::json!({ "triggerKind": 1 }),
-        };
-        self.gated_lsp_request::<PendingCompletion>(
-            document_id,
-            Some(position),
-            Some(serde_json::json!({ "context": context })),
-            |_| PendingCompletion {
-                document_id,
-                session,
-                position,
-                revision,
-            },
-        );
-    }
-
-    /// `completionItem/resolve`. Unlike the other feature requests this
-    /// isn't position-based, so it gates manually (server still running +
-    /// resolve advertised) instead of through `send_lsp_feature_request`.
-    /// For an `Accept` purpose every failure emits an empty
-    /// `CompletionItemResolved` so the blocked accept applies immediately
-    /// rather than hanging until `RESOLVE_TIMEOUT`; a `Docs` purpose fails
-    /// silently. Any pending docs debounce for the document is dropped —
-    /// this request supersedes it.
-    #[allow(clippy::too_many_arguments)]
-    fn request_lsp_resolve(
-        &mut self,
-        document_id: token::model::editor_area::DocumentId,
-        revision: u64,
-        server_id: LspServerId,
-        root: PathBuf,
-        raw_item: std::sync::Arc<lsp_types::CompletionItem>,
-        candidate: token::completion::session::CandidateId,
-        purpose: ResolvePurpose,
-    ) {
-        self.lsp.resolve_debounces.remove(&document_id);
-        if let Some(old_key) = self.lsp.resolve.supersede(document_id) {
-            self.cancel_lsp_request(&old_key);
-        }
-        let can_resolve = self
-            .lsp
-            .servers
-            .get(&(server_id.clone(), root.clone()))
-            .and_then(|handle| handle.capabilities_snapshot())
-            .is_some_and(|caps| lsp::client::supports_completion_resolve(&caps));
-        // Flush-before-request doesn't apply (resolve sees no text), but
-        // the handle re-lookup pattern does — the flush-free path can't
-        // drop the handle, so one lookup suffices.
-        let handle = self
-            .lsp
-            .servers
-            .get(&(server_id.clone(), root.clone()))
-            .filter(|_| can_resolve);
-        let request = handle.and_then(|handle| {
-            serde_json::to_value(raw_item.as_ref())
-                .ok()
-                .map(|params| (handle, params))
-        });
-        let Some((handle, raw_item)) = request else {
-            if purpose == ResolvePurpose::Accept {
-                self.emit_lsp_msg(Msg::Lsp(LspMsg::CompletionItemResolved {
-                    document_id,
-                    revision,
-                    candidate,
-                    detail: None,
-                    documentation: None,
-                    additional_text_edits: Vec::new(),
-                }));
-            }
-            return;
-        };
-        let request_id = handle.begin_request("completionItem/resolve", raw_item);
-        let key = (server_id, root, request_id);
-        self.lsp.resolve.insert(
-            key.clone(),
-            document_id,
-            PendingResolve {
-                document_id,
-                revision,
-                candidate,
-                purpose,
-            },
-        );
-        self.lsp.resolve.arm_deadline(key);
-    }
-
     /// Whether the model mirror has `server_id` in `Starting` or
     /// `Indexing` — used to tell "hasn't finished analyzing yet" apart
-    /// from a genuine empty/not-found result for definition/hover replies
+    /// from a genuine empty/not-found result for definition replies
     /// (design doc lines 101/212: "never 'not found' before `Ready`").
     fn is_lsp_indexing(&self, server_id: &LspServerId) -> bool {
         matches!(
@@ -5617,21 +4516,6 @@ impl App {
         self.sweep_lsp_feature_deadlines::<PendingDefinition>();
     }
 
-    /// Fires `HOVER_TIMEOUT` UI-level abandonment for hover requests a
-    /// server never answered — mirrors `check_lsp_definition_deadlines`.
-    /// Since `HoverOutcome` has no "no result" variant distinct from
-    /// `Content(None)`, an abandoned request resolves as `Content(None)`
-    /// (the same "the server had nothing to say" outcome a fast `null`
-    /// reply would have produced).
-    fn check_lsp_hover_deadlines(&mut self) {
-        self.sweep_lsp_feature_deadlines::<PendingHover>();
-    }
-
-    /// Silent `SIGNATURE_HELP_TIMEOUT` abandonment sweep.
-    fn check_lsp_signature_help_deadlines(&mut self) {
-        self.sweep_lsp_feature_deadlines::<PendingSignatureHelp>();
-    }
-
     /// `RENAME_TIMEOUT` sweep for both rename slots — flashes "server did
     /// not answer".
     fn check_lsp_rename_deadlines(&mut self) {
@@ -5650,138 +4534,6 @@ impl App {
     /// `check_lsp_definition_deadlines`.
     fn check_lsp_references_deadlines(&mut self) {
         self.sweep_lsp_feature_deadlines::<PendingReferences>();
-    }
-
-    fn check_lsp_code_action_deadlines(&mut self) {
-        self.sweep_lsp_feature_deadlines::<PendingCodeActions>();
-    }
-
-    /// Configuration lifetime is independent of a canceled suggestion request.
-    fn sync_inline_provider(&mut self) {
-        let completion = &self.model.config.completion;
-        let provider = completion
-            .providers
-            .get(&completion.inline.provider)
-            .filter(|_| completion.enabled && completion.inline.enabled);
-        self.inline_worker.configure(provider);
-        if !provider.is_some_and(|provider| {
-            matches!(
-                provider.context,
-                token::completion::recency::ContextStrategy::WorkspaceRetrieval { .. }
-            )
-        }) {
-            self.inline_retrieval = None;
-        }
-    }
-
-    /// Replay elapsed inline-suggestion debounces into the update layer,
-    /// which re-checks the revision and snapshots the request.
-    fn check_inline_deadlines(&mut self) {
-        if !self
-            .inline_deadline
-            .as_ref()
-            .is_some_and(|(deadline, _, _)| Instant::now() >= *deadline)
-        {
-            return;
-        }
-        if let Some((_, snapshot, explicit)) = self.inline_deadline.take() {
-            self.process_automation_msg(Msg::Completion(CompletionMsg::InlineDeadlineFired {
-                snapshot,
-                explicit,
-            }));
-        }
-    }
-
-    /// Fires due completion debounces into real requests. Silent on gate
-    /// failure (`request_lsp_completion`'s own policy) — a debounce armed
-    /// for a document that lost its server between schedule and fire just
-    /// evaporates.
-    fn check_lsp_completion_debounces(&mut self) {
-        if self.lsp.completion_debounces.is_empty() {
-            return;
-        }
-        let now = Instant::now();
-        let due: Vec<token::model::editor_area::DocumentId> = self
-            .lsp
-            .completion_debounces
-            .iter()
-            .filter(|(_, scheduled)| now >= scheduled.deadline)
-            .map(|(doc, _)| *doc)
-            .collect();
-        for document_id in due {
-            let Some(scheduled) = self.lsp.completion_debounces.remove(&document_id) else {
-                continue;
-            };
-            self.request_lsp_completion(
-                document_id,
-                scheduled.session,
-                scheduled.position,
-                scheduled.revision,
-                scheduled.trigger_character,
-            );
-        }
-    }
-
-    /// Completion's UI-level abandonment sweep — silent, unlike its
-    /// definition/hover/references siblings: the menu keeps whatever
-    /// offline items it has, and no status transient ever fires.
-    fn check_lsp_completion_deadlines(&mut self) {
-        self.sweep_lsp_feature_deadlines::<PendingCompletion>();
-    }
-
-    /// Fires due docs-purpose resolves — `check_lsp_completion_debounces`'s
-    /// twin.
-    fn check_lsp_resolve_debounces(&mut self) {
-        if self.lsp.resolve_debounces.is_empty() {
-            return;
-        }
-        let now = Instant::now();
-        let due: Vec<token::model::editor_area::DocumentId> = self
-            .lsp
-            .resolve_debounces
-            .iter()
-            .filter(|(_, scheduled)| now >= scheduled.deadline)
-            .map(|(doc, _)| *doc)
-            .collect();
-        for document_id in due {
-            let Some(scheduled) = self.lsp.resolve_debounces.remove(&document_id) else {
-                continue;
-            };
-            self.request_lsp_resolve(
-                document_id,
-                scheduled.revision,
-                scheduled.server_id,
-                scheduled.root,
-                scheduled.raw_item,
-                scheduled.candidate,
-                ResolvePurpose::Docs,
-            );
-        }
-    }
-
-    /// Resolve's abandonment sweep. Unlike completion, an `Accept`-purpose
-    /// expiry MUST emit: an accept is blocked on the round trip, and
-    /// letting the deadline pass silently would leave Enter dead until
-    /// Escape. The empty outcome unblocks the accept with what the item
-    /// already carried. A `Docs`-purpose expiry just drops.
-    fn check_lsp_resolve_deadlines(&mut self) {
-        if self.lsp.resolve.is_empty_deadlines() {
-            return;
-        }
-        for (key, pending) in self.lsp.resolve.take_due(Instant::now()) {
-            self.cancel_lsp_request(&key);
-            if pending.purpose != ResolvePurpose::Accept {
-                continue;
-            }
-            self.emit_lsp_msg(Msg::Lsp(LspMsg::CompletionItemResolved {
-                document_id: pending.document_id,
-                revision: pending.revision,
-                candidate: pending.candidate,
-                detail: None,
-                documentation: None,
-                additional_text_edits: Vec::new(),
-            }));
-        }
     }
 
     /// Drain any pending background PTY spawn results and create the
@@ -5991,9 +4743,7 @@ impl ApplicationHandler for App {
         // Waiters first: a `--wait` client must read its answer before
         // the endpoint it connected through disappears.
         self.answer_exit_waiters();
-        self.inline_worker.stop();
         self.clipboard_worker = None;
-        self.inline_retrieval = None;
         automation::remove_own_endpoint();
     }
 
@@ -6050,8 +4800,6 @@ impl ApplicationHandler for App {
                 self.process_cmd(cmd);
             }
         }
-        self.refresh_workspace_symbol_providers();
-        self.check_workspace_symbols();
 
         // `Cmd::Quit` from a non-window source (automation, menu) only sets
         // the flag; `window_event` is the only other place that acts on it.
@@ -6087,26 +4835,12 @@ impl ApplicationHandler for App {
         self.check_lsp_did_change_deadlines_for(lsp_changes, &syntax_snapshots);
         self.check_lsp_restart_deadlines();
         self.check_lsp_definition_deadlines();
-        self.check_lsp_hover_deadlines();
-        self.check_lsp_signature_help_deadlines();
         self.check_lsp_rename_deadlines();
         self.check_lsp_formatting_deadlines();
         self.formatters
             .retain(|id, _| self.model.editor_area.documents.contains_key(id));
         needs_redraw |= self.check_auto_save(Instant::now());
         self.check_lsp_references_deadlines();
-        self.check_lsp_code_action_deadlines();
-        self.sweep_document_features();
-        self.check_lsp_completion_debounces();
-        self.check_lsp_completion_deadlines();
-        self.sync_inline_provider();
-        self.inline_context.observe(&self.model, Instant::now());
-        self.check_inline_deadlines();
-        self.check_lsp_resolve_debounces();
-        self.check_lsp_resolve_deadlines();
-        if self.check_hover_dwell() {
-            needs_redraw = true;
-        }
 
         // Advance only while a discrete-wheel animation is active.
         if self.model.has_scroll_animations() {
@@ -6199,31 +4933,16 @@ impl App {
         if let Some(deadline) = self.reference_previews.deadline() {
             next_wake = next_wake.min(deadline);
         }
-        if let Some(deadline) = self.lsp.symbols.deadline() {
-            next_wake = next_wake.min(deadline);
-        }
         if let Some(earliest_deadline) = self.syntax_deadlines.values().map(|(d, _)| *d).min() {
             next_wake = next_wake.min(earliest_deadline);
         }
         if let Some(earliest_deadline) = self.lsp_change_deadlines.next_deadline() {
             next_wake = next_wake.min(earliest_deadline);
         }
-        if let Some((deadline, _, _)) = &self.inline_deadline {
-            next_wake = next_wake.min(*deadline);
-        }
-        if let Some(deadline) = self.inline_context.deadline() {
-            next_wake = next_wake.min(deadline);
-        }
         if let Some(earliest_deadline) = self.lsp.restart_deadlines.values().min() {
             next_wake = next_wake.min(*earliest_deadline);
         }
         if let Some(earliest_deadline) = self.lsp.definition.earliest_deadline() {
-            next_wake = next_wake.min(earliest_deadline);
-        }
-        if let Some(earliest_deadline) = self.lsp.hover.earliest_deadline() {
-            next_wake = next_wake.min(earliest_deadline);
-        }
-        if let Some(earliest_deadline) = self.lsp.signature_help.earliest_deadline() {
             next_wake = next_wake.min(earliest_deadline);
         }
         for deadline in [
@@ -6241,53 +4960,11 @@ impl App {
         if let Some(earliest_deadline) = self.lsp.references.earliest_deadline() {
             next_wake = next_wake.min(earliest_deadline);
         }
-        if let Some(earliest_deadline) = self.lsp.code_actions.earliest_deadline() {
-            next_wake = next_wake.min(earliest_deadline);
-        }
-        if let Some(deadline) = self.document_features_deadline() {
-            next_wake = next_wake.min(deadline);
-        }
-        if let Some(earliest_deadline) = self.lsp.completion.earliest_deadline() {
-            next_wake = next_wake.min(earliest_deadline);
-        }
-        if let Some(earliest_deadline) = self.lsp.resolve.earliest_deadline() {
-            next_wake = next_wake.min(earliest_deadline);
-        }
-        if let Some(earliest_deadline) = self
-            .lsp
-            .completion_debounces
-            .values()
-            .map(|scheduled| scheduled.deadline)
-            .min()
-        {
-            next_wake = next_wake.min(earliest_deadline);
-        }
-        if let Some(earliest_deadline) = self
-            .lsp
-            .resolve_debounces
-            .values()
-            .map(|scheduled| scheduled.deadline)
-            .min()
-        {
-            next_wake = next_wake.min(earliest_deadline);
-        }
         if let Some(transient) = &self.model.ui.transient_message {
             next_wake = next_wake.min(transient.expires_at);
         }
         if let Some(deferred_startup_at) = self.deferred_startup_at {
             next_wake = next_wake.min(deferred_startup_at);
-        }
-        if let Some(dwell) = self.hover_dwell {
-            let delay = Duration::from_millis(self.model.config.hover_delay_ms);
-            let dwell_deadline = dwell.started + delay;
-            // An armed dwell whose deadline passed without firing (pointer
-            // parked over the sidebar, hover disabled, ...) needs no wake-up.
-            if dwell_deadline > now {
-                next_wake = next_wake.min(dwell_deadline);
-            }
-        }
-        if let Some(deadline) = self.hover_hide_at.filter(|deadline| *deadline > now) {
-            next_wake = next_wake.min(deadline);
         }
         next_wake
     }

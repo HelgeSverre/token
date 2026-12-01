@@ -1,5 +1,11 @@
 # Token UI component reference
 
+> Completion menus, inline suggestions, hover/documentation cards, signature help,
+> code actions, inlay hints and workspace-symbol search were removed from Token
+> after these contracts were written. Passages in the component files that still
+> cite them (for example in Popup, Menu, Badge, Editor surface, Scroll area and
+> Progress) describe earlier code and are not requirements.
+
 Implementation and state-modeling reference for the 2026-09-13 codebase, with
 separately marked prototype-adoption proposals added on 2026-09-16.
 The component chapters follow the
@@ -63,7 +69,7 @@ gallery specimens or implemented controls.
 | Actions and values         | [Button](BUTTON.md), [Checkbox](CHECKBOX.md), [Radio group](RADIO-GROUP.md), [Toggle switch](TOGGLE-SWITCH.md), [Select](SELECT.md), [Segmented control](SEGMENTED-CONTROL.md), [Split button](SPLIT-BUTTON.md)                                              |
 | Text and forms             | [Text field / text area](TEXT-FIELD.md), [Search field](SEARCH-FIELD.md), [Combo box](COMBOBOX.md), [Form](FORM.md), [Group header / disclosure](GROUP-HEADER.md), [Label / help text](LABEL.md), [Link](LINK.md)                                            |
 | Navigation and collections | [Section navigation](SECTION-NAVIGATION.md), [Tabs](TABS.md), [List](LIST.md), [Tree](TREE.md), [Table](TABLE.md), [Menu](MENU.md), [Toolbar](TOOLBAR.md)                                                                                                    |
-| Surfaces and feedback      | [Popup](POPUP.md), [Dialog](DIALOG.md), [Documentation card](DOCUMENTATION-CARD.md), [Tooltip](TOOLTIP.md), [Panel](PANEL.md), [Notification / banner](NOTIFICATION.md), [Status bar](STATUS-BAR.md), [Empty state](EMPTY-STATE.md), [Progress](PROGRESS.md) |
+| Surfaces and feedback      | [Popup](POPUP.md), [Dialog](DIALOG.md), [Tooltip](TOOLTIP.md), [Panel](PANEL.md), [Notification / banner](NOTIFICATION.md), [Status bar](STATUS-BAR.md), [Empty state](EMPTY-STATE.md), [Progress](PROGRESS.md) |
 | Supporting visuals         | [Icon](ICON.md), [Badge](BADGE.md), [Keycap](KEYCAP.md)                                                                                                                                                                                                      |
 | Viewports and editor       | [Scroll area / scrollbar](SCROLL-AREA.md), [Splitter](SPLITTER.md), [Editor surface / gutter / decorations](EDITOR-SURFACE.md)                                                                                                                               |
 | Proposed pane and shell concepts | [Breadcrumb bar](BREADCRUMBS.md), [Pane chrome / footer](PANE-CHROME.md), [Dockable panel](DOCKABLE-PANEL.md), [Activity rail — deferred](ACTIVITY-RAIL.md) |
@@ -78,8 +84,8 @@ gallery specimens or implemented controls.
   Similar borders do not make their keyboard or ownership contracts identical.
 - **Section navigation** changes the visible settings/gallery category; it is
   neither a command palette nor an editable collection.
-- **Popup** describes placement/lifecycle. Menus, completion, and documentation
-  have distinct content and activation rules within that surface.
+- **Popup** describes placement/lifecycle. The context menu and the usages
+  popup have distinct content and activation rules within that surface.
 - **Panel** is Token's term for persistent dock content; IntelliJ calls this a
   tool window. Do not add a second concept named ToolWindow for the same thing.
 - **Dockable panel** adds an in-window floating placement to the same panel
@@ -107,7 +113,7 @@ durable external references; Token implementation links point into this reposito
 | --------------------- | --------------------------------------------------------------- | -------------------------------------------------------------------------- | ----------------------------------------------------------------- |
 | Named actions/values  | Distinct buttons, checkbox, dropdown, combo and radio semantics | Shared painters and typed Settings choice presentation                     | Extend explicit descriptors only for concrete consumers           |
 | Input/forms           | Bound form controls with validation                             | Shared editing, typed Settings drafts, feature-owned validation            | Consolidate field presentation and semantic states                |
-| Popup composition     | Menus, completion and documentation in lightweight surfaces     | Substantial shared `OverlaySpec`/layout/paint with feature-owned lifecycle | Reuse it; add missing documentation/gallery compositions          |
+| Popup composition     | Menus and the usages popup in lightweight surfaces               | Substantial shared `OverlaySpec`/layout/paint with feature-owned lifecycle | Reuse it; add missing documentation/gallery compositions          |
 | Persistent navigation | Tool windows, tabs and toolbars                                 | Dock model, four tab families, shared section navigation                   | Share subparts; retain domain selection and effect owners         |
 | Scrolling/layout      | Scroll containers and component guidelines                      | Existing pixel/editor and row/list geometry helpers                        | Keep coordinate units and one geometry authority explicit         |
 | Theme/typography      | Semantic themed components                                      | Resolved theme families and scoped Code/UI painters                        | Add only necessary roles with compatibility fallbacks             |

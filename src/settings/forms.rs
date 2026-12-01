@@ -6,7 +6,6 @@ use crate::config::{EditorConfig, LspServerConfig};
 use crate::editable::{EditConstraints, EditableState, StringBuffer};
 use crate::syntax::LanguageId;
 mod formatter;
-mod provider;
 pub(crate) use formatter::formatter_ids;
 
 #[derive(Debug, Clone)]
@@ -20,12 +19,6 @@ pub enum SettingsChange {
         previous_id: Option<String>,
         id: String,
         value: LspServerConfig,
-    },
-    InlineProvider {
-        previous_id: Option<String>,
-        id: String,
-        value: crate::config::ProviderConfig,
-        select: bool,
     },
     Remove {
         collection: CollectionKind,
@@ -57,35 +50,6 @@ mod catalog_tests {
             serde_yaml::from_str(&serde_yaml::to_string(&config).unwrap()).unwrap();
         assert!(crate::lsp::server_id_for_language(LanguageId::Rust, &reloaded.lsp).is_none());
     }
-
-    #[test]
-    fn selected_provider_rename_tracks_selection_and_removal_disables_suggestions() {
-        let mut config = EditorConfig::default();
-        let provider = crate::config::ProviderConfig::default();
-        config
-            .completion
-            .providers
-            .insert("old".into(), provider.clone());
-        config.completion.inline.provider = "old".into();
-        config.completion.inline.enabled = true;
-        SettingsChange::InlineProvider {
-            previous_id: Some("old".into()),
-            id: "new".into(),
-            value: provider,
-            select: false,
-        }
-        .apply(&mut config);
-        assert_eq!(config.completion.inline.provider, "new");
-        assert!(config.completion.inline.enabled);
-        assert!(!config.completion.providers.contains_key("old"));
-        SettingsChange::Remove {
-            collection: CollectionKind::InlineProviders,
-            id: "new".into(),
-        }
-        .apply(&mut config);
-        assert!(!config.completion.inline.enabled);
-        assert!(config.completion.inline.provider.is_empty());
-    }
 }
 
 /// Collections share draft navigation and persistence; their payloads stay typed.
@@ -93,7 +57,6 @@ mod catalog_tests {
 pub enum CollectionKind {
     Formatters,
     LanguageServers,
-    InlineProviders,
 }
 
 impl SettingsChange {
@@ -127,41 +90,11 @@ impl SettingsChange {
                 }
                 config.lsp.servers.insert(id.clone(), value.clone());
             }
-            Self::InlineProvider {
-                previous_id,
-                id,
-                value,
-                select,
-            } => {
-                let selected = previous_id
-                    .as_ref()
-                    .is_some_and(|previous| previous == &config.completion.inline.provider);
-                if let Some(previous) = previous_id.as_ref().filter(|previous| *previous != id) {
-                    config.completion.providers.remove(previous);
-                }
-                config
-                    .completion
-                    .providers
-                    .insert(id.clone(), value.clone());
-                if *select || selected {
-                    config.completion.inline.provider.clone_from(id);
-                }
-            }
             Self::Remove {
                 collection: CollectionKind::LanguageServers,
                 id,
             } => {
                 config.lsp.servers.remove(id);
-            }
-            Self::Remove {
-                collection: CollectionKind::InlineProviders,
-                id,
-            } => {
-                config.completion.providers.remove(id);
-                if config.completion.inline.provider == *id {
-                    config.completion.inline.provider.clear();
-                    config.completion.inline.enabled = false;
-                }
             }
         }
     }
@@ -171,12 +104,6 @@ impl SettingsChange {
 pub(crate) enum FormError {
     #[error("A formatter is already configured for this language; edit or remove it first")]
     DuplicateFormatter,
-    #[error("Choose a unique provider ID using letters, digits, dashes, underscores or dots")]
-    ProviderId,
-    #[error("{0}: enter a valid whole number")]
-    Number(&'static str),
-    #[error(transparent)]
-    Provider(#[from] crate::completion::provider::ProviderError),
     #[error("Choose a unique server ID using letters, digits, dashes, underscores or dots")]
     ServerId,
     #[error("At least one supported language is required")]
@@ -203,6 +130,9 @@ pub(crate) enum FormError {
     #[error("Arguments must not contain NUL")]
     Argument,
 }
+
+/// Formatter and language-server drafts both keep the executable first.
+pub(crate) const EXECUTABLE_FIELD: usize = 0;
 
 #[derive(Debug, Clone)]
 pub(crate) struct FormField {
@@ -264,7 +194,6 @@ pub(crate) struct SettingsForm {
 pub(crate) enum FormKind {
     Formatter(Option<String>),
     LanguageServer(Option<String>),
-    InlineProvider(Option<String>),
 }
 
 #[derive(Debug, Clone)]
@@ -284,14 +213,11 @@ fn json_text(value: Option<&serde_json::Value>) -> String {
 impl SettingsForm {
     pub fn title(&self) -> String {
         match &self.kind {
-            FormKind::Formatter(Some(id))
-            | FormKind::LanguageServer(Some(id))
-            | FormKind::InlineProvider(Some(id)) => {
+            FormKind::Formatter(Some(id)) | FormKind::LanguageServer(Some(id)) => {
                 format!("{id} configuration")
             }
             FormKind::Formatter(None) => "Add formatter".into(),
             FormKind::LanguageServer(None) => "Add language server".into(),
-            FormKind::InlineProvider(None) => "Add AI provider".into(),
         }
     }
 
@@ -303,9 +229,7 @@ impl SettingsForm {
             FormKind::Formatter(Some(_)) => &["Save", "Cancel", "", "Remove"],
             FormKind::Formatter(None) => &["Save", "Cancel"],
             FormKind::LanguageServer(Some(_)) => &["Save", "Cancel", "Open log", "Remove"],
-            FormKind::InlineProvider(Some(_)) => &["Save", "Cancel", "Save & Use", "Remove"],
             FormKind::LanguageServer(None) => &["Save", "Cancel"],
-            FormKind::InlineProvider(None) => &["Save", "Cancel", "Save & Use"],
         }
     }
 
@@ -313,20 +237,12 @@ impl SettingsForm {
         let (collection, id) = match &self.kind {
             FormKind::Formatter(Some(id)) => (CollectionKind::Formatters, id),
             FormKind::LanguageServer(Some(id)) => (CollectionKind::LanguageServers, id),
-            FormKind::InlineProvider(Some(id)) => (CollectionKind::InlineProviders, id),
             _ => return None,
         };
         Some(SettingsChange::Remove {
             collection,
             id: id.clone(),
         })
-    }
-
-    pub fn executable_field(&self) -> Option<usize> {
-        match self.kind {
-            FormKind::Formatter(_) | FormKind::LanguageServer(_) => Some(0),
-            FormKind::InlineProvider(_) => None,
-        }
     }
 
     pub fn applied(&mut self, change: &SettingsChange) {
@@ -338,9 +254,6 @@ impl SettingsForm {
             SettingsChange::LanguageServer { id, .. } => {
                 self.kind = FormKind::LanguageServer(Some(id.clone()));
             }
-            SettingsChange::InlineProvider { id, .. } => {
-                self.kind = FormKind::InlineProvider(Some(id.clone()))
-            }
             SettingsChange::Remove { .. } => {}
         }
         self.focused = None;
@@ -350,14 +263,12 @@ impl SettingsForm {
         self.dirty = true;
         self.remove_pending = false;
         self.status = match &self.kind {
-            FormKind::Formatter(Some(id))
-            | FormKind::LanguageServer(Some(id))
-            | FormKind::InlineProvider(Some(id)) => {
+            FormKind::Formatter(Some(id)) | FormKind::LanguageServer(Some(id)) => {
                 format!("Unsaved changes to {id} · Save applies them")
             }
             _ => "Unsaved draft · Save adds this entry".into(),
         };
-        if self.focused.is_some() && self.focused == self.executable_field() {
+        if self.focused == Some(EXECUTABLE_FIELD) {
             self.executable_status = "Executable changed · checked again when applied".into();
         }
     }
@@ -453,7 +364,6 @@ impl SettingsForm {
         match &self.kind {
             FormKind::Formatter(_) => self.formatter_entries(),
             FormKind::LanguageServer(server) => self.server_entries(server.as_deref()),
-            FormKind::InlineProvider(_) => self.provider_entries(),
         }
     }
 
@@ -509,7 +419,6 @@ impl SettingsForm {
         match &self.kind {
             FormKind::Formatter(id) => self.formatter_change(id.as_deref(), config),
             FormKind::LanguageServer(server) => self.server_change(server.as_deref(), config),
-            FormKind::InlineProvider(id) => self.provider_change(id.as_deref(), config),
         }
     }
 

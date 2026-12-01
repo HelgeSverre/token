@@ -122,7 +122,6 @@ mod tests {
     use super::*;
     use std::sync::mpsc;
     use std::time::Duration;
-    use token::messages::CompletionMsg;
 
     #[test]
     fn latest_worker_cancels_running_and_replaces_pending_work() {
@@ -140,9 +139,9 @@ mod tests {
                 if *request == 1 {
                     releases.recv().unwrap();
                     assert!(cancelled.load(Ordering::Relaxed));
-                    Msg::Completion(CompletionMsg::Dismiss)
+                    "cancelled"
                 } else {
-                    Msg::Completion(CompletionMsg::TriggerMenu)
+                    "latest"
                 }
             },
             |_| panic!("unexpected worker failure"),
@@ -155,10 +154,10 @@ mod tests {
         worker.submit(3);
         release.send(()).unwrap();
         assert_eq!(starts.recv_timeout(Duration::from_secs(5)).unwrap(), 3);
-        assert!(matches!(
+        assert_eq!(
             replies.recv_timeout(Duration::from_secs(5)).unwrap(),
-            Msg::Completion(CompletionMsg::TriggerMenu)
-        ));
+            "latest"
+        );
         assert!(replies.try_recv().is_err());
     }
 
@@ -171,21 +170,21 @@ mod tests {
             None,
             |request: &bool, _| {
                 assert!(!request, "injected failure");
-                Msg::Completion(CompletionMsg::TriggerMenu)
+                "completed"
             },
-            |_| Msg::Completion(CompletionMsg::Dismiss),
+            |_| "failed",
         )
         .unwrap();
         worker.submit(true);
-        assert!(matches!(
+        assert_eq!(
             replies.recv_timeout(Duration::from_secs(5)).unwrap(),
-            Msg::Completion(CompletionMsg::Dismiss)
-        ));
+            "failed"
+        );
         worker.submit(false);
-        assert!(matches!(
+        assert_eq!(
             replies.recv_timeout(Duration::from_secs(5)).unwrap(),
-            Msg::Completion(CompletionMsg::TriggerMenu)
-        ));
+            "completed"
+        );
     }
 
     #[test]

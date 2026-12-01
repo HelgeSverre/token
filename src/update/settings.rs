@@ -4,7 +4,9 @@ use crate::keymap::preferences::{BaseKeymap, KeymapChange, KeymapSave, MAX_CAPTU
 use crate::keymap::{KeyCode, Keymap, Modifiers};
 use crate::messages::SettingsMsg;
 use crate::model::{AppModel, ModalState};
-use crate::settings::forms::{CollectionKind, FormKind, SettingsChange, SettingsForm};
+use crate::settings::forms::{
+    CollectionKind, FormKind, SettingsChange, SettingsForm, EXECUTABLE_FIELD,
+};
 use crate::settings::{
     keymap::{Capture, SettingsTab},
     RowKind, SettingsState,
@@ -62,20 +64,13 @@ pub(super) fn open_server(model: &mut AppModel, id: Option<&str>) -> Option<Cmd>
     open_form(model, SettingsForm::language_server(id, &model.config))
 }
 
-pub(super) fn open_provider(model: &mut AppModel, id: Option<&str>) -> Option<Cmd> {
-    open_form(model, SettingsForm::inline_provider(id, &model.config))
-}
-
 fn open_form(model: &mut AppModel, form: SettingsForm) -> Option<Cmd> {
     model.ui.scrollbar_drag = None;
     model.ui.settings_hover_action = None;
     model.ui.modal_hover_choice = None;
     let mut commands = vec![Cmd::Redraw];
-    if let Some(command) = form
-        .executable_field()
-        .map(|index| form.fields[index].input.text())
-        .filter(|command| !command.is_empty())
-    {
+    let command = form.fields[EXECUTABLE_FIELD].input.text();
+    if !command.is_empty() {
         commands.push(Cmd::InspectSettingsExecutable {
             session: Arc::clone(&form.session),
             command,
@@ -85,7 +80,6 @@ fn open_form(model: &mut AppModel, form: SettingsForm) -> Option<Cmd> {
     let category = match form.kind {
         FormKind::Formatter(_) => crate::settings::CategoryId::Formatting,
         FormKind::LanguageServer(_) => crate::settings::CategoryId::LanguageServers,
-        FormKind::InlineProvider(_) => crate::settings::CategoryId::AiProviders,
     };
     state.category = category;
     let focused = form.focused;
@@ -110,7 +104,6 @@ pub(super) fn cancel_form(model: &mut AppModel) -> Option<Cmd> {
     let command = match kind {
         FormKind::Formatter(id) => open_formatter(model, id.as_deref()),
         FormKind::LanguageServer(id) => open_server(model, id.as_deref()),
-        FormKind::InlineProvider(id) => open_provider(model, id.as_deref()),
     };
     if let Some(form) = state_mut(&mut model.ui).and_then(|state| state.form.as_mut()) {
         form.focused = None;
@@ -207,7 +200,7 @@ pub(super) fn form_choice(
         RowKind::FormRecheck => {
             return Some(Cmd::InspectSettingsExecutable {
                 session: Arc::clone(&form.session),
-                command: form.fields[form.executable_field()?].input.text(),
+                command: form.fields[EXECUTABLE_FIELD].input.text(),
             });
         }
         RowKind::FormActions => {
@@ -222,25 +215,20 @@ pub(super) fn form_choice(
                 return Some(Cmd::Redraw);
             }
             match action {
-                0 | 2 if action == 0 || matches!(form.kind, FormKind::InlineProvider(_)) => {
-                    match form.change(&model.config) {
-                        Ok(mut change) => {
-                            if let SettingsChange::InlineProvider { select, .. } = &mut change {
-                                *select = action == 2;
-                            }
-                            form.saving = true;
-                            form.status = "Saving configuration…".into();
-                            return Some(Cmd::Batch(vec![
-                                Cmd::ApplySettingsForm {
-                                    session: Arc::clone(&form.session),
-                                    change: Box::new(change),
-                                },
-                                Cmd::Redraw,
-                            ]));
-                        }
-                        Err(error) => form.status = error.to_string(),
+                0 => match form.change(&model.config) {
+                    Ok(change) => {
+                        form.saving = true;
+                        form.status = "Saving configuration…".into();
+                        return Some(Cmd::Batch(vec![
+                            Cmd::ApplySettingsForm {
+                                session: Arc::clone(&form.session),
+                                change: Box::new(change),
+                            },
+                            Cmd::Redraw,
+                        ]));
                     }
-                }
+                    Err(error) => form.status = error.to_string(),
+                },
                 1 => return cancel_form(model),
                 2 if matches!(form.kind, FormKind::LanguageServer(_)) => {
                     if let Some(ModalState::Settings(mut state)) = model.ui.active_modal.take() {
@@ -422,10 +410,6 @@ pub(super) fn switch_tab(model: &mut AppModel, index: Option<usize>) -> Option<C
                 .first()
                 .map(|id| (*id).to_owned());
             return open_server(model, id.as_deref());
-        }
-        crate::settings::pages::PageKind::AiProviders => {
-            let id = model.config.completion.providers.keys().min().cloned();
-            return open_provider(model, id.as_deref());
         }
         crate::settings::pages::PageKind::Preferences
         | crate::settings::pages::PageKind::Keymap => {}
@@ -625,10 +609,6 @@ pub(super) fn update_settings(model: &mut AppModel, msg: SettingsMsg) -> Option<
                             super::lsp::toggle_lsp_enabled(model)?,
                             Cmd::Redraw,
                         ])),
-                        FormKind::InlineProvider(_) => {
-                            let choice = usize::from(!model.config.completion.inline.enabled);
-                            apply_setting(model, crate::settings::Setting::InlineEnabled, choice)
-                        }
                     };
                 }
                 _ => {}
@@ -647,17 +627,6 @@ pub(super) fn update_settings(model: &mut AppModel, msg: SettingsMsg) -> Option<
                     .into_iter()
                     .map(str::to_owned)
                     .collect::<Vec<_>>(),
-                FormKind::InlineProvider(_) => {
-                    let mut ids = model
-                        .config
-                        .completion
-                        .providers
-                        .keys()
-                        .cloned()
-                        .collect::<Vec<_>>();
-                    ids.sort();
-                    ids
-                }
             };
             let id = match action {
                 SettingsCollectionAction::Select(index) => Some(ids.get(index)?.as_str()),
@@ -669,7 +638,6 @@ pub(super) fn update_settings(model: &mut AppModel, msg: SettingsMsg) -> Option<
             match kind {
                 FormKind::Formatter(_) => open_formatter(model, id),
                 FormKind::LanguageServer(_) => open_server(model, id),
-                FormKind::InlineProvider(_) => open_provider(model, id),
             }
         }
         SettingsMsg::EndFieldSelection => {
@@ -742,7 +710,7 @@ pub(super) fn update_settings(model: &mut AppModel, msg: SettingsMsg) -> Option<
                 }
                 form.changed();
                 let mut commands = vec![Cmd::Redraw];
-                if form.executable_field() == Some(field) {
+                if field == EXECUTABLE_FIELD {
                     commands.push(Cmd::InspectSettingsExecutable { session, command });
                 }
                 return Some(Cmd::Batch(commands));
@@ -756,9 +724,7 @@ pub(super) fn update_settings(model: &mut AppModel, msg: SettingsMsg) -> Option<
         } => {
             let form = state_mut(&mut model.ui)?.form.as_mut()?;
             if !Arc::ptr_eq(&form.session, &session)
-                || form
-                    .executable_field()
-                    .is_none_or(|index| form.fields[index].input.text() != command)
+                || form.fields[EXECUTABLE_FIELD].input.text() != command
             {
                 return None;
             }
@@ -817,12 +783,10 @@ pub(super) fn update_settings(model: &mut AppModel, msg: SettingsMsg) -> Option<
                         if let Some(form) =
                             state_mut(&mut model.ui).and_then(|state| state.form.as_ref())
                         {
-                            if let Some(index) = form.executable_field() {
-                                commands.push(Cmd::InspectSettingsExecutable {
-                                    session: Arc::clone(&form.session),
-                                    command: form.fields[index].input.text(),
-                                });
-                            }
+                            commands.push(Cmd::InspectSettingsExecutable {
+                                session: Arc::clone(&form.session),
+                                command: form.fields[EXECUTABLE_FIELD].input.text(),
+                            });
                         }
                     }
                     SettingsChange::LanguageServer {
@@ -835,16 +799,11 @@ pub(super) fn update_settings(model: &mut AppModel, msg: SettingsMsg) -> Option<
                         if let Some(form) =
                             state_mut(&mut model.ui).and_then(|state| state.form.as_ref())
                         {
-                            if let Some(index) = form.executable_field() {
-                                commands.push(Cmd::InspectSettingsExecutable {
-                                    session: Arc::clone(&form.session),
-                                    command: form.fields[index].input.text(),
-                                });
-                            }
+                            commands.push(Cmd::InspectSettingsExecutable {
+                                session: Arc::clone(&form.session),
+                                command: form.fields[EXECUTABLE_FIELD].input.text(),
+                            });
                         }
-                    }
-                    SettingsChange::InlineProvider { .. } => {
-                        commands.extend(super::inline::dismiss(model))
                     }
                     SettingsChange::Remove {
                         collection: CollectionKind::LanguageServers,
@@ -853,10 +812,6 @@ pub(super) fn update_settings(model: &mut AppModel, msg: SettingsMsg) -> Option<
                         server_id: id.into(),
                         previous_id: None,
                     }),
-                    SettingsChange::Remove {
-                        collection: CollectionKind::InlineProviders,
-                        ..
-                    } => commands.extend(super::inline::dismiss(model)),
                 }
                 Some(Cmd::Batch(commands))
             } else {

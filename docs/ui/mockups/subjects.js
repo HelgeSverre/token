@@ -37,10 +37,6 @@ window.TOKEN_MOCKUP_SUBJECTS = Object.freeze({
     selectors: ['.floating-panel', '.docked-panel'],
     description: 'The same performance-panel identity in floating and docked placements.'
   },
-  'DOCUMENTATION-CARD': {
-    selectors: ['.docs-card'],
-    description: 'The anchored reading card; completion rows and editor remain placement context.'
-  },
   'EDITOR-SURFACE': {
     selectors: ['.editor-main'],
     description: 'The composite active editor surface, whose tab, path, gutter, text, overlays, and status layers solve as one region.'

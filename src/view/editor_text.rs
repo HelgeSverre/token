@@ -65,7 +65,6 @@ struct EditorPalette {
     selection: u32,
     bracket_match: u32,
     text: u32,
-    ghost_text: u32,
     indent_guide: u32,
     gutter_background: u32,
     gutter_border: u32,
@@ -83,7 +82,6 @@ impl EditorPalette {
             selection: model.theme.editor.selection_background.to_argb_u32(),
             bracket_match: model.theme.editor.bracket_match_background.to_argb_u32(),
             text: model.theme.editor.foreground.to_argb_u32(),
-            ghost_text: model.theme.editor.ghost_text.to_argb_u32(),
             indent_guide: model.theme.editor.indent_guide.to_argb_u32(),
             gutter_background: model.theme.gutter.background.to_argb_u32(),
             gutter_border: model.theme.gutter.border_color.to_argb_u32(),
@@ -235,7 +233,7 @@ impl EditorTextBuffers {
 /// Future editor decorations should plug into the stages that consume this
 /// type rather than add more feature-local line iteration.
 #[derive(Clone)]
-struct VisibleTextLine<'a> {
+struct VisibleTextLine {
     tabs: TabStops,
     doc_line: usize,
     visual_line: usize,
@@ -245,15 +243,11 @@ struct VisibleTextLine<'a> {
     y: usize,
     height: usize,
     is_active_line: bool,
-    projected: Option<&'a crate::model::GhostRow>,
 }
 
-impl VisibleTextLine<'_> {
+impl VisibleTextLine {
     /// Materialize only this visual row, never its whole logical line.
     fn text<'a>(&'a self, document: &'a Document) -> std::borrow::Cow<'a, str> {
-        if let Some(row) = self.projected {
-            return std::borrow::Cow::Borrowed(&row.text);
-        }
         document
             .get_line_slice(self.doc_line)
             .map(|slice| slice.slice(self.segment_start..self.segment_end).into())
@@ -261,30 +255,8 @@ impl VisibleTextLine<'_> {
     }
 
     fn visual_column(&self, text: &str, column: usize) -> usize {
-        if let Some(row) = self.projected {
-            if let Some(source) = row.sources.iter().flatten().find(|s| {
-                s.columns.start <= self.segment_start && s.columns.end >= self.segment_end
-            }) {
-                return source.visual_column(text, column);
-            }
-        }
         self.tabs
             .char_col_to_visual_col(text, column.saturating_sub(self.segment_start))
-    }
-
-    /// Source-only fragments share row text and geometry. Splitting here keeps
-    /// selection, syntax, brackets and diagnostic overlays off inserted ghosts.
-    fn source_fragments(&self) -> impl Iterator<Item = Self> + '_ {
-        let ranges = if let Some(row) = self.projected {
-            row.sources.clone().map(|s| s.map(|s| s.columns))
-        } else {
-            [Some(self.segment_start..self.segment_end), None]
-        };
-        ranges.into_iter().flatten().map(|range| Self {
-            segment_start: range.start,
-            segment_end: range.end,
-            ..self.clone()
-        })
     }
 }
 
@@ -515,7 +487,7 @@ impl<'a> TextEditorRenderer<'a> {
         frame.fill_rect_px(text_area_x, y, text_area_w, height, bg);
     }
 
-    fn prepare_visible_line(&self, screen_line: usize, y: usize) -> Option<VisibleTextLine<'a>> {
+    fn prepare_visible_line(&self, screen_line: usize, y: usize) -> Option<VisibleTextLine> {
         let doc_line = self.ctx.viewport.doc_line_for_visible_row(screen_line)?;
         let segment = self
             .ctx
@@ -536,7 +508,6 @@ impl<'a> TextEditorRenderer<'a> {
             y,
             height,
             is_active_line: doc_line == self.editor.active_cursor().line,
-            projected: self.ctx.viewport.ghost_row_for_visible_row(screen_line),
         })
     }
 
@@ -592,16 +563,13 @@ impl<'a> TextEditorRenderer<'a> {
             0
         };
 
-        for (selection, fragment) in self.editor.selections.iter().flat_map(|selection| {
-            line.source_fragments()
-                .map(move |fragment| (selection, fragment))
-        }) {
+        for selection in &self.editor.selections {
             let Some((x_start, x_end)) = Self::selection_span_for_line(
                 document,
                 ctx,
                 viewport_left,
                 selection,
-                &fragment,
+                line,
                 &line_text,
             ) else {
                 continue;
@@ -631,14 +599,12 @@ impl<'a> TextEditorRenderer<'a> {
                     continue;
                 }
 
-                for fragment in line.source_fragments() {
-                    if pos.column < fragment.segment_start || pos.column >= fragment.segment_end {
-                        continue;
-                    }
-                    let visual_col = fragment.visual_column(&line_text, pos.column);
-                    if ctx.contains_visual_col(visual_col, viewport_left) {
-                        bracket_visual_cols[slot] = Some(visual_col);
-                    }
+                if pos.column < line.segment_start || pos.column >= line.segment_end {
+                    continue;
+                }
+                let visual_col = line.visual_column(&line_text, pos.column);
+                if ctx.contains_visual_col(visual_col, viewport_left) {
+                    bracket_visual_cols[slot] = Some(visual_col);
                 }
             }
         }
@@ -703,55 +669,22 @@ impl<'a> TextEditorRenderer<'a> {
         let max_chars = ctx.visible_columns;
         let segment_text = &line_text;
         let expanded_text = self.ctx.tabs.expanded_chars(segment_text.chars());
-        let ghost_columns = line.projected.map(|row| {
-            self.ctx
-                .tabs
-                .char_col_to_visual_col(&row.text, row.ghost.start)
-                ..self
-                    .ctx
-                    .tabs
-                    .char_col_to_visual_col(&row.text, row.ghost.end)
-        });
 
         text_buffers.display_text.clear();
-        for (column, ch) in expanded_text
-            .enumerate()
-            .skip(viewport_left)
-            .take(max_chars)
-        {
-            // Ghost glyphs are drawn once in their own color below. Overdrawing
-            // bright source glyphs would leave bright antialiased fringes.
-            text_buffers.display_text.push(
-                if ghost_columns
-                    .as_ref()
-                    .is_some_and(|range| range.contains(&column))
-                {
-                    ' '
-                } else {
-                    ch
-                },
-            );
-        }
+        text_buffers
+            .display_text
+            .extend(expanded_text.skip(viewport_left).take(max_chars));
 
         let line_tokens = document.get_line_highlights(line.doc_line);
         text_buffers.adjusted_tokens.clear();
-        for (t, fragment) in line_tokens
-            .iter()
-            .flat_map(|t| line.source_fragments().map(move |f| (t, f)))
-        {
-            let token_start = t
-                .start_col
-                .max(fragment.segment_start)
-                .min(fragment.segment_end);
-            let token_end = t
-                .end_col
-                .max(fragment.segment_start)
-                .min(fragment.segment_end);
+        for t in line_tokens {
+            let token_start = t.start_col.max(line.segment_start).min(line.segment_end);
+            let token_end = t.end_col.max(line.segment_start).min(line.segment_end);
             if token_end <= token_start {
                 continue;
             }
-            let visual_start = fragment.visual_column(&line_text, token_start);
-            let visual_end = fragment.visual_column(&line_text, token_end);
+            let visual_start = line.visual_column(&line_text, token_start);
+            let visual_end = line.visual_column(&line_text, token_end);
             let start = visual_start.saturating_sub(viewport_left);
             let end = visual_end.saturating_sub(viewport_left);
 
@@ -785,60 +718,6 @@ impl<'a> TextEditorRenderer<'a> {
                 self.palette.text,
             );
         }
-    }
-
-    /// End-of-line annotations share the source row projection. They do not
-    /// change cursor columns, wrapping or hit testing, and never cover ghosts.
-    fn render_lsp_annotations(
-        &self,
-        frame: &mut Frame,
-        painter: &mut TextPainter,
-        line: &VisibleTextLine,
-    ) {
-        let features = &self.document.lsp_features;
-        if features.revision != self.document.revision
-            || line.projected.is_some()
-            || line.segment_end < self.document.line_length(line.doc_line)
-            || self.editor.folds.is_collapsed(line.doc_line)
-        {
-            return;
-        }
-        let hints = self
-            .model
-            .config
-            .lsp
-            .inlay_hints
-            .then(|| features.hints.get(&line.doc_line))
-            .flatten();
-        let output = features.eval_output.get(&line.doc_line);
-        if hints.is_none() && output.is_none() {
-            return;
-        }
-        let text = line.text(self.document);
-        let column = line
-            .visual_column(&text, line.segment_end)
-            .saturating_add(2);
-        let right = self
-            .viewport_left()
-            .saturating_add(self.ctx.visible_columns);
-        if column < self.viewport_left() || column >= right {
-            return;
-        }
-        let mut annotations = hints.map(|hints| hints.join(" · ")).unwrap_or_default();
-        if let Some(output) = output {
-            if !annotations.is_empty() {
-                annotations.push_str(" · ");
-            }
-            annotations.push_str(output);
-        }
-        let visible: String = annotations.chars().take(right - column).collect();
-        painter.draw(
-            frame,
-            self.ctx.pixel_x(column, self.viewport_left()),
-            line.y,
-            &visible,
-            self.palette.ghost_text,
-        );
     }
 
     fn render_gutter_line_number(
@@ -961,20 +840,18 @@ impl<'a> TextEditorRenderer<'a> {
             let end = rows.partition_point(|(line, _)| line.doc_line <= end_line);
             for (line, text) in &rows[first..end] {
                 let line_text = text.get_or_init(|| line.text(self.document));
-                for fragment in line.source_fragments() {
-                    let Some((x_start, x_end)) = Self::decoration_span_for_line(
-                        self.document,
-                        &self.ctx,
-                        viewport_left,
-                        decoration,
-                        &fragment,
-                        line_text,
-                    ) else {
-                        continue;
-                    };
+                let Some((x_start, x_end)) = Self::decoration_span_for_line(
+                    self.document,
+                    &self.ctx,
+                    viewport_left,
+                    decoration,
+                    line,
+                    line_text,
+                ) else {
+                    continue;
+                };
 
-                    self.paint_decoration(frame, x_start, x_end, line.y, decoration.kind);
-                }
+                self.paint_decoration(frame, x_start, x_end, line.y, decoration.kind);
             }
         }
     }
@@ -1146,8 +1023,6 @@ impl<'a> TextEditorRenderer<'a> {
         line: &VisibleTextLine,
     ) {
         self.render_line_text_stage(frame, painter, line);
-        self.render_ghost_text_stage(frame, painter, line);
-        self.render_lsp_annotations(frame, painter, line);
         if line.segment_end >= self.document.line_length(line.doc_line) {
             if let Some(rect) = geometry::fold_badge_rect(
                 self.editor,
@@ -1171,80 +1046,6 @@ impl<'a> TextEditorRenderer<'a> {
                         line.y,
                         &format!("… {}", region.end - region.header - 1),
                         self.palette.line_number,
-                    );
-                }
-            }
-        }
-    }
-
-    /// Ghost glyphs occupy the shared projected rows. The suffix is already
-    /// shifted by that projection, including tabs and wrapped continuations.
-    fn render_ghost_text_stage(
-        &mut self,
-        frame: &mut Frame,
-        painter: &mut TextPainter,
-        line: &VisibleTextLine,
-    ) {
-        let Some(row) = line.projected else {
-            return;
-        };
-        let viewport_left = self.viewport_left();
-        let start = self
-            .ctx
-            .tabs
-            .char_col_to_visual_col(&row.text, row.ghost.start)
-            .max(viewport_left);
-        let end = self
-            .ctx
-            .tabs
-            .char_col_to_visual_col(&row.text, row.ghost.end)
-            .min(viewport_left.saturating_add(self.ctx.visible_columns));
-        if start < end {
-            let text: String = self
-                .ctx
-                .tabs
-                .expanded_chars(row.text.chars())
-                .skip(start)
-                .take(end - start)
-                .collect();
-            painter.draw(
-                frame,
-                self.ctx.pixel_x(start, viewport_left),
-                line.y,
-                &text,
-                self.palette.ghost_text,
-            );
-        }
-        // Choice count is UI metadata, not inserted source. Put it after the
-        // complete anchor row, never on top of either the ghost or its suffix.
-        let cursor = self.editor.active_cursor();
-        if self
-            .ctx
-            .viewport
-            .visual_line_for_position(cursor.line, cursor.column)
-            == line.visual_line
-        {
-            if let Some(state) = crate::update::inline::visible(self.model) {
-                let (position, count) = state.choice_position();
-                let column = self
-                    .ctx
-                    .tabs
-                    .char_col_to_visual_col(&row.text, row.text.chars().count());
-                if count > 1 && self.ctx.contains_visual_col(column, viewport_left) {
-                    let room = self
-                        .ctx
-                        .visible_columns
-                        .saturating_sub(column - viewport_left);
-                    let label: String = format!(" [{position}/{count}]")
-                        .chars()
-                        .take(room)
-                        .collect();
-                    painter.draw(
-                        frame,
-                        self.ctx.pixel_x(column, viewport_left),
-                        line.y,
-                        &label,
-                        self.palette.ghost_text,
                     );
                 }
             }
@@ -1864,7 +1665,7 @@ mod tests {
         EditorRenderContext::new(&layout, model.editor(), model.document(), char_width, 16)
     }
 
-    fn unwrapped_line(doc_line: usize) -> VisibleTextLine<'static> {
+    fn unwrapped_line(doc_line: usize) -> VisibleTextLine {
         VisibleTextLine {
             tabs: crate::util::text::TabStops::default(),
             doc_line,
@@ -1875,7 +1676,6 @@ mod tests {
             y: 0,
             height: 16,
             is_active_line: false,
-            projected: None,
         }
     }
 
@@ -2049,50 +1849,6 @@ mod tests {
         buffer
     }
 
-    #[test]
-    fn sema_line_annotations_follow_tabs_wrap_and_revision_in_full_and_blink_render() {
-        for wrapped in [false, true] {
-            let mut model = make_text_model();
-            model.document_mut().buffer = Rope::from_str("(f\t1)\n");
-            model.document_mut().language = crate::syntax::LanguageId::Sema;
-            let (_, _, _, char_width, line_height) = load_test_font();
-            model.char_width = char_width;
-            model.line_height = line_height;
-            model.config.show_scrollbar = false;
-            model.editor_mut().soft_wrap = wrapped;
-            model.editor_mut().cursors = vec![Cursor::at(0, 0)];
-            model.editor_mut().clear_selection();
-            model.editor_mut().matched_brackets = None;
-            model.resize(420, 140);
-            let baseline = render_full_editor_group(&model);
-            let revision = model.document().revision;
-            model.document_mut().lsp_features.revision = revision;
-            model
-                .document_mut()
-                .lsp_features
-                .hints
-                .insert(0, vec!["x:".into()]);
-            assert_eq!(render_full_editor_group(&model), baseline);
-            model.config.lsp.inlay_hints = true;
-            let annotated = render_full_editor_group(&model);
-            assert_ne!(
-                annotated, baseline,
-                "annotation must be visible with wrap={wrapped}"
-            );
-            model.ui.cursor_visible = !model.ui.cursor_visible;
-            let mut blink = annotated;
-            rerender_cursor_lines(&model, &mut blink, &[0]);
-            assert_eq!(blink, render_full_editor_group(&model));
-            model.ui.cursor_visible = !model.ui.cursor_visible;
-            model.document_mut().revision += 1;
-            assert_eq!(
-                render_full_editor_group(&model),
-                baseline,
-                "stale hint must disappear"
-            );
-        }
-    }
-
     fn rerender_cursor_lines(model: &AppModel, buffer: &mut [u32], dirty_lines: &[usize]) {
         let width = model.window_size.0 as usize;
         let height = model.window_size.1 as usize;
@@ -2205,101 +1961,6 @@ mod tests {
         }
     }
 
-    #[test]
-    fn ghost_projection_blink_pixels_match_full_render_and_decorations_skip_ghosts() {
-        for wrapped in [false, true] {
-            let mut model = make_text_model();
-            model.document_mut().buffer =
-                Rope::from_str(&format!("ab\tcd\nnext\n{}", "last\n".repeat(20)));
-            model.document_mut().diagnostics = vec![lsp_types::Diagnostic {
-                range: lsp_types::Range::new(
-                    lsp_types::Position::new(0, 0),
-                    lsp_types::Position::new(0, 5),
-                ),
-                severity: Some(lsp_types::DiagnosticSeverity::WARNING),
-                message: "source only".into(),
-                ..Default::default()
-            }];
-            model.editor_mut().cursors = vec![Cursor::at(0, 1)];
-            model.editor_mut().selections = vec![Selection::new(Position::new(0, 1))];
-            model.editor_mut().soft_wrap = wrapped;
-            let (_, _, _, char_width, line_height) = load_test_font();
-            model.char_width = char_width;
-            model.line_height = line_height;
-            model.resize(220, 140);
-            let width = wrapped.then_some(model.editor().viewport.visible_columns);
-            let projection = crate::model::GhostProjection::new(
-                model.document(),
-                Position::new(0, 1),
-                "XY\n\tZ",
-                width,
-            )
-            .unwrap();
-            model.editor_mut().ghost_text.0 = Some(std::sync::Arc::new(projection));
-            for offset in [0.0, 7.0] {
-                let (doc, editor) = model.editor_area.focused_document_and_editor_mut().unwrap();
-                editor.set_pixel_scroll(doc, 0.0, offset);
-                assert_eq!(editor.viewport.pixels.y.offset, offset);
-                let before = render_full_editor_group(&model);
-                let mut repainted = before.clone();
-                rerender_cursor_lines(&model, &mut repainted, &[0]);
-                assert_eq!(
-                    repainted, before,
-                    "blink must not duplicate or erase ghost rows, wrapped={wrapped}, offset={offset}"
-                );
-            }
-
-            let ctx = make_render_context(&model, 8.0);
-            let group = model.editor_area.focused_group().unwrap();
-            let layout = GroupLayout::new(group, &model, 8.0);
-            let renderer =
-                TextEditorRenderer::new(&model, model.editor(), model.document(), &layout, 8.0, 16);
-            let decoration = RangeDecoration {
-                start: (0, 0),
-                end: (0, 5),
-                kind: DecorationKind::Underline(0xFFFFFFFF),
-            };
-            let line = renderer.prepare_visible_line(0, ctx.content_y).unwrap();
-            let text = line.text(model.document());
-            let spans: Vec<_> = line
-                .source_fragments()
-                .filter_map(|fragment| {
-                    TextEditorRenderer::decoration_span_for_line(
-                        model.document(),
-                        &ctx,
-                        0,
-                        &decoration,
-                        &fragment,
-                        &text,
-                    )
-                })
-                .collect();
-            assert_eq!(spans, vec![(ctx.text_start_x, ctx.text_start_x + 8)]);
-            let line = renderer
-                .prepare_visible_line(1, ctx.content_y + 16)
-                .unwrap();
-            let text = line.text(model.document());
-            let spans: Vec<_> = line
-                .source_fragments()
-                .filter_map(|fragment| {
-                    TextEditorRenderer::decoration_span_for_line(
-                        model.document(),
-                        &ctx,
-                        0,
-                        &decoration,
-                        &fragment,
-                        &text,
-                    )
-                })
-                .collect();
-            assert_eq!(
-                spans[0].0,
-                ctx.text_start_x + 5 * 8,
-                "suffix decoration starts after tab-expanded ghost"
-            );
-        }
-    }
-
     fn extract_active_line_band(model: &AppModel, buffer: &[u32]) -> Vec<u32> {
         let width = model.window_size.0 as usize;
         let (_, _, _, char_width, line_height) = load_test_font();
@@ -2380,9 +2041,9 @@ mod tests {
     }
 
     #[test]
-    fn folding_chevrons_badges_and_cursor_repaints_match_full_frames_with_wrap_and_ghost() {
+    fn folding_chevrons_badges_and_cursor_repaints_match_full_frames_with_wrap() {
         for wrapped in [false, true] {
-            for ghost in [false, true] {
+            {
                 let mut model = make_text_model();
                 let (_, _, _, char_width, line_height) = load_test_font();
                 model.char_width = char_width;
@@ -2407,23 +2068,13 @@ mod tests {
                 model.resize(240, 240);
                 let (doc, editor) = model.editor_area.focused_document_and_editor_mut().unwrap();
                 editor.fold(doc, crate::folding::FoldAction::Collapse, Some(0));
-                if ghost {
-                    let projection = crate::model::GhostProjection::new(
-                        doc,
-                        Position::new(3, 2),
-                        " virtual\nextra",
-                        wrapped.then_some(editor.viewport.visible_columns),
-                    )
-                    .unwrap();
-                    editor.set_ghost_text(doc, Some(std::sync::Arc::new(projection)));
-                }
                 model.ui.cursor_visible = true;
                 let mut incremental = render_full_editor_group(&model);
                 model.ui.cursor_visible = false;
                 rerender_cursor_lines(&model, &mut incremental, &[0]);
                 let full = render_full_editor_group(&model);
                 let mismatch = incremental.iter().zip(&full).position(|(a, b)| a != b);
-                assert_eq!(mismatch, None, "wrap {wrapped}, ghost {ghost}");
+                assert_eq!(mismatch, None, "wrap {wrapped}");
             }
         }
     }

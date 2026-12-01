@@ -93,9 +93,8 @@ fn diagnostic_touches_line(diagnostic: &lsp_types::Diagnostic, doc_line: usize) 
     diagnostic.range.start.line <= line && line <= diagnostic.range.end.line
 }
 
-/// Diagnostics under `cursor`, most-severe first — shared by the status
-/// bar's single-line summary (`diagnostic_message_at_cursor`) and the
-/// hover card's banner + `relatedInformation` (lsp-integration.md Phase 4).
+/// Diagnostics under `cursor`, most-severe first — used by the status
+/// bar's single-line summary (`diagnostic_message_at_cursor`).
 /// Diagnostics whose range contains `cursor`, highest severity first. Ties
 /// keep the server's original publish order (`sort_by_key` is stable) —
 /// unlike `Iterator::max_by_key`, which would surface the *last* of equally

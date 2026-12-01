@@ -39,14 +39,12 @@ pub enum EditorPreview {
     IndentGuides,
     Folding,
     Diagnostics,
-    Inlays,
     Find,
 }
 
 #[derive(Clone, Copy)]
 pub enum SearchCollectionPreview {
     Grouped,
-    Loading,
     Empty,
 }
 
@@ -86,13 +84,6 @@ pub enum Preview {
     SettingsForm,
     SettingsRecords(SettingsRecordsPreview),
     SearchCollection(SearchCollectionPreview),
-    CompletionDocumentation {
-        scrolled: bool,
-    },
-    HoverDocumentation {
-        near_bottom: bool,
-    },
-    SignatureHelp,
     Checkbox(bool),
     Select {
         open: bool,
@@ -106,7 +97,6 @@ pub enum Preview {
     MenuRows {
         hover: bool,
     },
-    ListRow,
     Panel,
     Secondary,
     Recessed,
@@ -220,53 +210,11 @@ pub const SPECIMENS: &[Specimen] = &[
         tokens: "commands + files sections / selection / shared row geometry",
     },
     Specimen {
-        id: "search-everywhere.loading",
-        preview: Preview::SearchCollection(SearchCollectionPreview::Loading),
-        category: 5,
-        source: "view/modal.rs · workspace symbol status",
-        tokens: "symbols tab / asynchronous loading / footer status",
-    },
-    Specimen {
         id: "search-everywhere.empty",
         preview: Preview::SearchCollection(SearchCollectionPreview::Empty),
         category: 5,
         source: "view/modal.rs · Search Everywhere empty decoration",
         tokens: "empty grouped collection / non-selectable status",
-    },
-    Specimen {
-        id: "completion.with-documentation",
-        preview: Preview::CompletionDocumentation { scrolled: false },
-        category: 5,
-        source: "view/overlay_surface.rs · list + Documentation",
-        tokens: "completion selection / code and UI typography / docs scrollbar",
-    },
-    Specimen {
-        id: "completion.documentation-scrolled",
-        preview: Preview::CompletionDocumentation { scrolled: true },
-        category: 5,
-        source: "view/overlay_surface.rs · list + Documentation",
-        tokens: "independent documentation scroll / unchanged selected completion / clipped prose",
-    },
-    Specimen {
-        id: "hover.documentation",
-        preview: Preview::HoverDocumentation { near_bottom: false },
-        category: 5,
-        source: "view/overlay_surface.rs · cursor Zones",
-        tokens: "hover signature / prose / diagnostic banner",
-    },
-    Specimen {
-        id: "hover.documentation-bottom-edge",
-        preview: Preview::HoverDocumentation { near_bottom: true },
-        category: 5,
-        source: "view/overlay_surface.rs · cursor anchor placement",
-        tokens: "bottom-edge caret / flip above / signature and diagnostic banner",
-    },
-    Specimen {
-        id: "signature-help.active-parameter",
-        preview: Preview::SignatureHelp,
-        category: 5,
-        source: "view/overlay_surface.rs · cursor Zones",
-        tokens: "code font / active parameter accent / documentation",
     },
     Specimen {
         id: "terminal-tabs.exited",
@@ -656,13 +604,6 @@ pub const SPECIMENS: &[Specimen] = &[
         tokens: "overlay selection wash / keycaps / hairline",
     },
     Specimen {
-        id: "list-row.kind-badge",
-        preview: Preview::ListRow,
-        category: 5,
-        source: "view/overlay_surface.rs · RowIcon::KindBadge",
-        tokens: "overlay selection wash / kind badge / text",
-    },
-    Specimen {
         id: "editor.selection",
         preview: Preview::Editor(EditorPreview::Selection),
         category: 8,
@@ -689,13 +630,6 @@ pub const SPECIMENS: &[Specimen] = &[
         category: 8,
         source: "view/mod.rs · diagnostic_decorations + editor_text.rs render_gutter_mark",
         tokens: "overlay severity_error / severity_warning / severity_hint / faded text",
-    },
-    Specimen {
-        id: "editor.inlays",
-        preview: Preview::Editor(EditorPreview::Inlays),
-        category: 8,
-        source: "view/editor_text.rs · render_lsp_annotations / render_ghost_text_stage",
-        tokens: "editor ghost_text / syntax",
     },
     Specimen {
         id: "editor.find",

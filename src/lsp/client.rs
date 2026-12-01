@@ -19,23 +19,18 @@ use std::sync::mpsc::{Receiver, Sender};
 use std::sync::{Arc, Mutex};
 
 use lsp_types::{
-    ClientCapabilities, CodeActionClientCapabilities, CodeActionKind, CodeActionKindLiteralSupport,
-    CodeActionLiteralSupport, CompletionClientCapabilities, CompletionItemCapability,
-    CompletionItemCapabilityResolveSupport, DidChangeWatchedFilesClientCapabilities,
+    ClientCapabilities, DidChangeWatchedFilesClientCapabilities,
     DynamicRegistrationClientCapabilities, GeneralClientCapabilities, GotoCapability,
-    HoverClientCapabilities, MarkupKind, ParameterInformationSettings, PositionEncodingKind,
-    PublishDiagnosticsClientCapabilities, RenameClientCapabilities, ServerCapabilities,
-    SignatureHelpClientCapabilities, SignatureInformationSettings, TagSupport,
-    TextDocumentClientCapabilities, TextDocumentSyncCapability, TextDocumentSyncClientCapabilities,
-    TextDocumentSyncKind, TextDocumentSyncSaveOptions, WindowClientCapabilities,
-    WorkspaceClientCapabilities,
+    PositionEncodingKind, PublishDiagnosticsClientCapabilities, RenameClientCapabilities,
+    ServerCapabilities, TagSupport, TextDocumentClientCapabilities, TextDocumentSyncCapability,
+    TextDocumentSyncClientCapabilities, TextDocumentSyncKind, TextDocumentSyncSaveOptions,
+    WindowClientCapabilities, WorkspaceClientCapabilities,
 };
 use serde_json::{json, Value};
 
 use super::transport::{read_message, write_message};
 use super::{LspServerId, ServerState};
 use crate::messages::{LspMsg, Msg};
-use crate::model::StyledText;
 
 /// The exact client capabilities block from lsp-integration.md's
 /// "Client Capabilities" section. Rule stated there: never advertise a
@@ -47,30 +42,6 @@ pub fn client_capabilities() -> ClientCapabilities {
             ..Default::default()
         }),
         text_document: Some(TextDocumentClientCapabilities {
-            semantic_tokens: Some(lsp_types::SemanticTokensClientCapabilities {
-                dynamic_registration: Some(false),
-                requests: lsp_types::SemanticTokensClientCapabilitiesRequests {
-                    full: Some(lsp_types::SemanticTokensFullOptions::Bool(true)),
-                    range: Some(false),
-                },
-                token_types: ["keyword", "function", "variable", "parameter", "macro"]
-                    .into_iter()
-                    .map(lsp_types::SemanticTokenType::from)
-                    .collect(),
-                token_modifiers: vec![lsp_types::SemanticTokenModifier::DEFAULT_LIBRARY],
-                formats: vec![lsp_types::TokenFormat::RELATIVE],
-                overlapping_token_support: Some(false),
-                multiline_token_support: Some(false),
-                augments_syntax_tokens: Some(true),
-                ..Default::default()
-            }),
-            inlay_hint: Some(lsp_types::InlayHintClientCapabilities {
-                dynamic_registration: Some(false),
-                resolve_support: None,
-            }),
-            code_lens: Some(lsp_types::CodeLensClientCapabilities {
-                dynamic_registration: Some(false),
-            }),
             synchronization: Some(TextDocumentSyncClientCapabilities {
                 dynamic_registration: Some(false),
                 will_save: Some(false),
@@ -92,10 +63,6 @@ pub fn client_capabilities() -> ClientCapabilities {
                 dynamic_registration: Some(false),
                 link_support: Some(false),
             }),
-            hover: Some(HoverClientCapabilities {
-                dynamic_registration: Some(false),
-                content_format: Some(vec![MarkupKind::PlainText, MarkupKind::Markdown]),
-            }),
             references: Some(DynamicRegistrationClientCapabilities {
                 dynamic_registration: Some(false),
             }),
@@ -105,67 +72,9 @@ pub fn client_capabilities() -> ClientCapabilities {
                 prepare_support_default_behavior: None,
                 honors_change_annotations: None,
             }),
-            code_action: Some(CodeActionClientCapabilities {
-                dynamic_registration: Some(false),
-                code_action_literal_support: Some(CodeActionLiteralSupport {
-                    code_action_kind: CodeActionKindLiteralSupport {
-                        value_set: [
-                            CodeActionKind::EMPTY,
-                            CodeActionKind::QUICKFIX,
-                            CodeActionKind::REFACTOR,
-                            CodeActionKind::REFACTOR_EXTRACT,
-                            CodeActionKind::REFACTOR_INLINE,
-                            CodeActionKind::REFACTOR_REWRITE,
-                            CodeActionKind::SOURCE,
-                            CodeActionKind::SOURCE_ORGANIZE_IMPORTS,
-                            CodeActionKind::SOURCE_FIX_ALL,
-                        ]
-                        .iter()
-                        .map(|k| k.as_str().to_owned())
-                        .collect(),
-                    },
-                }),
-                is_preferred_support: Some(true),
-                data_support: Some(false),
-                ..Default::default()
-            }),
-            signature_help: Some(SignatureHelpClientCapabilities {
-                dynamic_registration: Some(false),
-                signature_information: Some(SignatureInformationSettings {
-                    documentation_format: Some(vec![MarkupKind::PlainText, MarkupKind::Markdown]),
-                    parameter_information: Some(ParameterInformationSettings {
-                        label_offset_support: Some(true),
-                    }),
-                    active_parameter_support: Some(true),
-                }),
-                context_support: Some(true),
-            }),
-            completion: Some(CompletionClientCapabilities {
-                dynamic_registration: Some(false),
-                completion_item: Some(CompletionItemCapability {
-                    snippet_support: Some(false),
-                    commit_characters_support: Some(true),
-                    preselect_support: Some(true),
-                    label_details_support: Some(true),
-                    resolve_support: Some(CompletionItemCapabilityResolveSupport {
-                        properties: vec![
-                            "documentation".to_owned(),
-                            "detail".to_owned(),
-                            "labelDetails".to_owned(),
-                            "additionalTextEdits".to_owned(),
-                        ],
-                    }),
-                    ..Default::default()
-                }),
-                ..Default::default()
-            }),
             ..Default::default()
         }),
         workspace: Some(WorkspaceClientCapabilities {
-            symbol: Some(lsp_types::WorkspaceSymbolClientCapabilities {
-                dynamic_registration: Some(false),
-                ..Default::default()
-            }),
             did_change_watched_files: Some(DidChangeWatchedFilesClientCapabilities {
                 dynamic_registration: Some(false),
                 relative_pattern_support: None,
@@ -253,27 +162,8 @@ pub fn supports_definition(caps: &ServerCapabilities) -> bool {
     caps.definition_provider.is_some()
 }
 
-pub fn supports_hover(caps: &ServerCapabilities) -> bool {
-    caps.hover_provider.is_some()
-}
-
 pub fn supports_references(caps: &ServerCapabilities) -> bool {
     caps.references_provider.is_some()
-}
-
-pub fn supports_workspace_symbols(caps: &ServerCapabilities) -> bool {
-    matches!(
-        caps.workspace_symbol_provider,
-        Some(lsp_types::OneOf::Left(true) | lsp_types::OneOf::Right(_))
-    )
-}
-
-pub fn supports_completion(caps: &ServerCapabilities) -> bool {
-    caps.completion_provider.is_some()
-}
-
-pub fn supports_signature_help(caps: &ServerCapabilities) -> bool {
-    caps.signature_help_provider.is_some()
 }
 
 pub fn supports_rename(caps: &ServerCapabilities) -> bool {
@@ -289,48 +179,12 @@ pub fn supports_prepare_rename(caps: &ServerCapabilities) -> bool {
     )
 }
 
-pub fn supports_code_action(caps: &ServerCapabilities) -> bool {
-    caps.code_action_provider.is_some()
-}
-
 pub fn supports_formatting(caps: &ServerCapabilities) -> bool {
     caps.document_formatting_provider.is_some()
 }
 
 pub fn supports_range_formatting(caps: &ServerCapabilities) -> bool {
     caps.document_range_formatting_provider.is_some()
-}
-
-/// `(triggerCharacters, retriggerCharacters)` of the server's
-/// `signatureHelpProvider` — both empty when absent.
-pub fn signature_help_triggers(caps: &ServerCapabilities) -> (Vec<String>, Vec<String>) {
-    let Some(p) = caps.signature_help_provider.as_ref() else {
-        return (Vec::new(), Vec::new());
-    };
-    (
-        p.trigger_characters.clone().unwrap_or_default(),
-        p.retrigger_characters.clone().unwrap_or_default(),
-    )
-}
-
-/// Whether the server advertised `completionProvider.resolveProvider` —
-/// gates resolve-before-accept (ts-ls's auto-import `additionalTextEdits`
-/// only exist after a resolve round trip).
-pub fn supports_completion_resolve(caps: &ServerCapabilities) -> bool {
-    caps.completion_provider
-        .as_ref()
-        .and_then(|p| p.resolve_provider)
-        .unwrap_or(false)
-}
-
-/// The trigger characters a server advertised (e.g. `.` for member
-/// access). Empty when none — typing them keeps the menu open and tags
-/// the re-request, per lsp-integration.md Phase 5.
-pub fn completion_trigger_characters(caps: &ServerCapabilities) -> Vec<String> {
-    caps.completion_provider
-        .as_ref()
-        .and_then(|p| p.trigger_characters.clone())
-        .unwrap_or_default()
 }
 
 // ============================================================================
@@ -1107,58 +961,10 @@ fn reader_loop(
             if let Some(id) = message.get("id").cloned() {
                 // Server -> client request: always needs a reply.
                 let params = message.get("params").cloned().unwrap_or(Value::Null);
-                if method == "workspace/applyEdit" {
-                    // Needs the model: forwarded to `update()`, which
-                    // answers via `Cmd::LspRespondToServer`.
-                    let result =
-                        match serde_json::from_value::<lsp_types::ApplyWorkspaceEditParams>(params)
-                        {
-                            Ok(p) => {
-                                let sent = msg_tx.send(Msg::Lsp(LspMsg::ApplyEditRequested {
-                                    server_id: server_id.clone(),
-                                    root: root.clone(),
-                                    request_id: id,
-                                    edit: Box::new(p.edit),
-                                    label: p.label,
-                                }));
-                                if sent.is_ok() {
-                                    if let Some(wake) = wake.as_deref() {
-                                        wake();
-                                    }
-                                }
-                                continue;
-                            }
-                            Err(e) => Ok(json!({
-                                "applied": false,
-                                "failureReason": format!("invalid params: {e}"),
-                            })),
-                        };
-                    let _ = outbound_tx.send(WorkerCmd::ReplyToServer { id, result });
-                    continue;
-                }
                 let result = reply_for_server_request(method, &params, &settings);
                 let _ = outbound_tx.send(WorkerCmd::ReplyToServer { id, result });
             } else {
                 // Notification.
-                if server_id.0 == "sema" && method == "sema/evalResult" {
-                    if let Some(output) = message.get("params").and_then(|params| {
-                        serde_json::from_value::<super::document_features::EvalOutput>(
-                            params.clone(),
-                        )
-                        .ok()
-                    }) {
-                        let _ = msg_tx.send(Msg::Lsp(LspMsg::SemaEvalResponse {
-                            server_id: server_id.clone(),
-                            root: root.clone(),
-                            generation,
-                            output: Box::new(output),
-                        }));
-                        if let Some(wake) = wake.as_deref() {
-                            wake();
-                        }
-                    }
-                    continue;
-                }
                 match classify_notification(method) {
                     NotificationAction::Log => {
                         tracing::debug!(
@@ -1222,17 +1028,6 @@ fn reader_loop(
                 let parsed: Option<lsp_types::ServerCapabilities> = result
                     .and_then(|r| r.get("capabilities").cloned())
                     .and_then(|c| serde_json::from_value(c).ok());
-                // Completion trigger characters ride the same parse — sent
-                // even when empty so a restart that loses them (server
-                // swapped underneath the same id) clears the mirror.
-                let characters = parsed
-                    .as_ref()
-                    .map(completion_trigger_characters)
-                    .unwrap_or_default();
-                let (sig_trigger, sig_retrigger) = parsed
-                    .as_ref()
-                    .map(signature_help_triggers)
-                    .unwrap_or_default();
                 *capabilities.lock().unwrap() = parsed;
                 let _ = outbound_tx.send(WorkerCmd::HandshakeReady);
                 send_state(
@@ -1242,15 +1037,6 @@ fn reader_loop(
                     &msg_tx,
                     wake.as_deref(),
                 );
-                let _ = msg_tx.send(Msg::Lsp(LspMsg::ServerCompletionTriggers {
-                    server_id: server_id.clone(),
-                    characters,
-                }));
-                let _ = msg_tx.send(Msg::Lsp(LspMsg::ServerSignatureTriggers {
-                    server_id: server_id.clone(),
-                    trigger: sig_trigger,
-                    retrigger: sig_retrigger,
-                }));
                 if let Some(wake) = wake.as_deref() {
                     wake();
                 }
@@ -1277,35 +1063,6 @@ fn reader_loop(
                     root: root.clone(),
                     request_id: id,
                     locations,
-                    abandoned: entry.abandoned,
-                }));
-                if let Some(wake) = wake.as_deref() {
-                    wake();
-                }
-            } else if entry.method == "textDocument/hover" {
-                let content = parse_hover_result(message.get("result"));
-                let _ = msg_tx.send(Msg::Lsp(LspMsg::HoverResponseFromServer {
-                    server_id: server_id.clone(),
-                    root: root.clone(),
-                    request_id: id,
-                    content,
-                    abandoned: entry.abandoned,
-                }));
-                if let Some(wake) = wake.as_deref() {
-                    wake();
-                }
-            } else if entry.method == "textDocument/signatureHelp" {
-                // `null` / malformed -> `None`, same posture as hover.
-                let help = message.get("result").and_then(|r| {
-                    serde_json::from_value::<lsp_types::SignatureHelp>(r.clone())
-                        .ok()
-                        .map(Box::new)
-                });
-                let _ = msg_tx.send(Msg::Lsp(LspMsg::SignatureHelpResponseFromServer {
-                    server_id: server_id.clone(),
-                    root: root.clone(),
-                    request_id: id,
-                    help,
                     abandoned: entry.abandoned,
                 }));
                 if let Some(wake) = wake.as_deref() {
@@ -1342,22 +1099,10 @@ fn reader_loop(
                 if let Some(wake) = wake.as_deref() {
                     wake();
                 }
-            } else if entry.method == "textDocument/codeAction" {
-                let actions = parse_code_action_result(message.get("result"));
-                let _ = msg_tx.send(Msg::Lsp(LspMsg::CodeActionsResponseFromServer {
-                    server_id: server_id.clone(),
-                    root: root.clone(),
-                    request_id: id,
-                    actions,
-                    abandoned: entry.abandoned,
-                }));
-                if let Some(wake) = wake.as_deref() {
-                    wake();
-                }
             } else if entry.method == "textDocument/formatting"
                 || entry.method == "textDocument/rangeFormatting"
             {
-                // `null` / malformed -> no edits, same posture as hover.
+                // `null` / malformed -> no edits.
                 let edits = message
                     .get("result")
                     .and_then(|r| {
@@ -1377,39 +1122,6 @@ fn reader_loop(
                 if let Some(wake) = wake.as_deref() {
                     wake();
                 }
-            } else if entry.method == "workspace/symbol" {
-                let provider = super::workspace_symbols::SymbolProvider {
-                    server_id: server_id.clone(),
-                    root: root.clone(),
-                    generation,
-                };
-                let result = super::workspace_symbols::parse_response(&message, provider);
-                let _ = msg_tx.send(Msg::Lsp(LspMsg::WorkspaceSymbolsResponseFromServer {
-                    server_id: server_id.clone(),
-                    root: root.clone(),
-                    generation,
-                    request_id: id,
-                    result,
-                    abandoned: entry.abandoned,
-                }));
-                if let Some(wake) = wake.as_deref() {
-                    wake();
-                }
-            } else if super::document_features::Feature::ALL
-                .iter()
-                .any(|feature| feature.method() == entry.method)
-            {
-                let _ = msg_tx.send(Msg::Lsp(LspMsg::DocumentFeatureResponse {
-                    server_id: server_id.clone(),
-                    root: root.clone(),
-                    generation,
-                    request_id: id,
-                    result: message.get("result").cloned().unwrap_or(Value::Null),
-                    abandoned: entry.abandoned,
-                }));
-                if let Some(wake) = wake.as_deref() {
-                    wake();
-                }
             } else if entry.method == "textDocument/references" {
                 let locations = parse_references_result(message.get("result"));
                 let _ = msg_tx.send(Msg::Lsp(LspMsg::ReferencesResponseFromServer {
@@ -1417,38 +1129,6 @@ fn reader_loop(
                     root: root.clone(),
                     request_id: id,
                     locations,
-                    abandoned: entry.abandoned,
-                }));
-                if let Some(wake) = wake.as_deref() {
-                    wake();
-                }
-            } else if entry.method == "textDocument/completion" {
-                let (items, is_incomplete) = parse_completion_result(message.get("result"));
-                let _ = msg_tx.send(Msg::Lsp(LspMsg::CompletionResponseFromServer {
-                    server_id: server_id.clone(),
-                    root: root.clone(),
-                    request_id: id,
-                    items,
-                    is_incomplete,
-                    abandoned: entry.abandoned,
-                }));
-                if let Some(wake) = wake.as_deref() {
-                    wake();
-                }
-            } else if entry.method == "completionItem/resolve" {
-                // A null/unparseable resolve result is `None` — the
-                // deferred accept proceeds with what the original item
-                // carried rather than being dropped.
-                let item = message.get("result").and_then(|r| {
-                    serde_json::from_value::<lsp_types::CompletionItem>(r.clone())
-                        .ok()
-                        .map(Box::new)
-                });
-                let _ = msg_tx.send(Msg::Lsp(LspMsg::ResolveResponseFromServer {
-                    server_id: server_id.clone(),
-                    root: root.clone(),
-                    request_id: id,
-                    item,
                     abandoned: entry.abandoned,
                 }));
                 if let Some(wake) = wake.as_deref() {
@@ -1507,184 +1187,6 @@ fn parse_references_result(result: Option<&Value>) -> Vec<lsp_types::Location> {
     };
     serde_json::from_value::<Vec<lsp_types::Location>>(result.clone()).unwrap_or_default()
 }
-
-/// Parses a `textDocument/completion` response's `result` into its items
-/// plus `isIncomplete`. The three legal shapes: `CompletionItem[]`
-/// (always complete), `CompletionList { items, isIncomplete }`, and
-/// `null` (no completions). A malformed result collapses to empty-and-
-/// complete — the menu keeps its offline items, exactly as if the server
-/// had nothing to add.
-fn parse_completion_result(result: Option<&Value>) -> (Vec<lsp_types::CompletionItem>, bool) {
-    let Some(result) = result else {
-        return (Vec::new(), false);
-    };
-    if result.is_null() {
-        return (Vec::new(), false);
-    }
-    match serde_json::from_value::<lsp_types::CompletionResponse>(result.clone()) {
-        Ok(lsp_types::CompletionResponse::List(list)) => (list.items, list.is_incomplete),
-        Ok(lsp_types::CompletionResponse::Array(items)) => (items, false),
-        Err(_) => (Vec::new(), false),
-    }
-}
-
-/// Parses a `textDocument/hover` response's `result` into plaintext
-/// (lsp-integration.md: "hover markdown lightly processed to plain text").
-/// `null` (no hover at this position) and a malformed result both become
-/// `None` — permissive-and-collapsed, same posture as
-/// `parse_definition_result`.
-fn parse_hover_result(result: Option<&Value>) -> Option<StyledText> {
-    let result = result?;
-    if result.is_null() {
-        return None;
-    }
-    let hover: lsp_types::Hover = serde_json::from_value(result.clone()).ok()?;
-    let text = hover_contents_to_styled(&hover.contents);
-    (!text.text.trim().is_empty()).then_some(text)
-}
-
-/// Collapses the three legal shapes of `HoverContents` into one plaintext
-/// string. `MarkupContent` respects its own `kind` (only markdown needs
-/// stripping); the deprecated `MarkedString` shapes are always markdown per
-/// the pre-3.0 spec.
-pub(crate) fn hover_contents_to_styled(contents: &lsp_types::HoverContents) -> StyledText {
-    match contents {
-        lsp_types::HoverContents::Scalar(marked) => marked_string_to_styled(marked),
-        lsp_types::HoverContents::Array(items) => {
-            let mut out = StyledText::default();
-            for (i, item) in items.iter().enumerate() {
-                if i > 0 {
-                    out.push_str("\n\n");
-                }
-                out.extend(&marked_string_to_styled(item));
-            }
-            out
-        }
-        lsp_types::HoverContents::Markup(markup) => match markup.kind {
-            MarkupKind::PlainText => StyledText::plain(markup.value.clone()),
-            MarkupKind::Markdown => markdown_to_styled(&markup.value),
-        },
-    }
-}
-
-/// Flattens a `textDocument/codeAction` reply (`(Command | CodeAction)[]
-/// | null`) into popup rows; a bare `Command` keeps only `command`.
-/// Disabled actions are dropped. `null` / malformed -> empty.
-fn parse_code_action_result(result: Option<&Value>) -> Vec<crate::model::CodeActionItem> {
-    use lsp_types::CodeActionOrCommand;
-    let Some(parsed) =
-        result.and_then(|r| serde_json::from_value::<Vec<CodeActionOrCommand>>(r.clone()).ok())
-    else {
-        return Vec::new();
-    };
-    parsed
-        .into_iter()
-        .filter_map(|entry| match entry {
-            CodeActionOrCommand::Command(command) => Some(crate::model::CodeActionItem {
-                title: command.title.clone(),
-                kind: None,
-                is_preferred: false,
-                edit: None,
-                command: Some(command),
-            }),
-            CodeActionOrCommand::CodeAction(action) if action.disabled.is_none() => {
-                Some(crate::model::CodeActionItem {
-                    title: action.title,
-                    kind: action.kind.map(|k| k.as_str().to_owned()),
-                    is_preferred: action.is_preferred.unwrap_or(false),
-                    edit: action.edit.map(Box::new),
-                    command: action.command,
-                })
-            }
-            CodeActionOrCommand::CodeAction(_) => None,
-        })
-        .collect()
-}
-
-/// Flattens a `textDocument/signatureHelp` reply into the model's
-/// plaintext view: the active signature/parameter resolved per spec
-/// (`SignatureInformation.activeParameter` overrides the top-level one),
-/// parameter label offsets (UTF-16) converted to char offsets into the
-/// label, string labels located as a substring. `None` when there are no
-/// signatures.
-pub fn signature_help_state(
-    help: &lsp_types::SignatureHelp,
-) -> Option<crate::model::SignatureHelpState> {
-    if help.signatures.is_empty() {
-        return None;
-    }
-    let active = (help.active_signature.unwrap_or(0) as usize).min(help.signatures.len() - 1);
-    let signatures = help
-        .signatures
-        .iter()
-        .map(|sig| {
-            let param = sig
-                .active_parameter
-                .or(help.active_parameter)
-                .and_then(|i| sig.parameters.as_ref()?.get(i as usize));
-            crate::model::SignatureView {
-                label: sig.label.clone(),
-                active_parameter_range: param.and_then(|p| match &p.label {
-                    lsp_types::ParameterLabel::Simple(s) => {
-                        let byte = sig.label.find(s.as_str())?;
-                        let start = sig.label[..byte].chars().count();
-                        Some((start, start + s.chars().count()))
-                    }
-                    lsp_types::ParameterLabel::LabelOffsets([start, end]) => Some((
-                        utf16_to_char_offset(&sig.label, *start as usize),
-                        utf16_to_char_offset(&sig.label, *end as usize),
-                    )),
-                }),
-                doc: sig
-                    .documentation
-                    .as_ref()
-                    .map(documentation_to_styled)
-                    .filter(|d| !d.text.trim().is_empty()),
-                parameter_doc: param
-                    .and_then(|p| p.documentation.as_ref())
-                    .map(documentation_to_styled)
-                    .filter(|d| !d.text.trim().is_empty()),
-            }
-        })
-        .collect();
-    Some(crate::model::SignatureHelpState { signatures, active })
-}
-
-/// The char index whose UTF-16 offset within `s` is `utf16` (clamped to
-/// the end).
-fn utf16_to_char_offset(s: &str, utf16: usize) -> usize {
-    let mut acc = 0;
-    for (i, ch) in s.chars().enumerate() {
-        if acc >= utf16 {
-            return i;
-        }
-        acc += ch.len_utf16();
-    }
-    s.chars().count()
-}
-
-fn documentation_to_styled(doc: &lsp_types::Documentation) -> StyledText {
-    match doc {
-        lsp_types::Documentation::String(s) => StyledText::plain(s.clone()),
-        lsp_types::Documentation::MarkupContent(markup) => match markup.kind {
-            MarkupKind::PlainText => StyledText::plain(markup.value.clone()),
-            MarkupKind::Markdown => markdown_to_styled(&markup.value),
-        },
-    }
-}
-
-fn marked_string_to_styled(marked: &lsp_types::MarkedString) -> StyledText {
-    match marked {
-        lsp_types::MarkedString::String(markdown) => markdown_to_styled(markdown),
-        lsp_types::MarkedString::LanguageString(ls) => {
-            crate::lsp::markdown::code_to_styled(&ls.value, &ls.language)
-        }
-    }
-}
-
-#[cfg(test)]
-use crate::lsp::markdown::markdown_to_plain_text;
-pub(crate) use crate::lsp::markdown::markdown_to_styled;
 
 fn handle_progress(
     server_id: &LspServerId,
@@ -1796,27 +1298,6 @@ mod tests {
     }
 
     #[test]
-    fn advertises_completion_without_snippet_support() {
-        let caps = client_capabilities();
-        let item = caps
-            .text_document
-            .unwrap()
-            .completion
-            .unwrap()
-            .completion_item
-            .unwrap();
-        assert_eq!(item.snippet_support, Some(false));
-        assert_eq!(item.commit_characters_support, Some(true));
-        assert_eq!(item.preselect_support, Some(true));
-        assert_eq!(item.label_details_support, Some(true));
-        assert!(item
-            .resolve_support
-            .unwrap()
-            .properties
-            .contains(&"labelDetails".to_owned()));
-    }
-
-    #[test]
     fn dynamic_registration_is_false_everywhere_it_is_set() {
         let caps = client_capabilities();
         let text_document = caps.text_document.unwrap();
@@ -1829,11 +1310,11 @@ mod tests {
             Some(false)
         );
         assert_eq!(
-            text_document.hover.unwrap().dynamic_registration,
+            text_document.references.unwrap().dynamic_registration,
             Some(false)
         );
         assert_eq!(
-            text_document.completion.unwrap().dynamic_registration,
+            text_document.rename.unwrap().dynamic_registration,
             Some(false)
         );
         assert_eq!(
@@ -1923,8 +1404,6 @@ mod tests {
             ..Default::default()
         };
         assert!(supports_definition(&caps));
-        assert!(!supports_hover(&caps));
-        assert!(!supports_completion(&caps));
         assert!(!supports_references(&caps));
 
         let refs_caps = ServerCapabilities {
@@ -1996,45 +1475,6 @@ mod tests {
                 settings,
             ])
         );
-    }
-
-    #[test]
-    fn completion_response_parses_all_three_shapes() {
-        use super::parse_completion_result;
-        // Bare array: always complete.
-        let (items, incomplete) = parse_completion_result(Some(&json!([{ "label": "foo" }])));
-        assert_eq!(items.len(), 1);
-        assert!(!incomplete);
-        // CompletionList carries isIncomplete.
-        let (items, incomplete) = parse_completion_result(Some(&json!({
-            "isIncomplete": true,
-            "items": [{ "label": "a" }, { "label": "b" }],
-        })));
-        assert_eq!(items.len(), 2);
-        assert!(incomplete);
-        // Null and malformed collapse to empty-and-complete.
-        assert_eq!(parse_completion_result(None), (Vec::new(), false));
-        assert_eq!(
-            parse_completion_result(Some(&Value::Null)),
-            (Vec::new(), false)
-        );
-        assert_eq!(
-            parse_completion_result(Some(&json!({ "nonsense": true }))),
-            (Vec::new(), false)
-        );
-    }
-
-    #[test]
-    fn trigger_characters_extract_from_capabilities() {
-        use super::completion_trigger_characters;
-        // A default server block advertises no completionProvider.
-        let caps: lsp_types::ServerCapabilities = Default::default();
-        assert!(completion_trigger_characters(&caps).is_empty());
-        let caps: lsp_types::ServerCapabilities = serde_json::from_value(json!({
-            "completionProvider": { "triggerCharacters": [".", ":"] }
-        }))
-        .unwrap();
-        assert_eq!(completion_trigger_characters(&caps), vec![".", ":"]);
     }
 
     // ---- handshake gate ----
@@ -2404,137 +1844,5 @@ mod tests {
         assert_eq!(locations[0].uri.as_str(), "file:///tmp/welcome.blade.php");
         assert_eq!(locations[0].range.start.line, 0);
         assert_eq!(locations[0].range.end.character, 1);
-    }
-
-    // ---- textDocument/hover response parsing ----
-
-    #[test]
-    fn hover_result_null_is_none() {
-        assert!(parse_hover_result(Some(&Value::Null)).is_none());
-        assert!(parse_hover_result(None).is_none());
-    }
-
-    #[test]
-    fn hover_result_malformed_is_none_not_a_panic() {
-        let result = json!({ "not": "a hover" });
-        assert!(parse_hover_result(Some(&result)).is_none());
-    }
-
-    #[test]
-    fn hover_result_plaintext_markup_passes_through_unchanged() {
-        let result = json!({ "contents": { "kind": "plaintext", "value": "fn foo() -> i32" } });
-        assert_eq!(
-            parse_hover_result(Some(&result))
-                .as_ref()
-                .map(|t| t.text.as_str()),
-            Some("fn foo() -> i32")
-        );
-    }
-
-    #[test]
-    fn hover_result_markdown_markup_strips_fences_and_emphasis() {
-        let result = json!({ "contents": {
-            "kind": "markdown",
-            "value": "```rust\nfn foo() -> i32\n```\n**bold** and *italic* and `code`",
-        }});
-        let text = parse_hover_result(Some(&result)).unwrap();
-        assert_eq!(text.text, "fn foo() -> i32\nbold and italic and code");
-    }
-
-    #[test]
-    fn hover_result_scalar_marked_string_is_treated_as_markdown() {
-        let result = json!({ "contents": "**bold**" });
-        assert_eq!(
-            parse_hover_result(Some(&result))
-                .as_ref()
-                .map(|t| t.text.as_str()),
-            Some("bold")
-        );
-    }
-
-    #[test]
-    fn hover_result_array_of_marked_strings_joins_with_blank_line() {
-        let result = json!({ "contents": ["one", { "language": "rust", "value": "two()" }] });
-        let text = parse_hover_result(Some(&result)).unwrap();
-        assert_eq!(text.text, "one\n\ntwo()");
-        assert!(text.spans.iter().any(|span| {
-            matches!(span.style, crate::model::SpanStyle::Syntax(_))
-                && &text.text[span.range.clone()] == "two"
-        }));
-    }
-
-    #[test]
-    fn hover_result_blank_content_is_none() {
-        let result = json!({ "contents": { "kind": "plaintext", "value": "   " } });
-        assert!(parse_hover_result(Some(&result)).is_none());
-    }
-
-    #[test]
-    fn markdown_to_plain_text_strips_headings() {
-        assert_eq!(markdown_to_plain_text("## Signature"), "Signature");
-        // Setext headings differ from thematic breaks, which need a blank
-        // line after a paragraph when written with dashes.
-        assert_eq!(markdown_to_plain_text("a\n---\nb"), "a\nb");
-        assert_eq!(markdown_to_plain_text("a\n\n---\nb"), "a\n\nb");
-        assert_eq!(markdown_to_plain_text("a\n* * *\nb"), "a\n\nb");
-        // Inline links keep the text, drop the url; bare refs survive.
-        assert_eq!(
-            markdown_to_plain_text("see [docs](https://example.com) and [valid]"),
-            "see docs and [valid]"
-        );
-    }
-
-    #[test]
-    fn markdown_to_plain_text_preserves_code_fence_identifiers() {
-        // Code-fence contents must pass through untouched: `*`, `_`, and
-        // backtick are legal in identifiers/operators/generics, not markdown
-        // emphasis, once inside a fence.
-        let markdown = "```rust\npub fn read_to_string(path: &Path)\n__init__\n5 * 3\n```";
-        assert_eq!(
-            markdown_to_plain_text(markdown),
-            "pub fn read_to_string(path: &Path)\n__init__\n5 * 3"
-        );
-    }
-
-    // ---- textDocument/signatureHelp flattening ----
-
-    /// Label offsets are UTF-16; the model wants char offsets. `😀` is one
-    /// char but two UTF-16 units, so offsets after it shift by one.
-    #[test]
-    fn signature_help_state_converts_utf16_label_offsets_to_char_offsets() {
-        let help: lsp_types::SignatureHelp = serde_json::from_value(json!({
-            "signatures": [{
-                "label": "f(😀: A, b: B)",
-                "parameters": [
-                    { "label": [2, 6] },
-                    { "label": [9, 13], "documentation": { "kind": "markdown", "value": "**second**" } }
-                ]
-            }],
-            "activeSignature": 0,
-            "activeParameter": 1
-        }))
-        .unwrap();
-        let state = signature_help_state(&help).unwrap();
-        let sig = &state.signatures[0];
-        assert_eq!(sig.active_parameter_range, Some((8, 12)));
-        assert_eq!(
-            &sig.label.chars().skip(8).take(4).collect::<String>(),
-            "b: B"
-        );
-        assert_eq!(
-            sig.parameter_doc.as_ref().map(|t| t.text.as_str()),
-            Some("second")
-        );
-    }
-
-    #[test]
-    fn signature_help_state_locates_a_string_parameter_label_in_the_signature() {
-        let help: lsp_types::SignatureHelp = serde_json::from_value(json!({
-            "signatures": [{ "label": "f(a: A, b: B)", "parameters": [{ "label": "b: B" }] }],
-            "activeParameter": 0
-        }))
-        .unwrap();
-        let state = signature_help_state(&help).unwrap();
-        assert_eq!(state.signatures[0].active_parameter_range, Some((8, 12)));
     }
 }

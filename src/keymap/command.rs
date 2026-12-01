@@ -4,8 +4,8 @@
 //! Each command maps to one or more `Msg` values for the Elm-style update loop.
 
 use crate::messages::{
-    AppMsg, CompletionMsg, CsvMsg, Direction, DockMsg, DocumentMsg, EditorMsg, ImageMsg, LayoutMsg,
-    LspMsg, Msg, PreviewMsg, UiMsg, WorkspaceMsg,
+    AppMsg, CsvMsg, Direction, DockMsg, DocumentMsg, EditorMsg, ImageMsg, LayoutMsg, LspMsg, Msg,
+    PreviewMsg, UiMsg, WorkspaceMsg,
 };
 use crate::model::editor_area::SplitDirection;
 use crate::model::ModalId;
@@ -333,27 +333,6 @@ pub enum Command {
     CsvExit,
 
     // ========================================================================
-    // Completion (autocomplete.md Phase 1)
-    // ========================================================================
-    /// Explicitly open the menu-completion popup (Ctrl+Space)
-    TriggerCompletionMenu,
-    AcceptMenuCompletion,
-    DismissMenuCompletion,
-    NextMenuCompletion,
-    PreviousMenuCompletion,
-    NextMenuCompletionPage,
-    PreviousMenuCompletionPage,
-    /// Inline ghost-text suggestions (autocomplete.md Phase 2)
-    TriggerInlineSuggestion,
-    AcceptInlineSuggestion,
-    AcceptInlineWord,
-    AcceptInlineLine,
-    NextInlineSuggestion,
-    PrevInlineSuggestion,
-    DismissInlineSuggestion,
-    OpenInlineStatistics,
-
-    // ========================================================================
     // Language servers (lsp-integration.md Phase 1)
     // ========================================================================
     /// Restart the language server for the active document's language
@@ -372,16 +351,10 @@ pub enum Command {
     NavigateForward,
 
     // ========================================================================
-    // Hover (lsp-integration.md Phase 4)
+    // Rename and formatting
     // ========================================================================
-    /// `textDocument/hover` for the symbol under the cursor.
-    ShowHover,
-    /// `textDocument/signatureHelp` at the caret.
-    ShowSignatureHelp,
     /// `textDocument/rename` for the symbol under the caret.
     RenameSymbol,
-    /// `textDocument/codeAction` for the selection / caret.
-    ShowCodeActions,
     /// `textDocument/formatting` for the whole document.
     FormatDocument,
     /// `textDocument/rangeFormatting` over the active selection.
@@ -650,51 +623,13 @@ impl Command {
             CsvPageDown => vec![Msg::Csv(CsvMsg::PageDown)],
             CsvExit => vec![Msg::Csv(CsvMsg::Exit)],
 
-            // Completion
-            TriggerCompletionMenu => vec![Msg::Completion(CompletionMsg::TriggerMenu)],
-            AcceptMenuCompletion => vec![Msg::Completion(CompletionMsg::AcceptMenuItem)],
-            DismissMenuCompletion => vec![Msg::Completion(CompletionMsg::Dismiss)],
-            NextMenuCompletion => vec![Msg::Completion(CompletionMsg::MenuNext)],
-            PreviousMenuCompletion => vec![Msg::Completion(CompletionMsg::MenuPrev)],
-            NextMenuCompletionPage => vec![Msg::Completion(CompletionMsg::MenuPageDown)],
-            PreviousMenuCompletionPage => vec![Msg::Completion(CompletionMsg::MenuPageUp)],
-            TriggerInlineSuggestion => {
-                vec![Msg::Completion(CompletionMsg::TriggerInline {
-                    explicit: true,
-                })]
-            }
-            AcceptInlineSuggestion => vec![Msg::Completion(CompletionMsg::AcceptInline(
-                crate::completion::inline::AcceptGranularity::Full,
-            ))],
-            AcceptInlineWord => vec![Msg::Completion(CompletionMsg::AcceptInline(
-                crate::completion::inline::AcceptGranularity::Word,
-            ))],
-            AcceptInlineLine => vec![Msg::Completion(CompletionMsg::AcceptInline(
-                crate::completion::inline::AcceptGranularity::Line,
-            ))],
-            DismissInlineSuggestion => vec![Msg::Completion(CompletionMsg::DismissInline)],
-            OpenInlineStatistics => vec![
-                Msg::Completion(CompletionMsg::DismissInline),
-                Msg::App(AppMsg::OpenConfigResource(
-                    crate::commands::ConfigResource::InlineStatistics,
-                )),
-            ],
-            NextInlineSuggestion => vec![Msg::Completion(CompletionMsg::CycleInline {
-                forward: true,
-            })],
-            PrevInlineSuggestion => vec![Msg::Completion(CompletionMsg::CycleInline {
-                forward: false,
-            })],
             RestartLanguageServer => vec![Msg::App(AppMsg::RestartLanguageServer)],
             GotoDefinition => vec![Msg::Lsp(LspMsg::GotoDefinition)],
             NextDiagnostic => vec![Msg::Lsp(LspMsg::JumpDiagnostic { forward: true })],
             PrevDiagnostic => vec![Msg::Lsp(LspMsg::JumpDiagnostic { forward: false })],
             NavigateBack => vec![Msg::Lsp(LspMsg::NavigateBack)],
             NavigateForward => vec![Msg::Lsp(LspMsg::NavigateForward)],
-            ShowHover => vec![Msg::Lsp(LspMsg::ShowHover)],
-            ShowSignatureHelp => vec![Msg::Lsp(LspMsg::ShowSignatureHelp)],
             RenameSymbol => vec![Msg::Lsp(LspMsg::RenameSymbol)],
-            ShowCodeActions => vec![Msg::Lsp(LspMsg::ShowCodeActions)],
             FormatDocument => vec![Msg::Formatting(
                 crate::messages::FormattingMsg::FormatDocument {
                     selection_only: false,
@@ -913,31 +848,13 @@ impl Command {
             CsvPageDown => "CSV Page Down",
             CsvExit => "Exit CSV View",
 
-            TriggerCompletionMenu => "Trigger Completion",
-            AcceptMenuCompletion => "Accept Menu Completion",
-            DismissMenuCompletion => "Dismiss Menu Completion",
-            NextMenuCompletion => "Next Menu Completion",
-            PreviousMenuCompletion => "Previous Menu Completion",
-            NextMenuCompletionPage => "Next Menu Completion Page",
-            PreviousMenuCompletionPage => "Previous Menu Completion Page",
-            TriggerInlineSuggestion => "Trigger Inline Suggestion",
-            AcceptInlineSuggestion => "Accept Inline Suggestion",
-            AcceptInlineWord => "Accept Inline Suggestion Word",
-            AcceptInlineLine => "Accept Inline Suggestion Line",
-            NextInlineSuggestion => "Next Inline Suggestion",
-            PrevInlineSuggestion => "Previous Inline Suggestion",
-            DismissInlineSuggestion => "Dismiss Inline Suggestion",
-            OpenInlineStatistics => "Open Inline Completion Statistics",
             RestartLanguageServer => "Restart Language Server",
             GotoDefinition => "Go to Definition",
             NextDiagnostic => "Next Diagnostic",
             PrevDiagnostic => "Previous Diagnostic",
             NavigateBack => "Navigate Back",
             NavigateForward => "Navigate Forward",
-            ShowHover => "Show Hover",
-            ShowSignatureHelp => "Show Signature Help",
             RenameSymbol => "Rename Symbol",
-            ShowCodeActions => "Show Code Actions",
             FormatDocument => "Format Document",
             FormatSelection => "Format Selection",
             FindUsages => "Find Usages",

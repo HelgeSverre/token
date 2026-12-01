@@ -298,7 +298,7 @@ whitespace:
 
 ### Per-File Detection
 
-Detect indentation style from file content when no EditorConfig rule applies. A tabs-vs-spaces heuristic already exists for completion insertions (`infer_style` in `src/completion/postprocess.rs`); the editor's `DocumentTextSettings` does not use it yet.
+Detect indentation style from file content when no EditorConfig rule applies.
 
 ```rust
 fn detect_indentation(doc: &Document) -> IndentStyle {
@@ -384,7 +384,7 @@ See [whitespace-rendering.md](whitespace-rendering.md); not started.
 
 ### Phase 4: Smart Features (2 days)
 
-1. Per-file indentation detection for the editor (indent style/size settings ✅ exist; heuristic only in completion)
+1. Per-file indentation detection for the editor (indent style/size settings ✅ exist)
 2. Smart backspace
 3. Auto-trim on line change
 4. Tests

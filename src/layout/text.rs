@@ -14,7 +14,7 @@
 use std::collections::HashMap;
 
 use crate::layout::snapshot::TextLine;
-use crate::view::{FontRole, TextPainter};
+use crate::view::TextPainter;
 
 /// Style inputs that affect measurement: font size and letter tracking, both
 /// in physical px (mapping to `TextPainter::measure_sized` inputs).
@@ -22,8 +22,6 @@ use crate::view::{FontRole, TextPainter};
 pub struct TextStyle {
     pub size: f32,
     pub tracking: f32,
-    /// Use the configured code font instead of the painter's current role.
-    pub code: bool,
 }
 
 impl TextStyle {
@@ -31,15 +29,6 @@ impl TextStyle {
         Self {
             size,
             tracking: 0.0,
-            code: false,
-        }
-    }
-
-    pub(crate) fn font_role(self, inherited: FontRole) -> FontRole {
-        if self.code {
-            FontRole::Code
-        } else {
-            inherited
         }
     }
 }
@@ -59,14 +48,11 @@ pub trait TextMeasure {
 /// Direct measurement without an additional memo table.
 impl TextMeasure for TextPainter<'_> {
     fn width(&mut self, text: &str, style: TextStyle) -> f32 {
-        let role = style.font_role(self.font_role());
-        self.with_font(role)
-            .measure_sized(text, style.size, style.tracking)
+        self.measure_sized(text, style.size, style.tracking)
     }
 
     fn line_height(&mut self, style: TextStyle) -> f32 {
-        let role = style.font_role(self.font_role());
-        self.with_font(role).line_height_for_size(style.size) as f32
+        self.line_height_for_size(style.size) as f32
     }
 }
 
@@ -98,7 +84,7 @@ pub struct PainterMeasure<'p, 'a> {
     /// hand back another string's width, and wrong widths here become wrong
     /// geometry everywhere downstream. The inner map still looks up by
     /// `&str`, so a hit allocates nothing.
-    memo: HashMap<(u32, u32, bool), HashMap<String, f32>>,
+    memo: HashMap<(u32, u32), HashMap<String, f32>>,
 }
 
 impl<'p, 'a> PainterMeasure<'p, 'a> {
@@ -112,7 +98,7 @@ impl<'p, 'a> PainterMeasure<'p, 'a> {
 
 impl TextMeasure for PainterMeasure<'_, '_> {
     fn width(&mut self, text: &str, style: TextStyle) -> f32 {
-        let style_key = (style.size.to_bits(), style.tracking.to_bits(), style.code);
+        let style_key = (style.size.to_bits(), style.tracking.to_bits());
         if let Some(&w) = self
             .memo
             .get(&style_key)
@@ -163,7 +149,7 @@ pub fn measure_lines(text: &str, style: TextStyle, measure: &mut dyn TextMeasure
 /// Word-wrap to a pixel width: per source line, take the widest window
 /// that fits, preferring the last whitespace strictly inside the window as
 /// the break point and hard-breaking tokens wider than a full line
-/// (the hover card's historical `wrap_zone_text` semantics, width-based
+/// (the historical `wrap_zone_text` semantics, width-based
 /// instead of column-based).
 pub fn wrap_to_width(
     text: &str,

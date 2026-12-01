@@ -58,7 +58,7 @@ pub enum HoverRegion {
     StatusBar,
     /// Hovering over a modal dialog
     Modal,
-    /// Hovering over a cursor-anchored popup (completion/hover) — distinct
+    /// Hovering over a cursor-anchored popup (usages) — distinct
     /// from `Modal` since wheel/scroll routes to `ui.cursor_overlay`, not
     /// `ui.active_modal` (overlay-surface.md Phase 5).
     CursorOverlay,
@@ -125,37 +125,29 @@ pub struct CommandMatch {
 }
 
 /// Which tab of Search Everywhere (overlay-surface.md Phase 4) is active.
-/// The palette modal absorbs the file finder: `Files` and `Symbols` are
-/// `Unavailable` (dimmed, ⇥-skipped, unclickable) whenever no workspace is
-/// open / no LSP workspace-symbols provider exists.
+/// The palette modal absorbs the file finder: `Files` is `Unavailable`
+/// (dimmed, ⇥-skipped, unclickable) whenever no workspace is open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum SearchTab {
     All,
     Commands,
     Files,
-    Symbols,
 }
 
 impl SearchTab {
-    pub const ORDER: [SearchTab; 4] = [
-        SearchTab::All,
-        SearchTab::Commands,
-        SearchTab::Files,
-        SearchTab::Symbols,
-    ];
+    pub const ORDER: [SearchTab; 3] = [SearchTab::All, SearchTab::Commands, SearchTab::Files];
 
     pub fn label(self) -> &'static str {
         match self {
             SearchTab::All => "All",
             SearchTab::Commands => "Commands",
             SearchTab::Files => "Files",
-            SearchTab::Symbols => "Symbols",
         }
     }
 }
 
 /// State for the Search Everywhere modal (overlay-surface.md Phase 4: All /
-/// Commands / Files / Symbols tabs over one shared query). Absorbs the old
+/// Commands / Files tabs over one shared query). Absorbs the old
 /// standalone File Finder — `files` is the finder's own state, populated
 /// lazily on first activation of the Files tab rather than eagerly at open
 /// time, so opening the palette to run a command never pays the file-tree
@@ -186,9 +178,8 @@ pub struct CommandPaletteState {
     /// The Files tab's backing state — `None` until first activated (lazy
     /// population) or when no workspace is open.
     pub files: Option<FileFinderState>,
-    /// Whether a workspace is open (Files/Symbols availability).
+    /// Whether a workspace is open (Files availability).
     pub files_available: bool,
-    pub symbols: WorkspaceSymbolsState,
     /// The All tab's flat selection (its own tab, not scrollable — capped
     /// per-group summary).
     pub all_selected: usize,
@@ -214,7 +205,6 @@ impl Default for CommandPaletteState {
             active_tab: SearchTab::Commands,
             files: None,
             files_available: false,
-            symbols: WorkspaceSymbolsState::default(),
             all_selected: 0,
         }
     }
@@ -236,37 +226,6 @@ impl CommandPaletteState {
         match t {
             SearchTab::All | SearchTab::Commands => true,
             SearchTab::Files => self.files_available,
-            SearchTab::Symbols => self.symbols.available,
-        }
-    }
-}
-
-#[derive(Debug, Clone, Default)]
-pub struct WorkspaceSymbolsState {
-    pub available: bool,
-    pub searching: bool,
-    pub query_too_long: bool,
-    pub results: crate::lsp::workspace_symbols::SymbolResults,
-    pub selected_index: usize,
-    pub scroll_offset: usize,
-}
-
-impl WorkspaceSymbolsState {
-    pub fn status(&self) -> Option<&'static str> {
-        if !self.available {
-            Some("No running language server supports workspace symbols")
-        } else if self.query_too_long {
-            Some("Symbol queries are limited to 256 characters")
-        } else if self.searching {
-            Some("Searching symbols…")
-        } else if self.results.failures > 0 {
-            Some("Some symbols unavailable — change query to retry")
-        } else if self.results.truncated {
-            Some("Showing the first 2,000 symbols — refine your query")
-        } else if self.results.items.is_empty() {
-            Some("No symbols match your query")
-        } else {
-            None
         }
     }
 }
@@ -902,8 +861,10 @@ impl FileFinderState {
     }
 }
 
-/// Union of all modal states
+/// Union of all modal states. At most one exists at a time, so the Settings
+/// page's larger state is stored inline rather than boxed.
 #[derive(Debug, Clone)]
+#[allow(clippy::large_enum_variant)]
 pub enum ModalState {
     UnsavedChanges(super::UnsavedChangesState),
     FileConflict(super::FileConflictState),
@@ -941,23 +902,9 @@ impl ModalState {
 // Cursor-anchored popups (overlay-surface.md Phase 5)
 // ============================================================================
 
-/// Which cursor-anchored popup is currently open. Demo shells still exist
-/// for manual exercising of the geometry/routing; the real consumers are
-/// `Completion` (autocomplete.md Phase 1) and `Hover` (lsp-integration.md
-/// Phase 4).
+/// Which cursor-anchored popup is currently open.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CursorOverlayKind {
-    /// Demonstrates the Completion list shell (kind badges, dim signature).
-    DebugCompletion,
-    /// Demonstrates the hover `Zones` card (banner/code/text).
-    DebugHover,
-    /// The real menu-completion popup (autocomplete.md Phase 1), backed by
-    /// `UiState::completion_menu`.
-    Completion,
-    /// The real `textDocument/hover` card (lsp-integration.md Phase 4),
-    /// backed by `UiState::hover_card`. Dismissed on any keypress/edit/
-    /// cursor move, same as `DebugHover`.
-    Hover,
     /// The Show Usages / Find Usages popup (a `textDocument/references`
     /// reply with more than one location), backed by `UiState::
     /// reference_list`; also reused for a `textDocument/definition` reply
@@ -966,21 +913,11 @@ pub enum CursorOverlayKind {
     /// consumes (a flat list with no query, per context-menu.md's
     /// routing policy).
     References,
-    /// The Code Actions popup (`textDocument/codeAction`), backed by
-    /// `UiState::code_action_list`. Same key routing as `References`.
-    CodeActions,
     /// The right-click / Shift+F10 context menu (context-menu.md), backed
     /// by `UiState::context_menu`. Up/Down navigate (skipping disabled
     /// rows), Enter activates, Escape dismisses; any other key — even a
     /// modified one — dismisses and consumes (never reaches the editor).
     ContextMenu,
-}
-
-/// Reading position shared by hover and completion documentation.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
-pub struct DocumentationState {
-    pub scroll: usize,
-    pub expanded: bool,
 }
 
 /// State for a cursor-anchored popup (`ui.cursor_overlay`), distinct from
@@ -995,8 +932,6 @@ pub struct CursorOverlayState {
     pub scroll: usize,
     /// Pointer hover is independent of keyboard selection and shares this popup's lifetime.
     pub hover_row: Option<usize>,
-    /// Independent wrapped-row viewport for the current documentation.
-    pub documentation: DocumentationState,
 }
 
 impl CursorOverlayState {
@@ -1006,53 +941,8 @@ impl CursorOverlayState {
             selected: 0,
             scroll: 0,
             hover_row: None,
-            documentation: DocumentationState::default(),
         }
     }
-
-    pub fn reset_documentation(&mut self) {
-        self.documentation = DocumentationState::default();
-    }
-}
-
-/// Content for the currently open real hover card (`ui.cursor_overlay` ==
-/// `Some(CursorOverlayState { kind: CursorOverlayKind::Hover, .. })`).
-/// Diagnostics aren't stored here — the card always reads
-/// `diagnostics_at_position` live against the current cursor, which stays
-/// correct because the card is dismissed on any cursor move.
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct HoverCardState {
-    /// Styled `textDocument/hover` content (markdown reduced to text +
-    /// spans), or `None` when the server returned no hover info at this
-    /// position (the card can still be showing diagnostics-only content).
-    pub content: Option<super::StyledText>,
-    /// The hovered text cell this card is anchored to, for a mouse-dwell
-    /// hover (`LspMsg::ShowHoverAt`). `None` for a keyboard-invoked hover
-    /// (Shift+Cmd+D), which anchors to the caret rect instead — see
-    /// `view::modal::with_cursor_overlay_spec`'s `Hover` branch.
-    pub anchor: Option<(usize, usize)>,
-}
-
-/// The current `textDocument/signatureHelp` result (`ui.signature_help`),
-/// already flattened to plaintext by `lsp::client::signature_help_state`.
-/// Independent of `cursor_overlay` so it coexists with the completion
-/// menu (menu below the caret, signature help above).
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SignatureHelpState {
-    pub signatures: Vec<SignatureView>,
-    /// Index into `signatures`, already clamped.
-    pub active: usize,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct SignatureView {
-    pub label: String,
-    /// `[start, end)` char offsets into `label` of the active parameter.
-    pub active_parameter_range: Option<(usize, usize)>,
-    /// Styled doc of the signature itself (the function's docs), if sent.
-    pub doc: Option<super::StyledText>,
-    /// Styled doc of the active parameter, if the server sent one.
-    pub parameter_doc: Option<super::StyledText>,
 }
 
 /// Content for the currently open references/multi-def popup (`ui.
@@ -1062,18 +952,6 @@ pub struct SignatureView {
 /// time (sorted by `(path, line)`), stored here; both the view's spec
 /// builder and Enter/click activation index this same `Vec`.
 pub type ReferenceList = Vec<crate::update::navigation::LocationItem>;
-
-/// One row of the Code Actions popup (`ui.code_action_list`): a
-/// `CodeActionOrCommand` flattened so activation is a plain match on
-/// `edit` / `command`. A bare `Command` reply has only `command` set.
-#[derive(Debug, Clone, PartialEq)]
-pub struct CodeActionItem {
-    pub title: String,
-    pub kind: Option<String>,
-    pub is_preferred: bool,
-    pub edit: Option<Box<lsp_types::WorkspaceEdit>>,
-    pub command: Option<lsp_types::Command>,
-}
 
 // ============================================================================
 // Drop State (file drag-and-drop feedback)
@@ -1235,13 +1113,9 @@ pub enum ScrollbarTarget {
     SettingsRecords,
     Editor(crate::model::editor_area::EditorId),
     Modal(ModalId),
-    Documentation {
-        kind: CursorOverlayKind,
-        selected: usize,
-    },
 }
 
-/// Shared capture state for editor, modal and documentation scrollbar thumbs.
+/// Shared capture state for editor and modal scrollbar thumbs.
 #[derive(Debug, Clone)]
 pub struct ScrollbarDragState {
     pub target: ScrollbarTarget,
@@ -1335,8 +1209,6 @@ impl Default for ProblemsPanelState {
 /// UI state - status messages and cursor animation
 #[derive(Debug, Clone)]
 pub struct UiState {
-    pub workspace_symbol_request: Option<crate::lsp::workspace_symbols::SymbolSearchRequest>,
-    pub(crate) next_workspace_symbol_request: u64,
     /// The active bindings and pending chord state, shared by dispatch and hints.
     pub keymap: crate::keymap::Keymap,
     /// Structured status bar with segments
@@ -1401,110 +1273,26 @@ pub struct UiState {
     pub modal_hover_choice: Option<(usize, usize)>,
     pub settings_hover_action: Option<crate::messages::SettingsCollectionAction>,
     pub modal_close_hovered: bool,
-    /// Cursor-anchored popup (completion/hover/debug demo), if one is open.
+    /// Cursor-anchored popup (usages or context menu), if one is open.
     /// Distinct from `active_modal` — see `CursorOverlayState`.
     pub cursor_overlay: Option<CursorOverlayState>,
-    /// One owner for menu/path/commit and inline completion lifecycles.
-    pub completion: crate::completion::session::CompletionState,
-    /// Hover-card content (lsp-integration.md Phase 4), set alongside
-    /// `cursor_overlay` being `Some(CursorOverlayKind::Hover)`. `None`
-    /// whenever the hover card is closed.
-    pub hover_card: Option<HoverCardState>,
     /// The Show Usages / multi-def popup's rows (lsp-integration.md's
     /// references feature), set alongside `cursor_overlay` being
     /// `Some(CursorOverlayKind::References)`. `None` whenever the popup is
     /// closed.
     pub reference_list: Option<ReferenceList>,
-    /// The Code Actions popup's rows, set alongside `cursor_overlay` being
-    /// `Some(CursorOverlayKind::CodeActions)`; preferred actions first.
-    pub code_action_list: Option<Vec<CodeActionItem>>,
-    /// Document and revision captured when the action menu was populated.
-    pub code_action_origin: Option<(super::DocumentId, u64)>,
     /// The context menu's built items + open-time anchor
     /// (context-menu.md), set alongside `cursor_overlay` being
     /// `Some(CursorOverlayKind::ContextMenu)`. `None` whenever the menu is
     /// closed.
     pub context_menu: Option<ContextMenuState>,
-    /// Ownership survives while the card is visible; dismissal invalidates
-    /// pending replies too, even when the caret did not move (e.g. Escape).
-    pub hover_request: Option<super::hover::HoverRequest>,
-    /// Signature help float (`textDocument/signatureHelp`), anchored above
-    /// the caret. Not a `cursor_overlay` kind: it never routes keys and
-    /// yields visually to the completion menu. Dismissed on Escape (when
-    /// no `cursor_overlay` claims it), caret leaving the line, focus or
-    /// document change.
-    pub signature_help: Option<SignatureHelpState>,
 }
 
 impl UiState {
-    /// The visible reading surface owns documentation controls, not the editor.
-    pub fn has_documentation(&self) -> bool {
-        if self.has_modal() || self.focus != FocusTarget::Editor {
-            return false;
-        }
-        self.cursor_overlay
-            .is_some_and(|overlay| match overlay.kind {
-                CursorOverlayKind::Hover => true,
-                CursorOverlayKind::Completion => {
-                    self.has_visible_completion()
-                        && self
-                            .completion
-                            .completion_menu
-                            .as_ref()
-                            .is_some_and(|menu| {
-                                menu.selected_documentation(overlay.selected).is_some()
-                            })
-                }
-                CursorOverlayKind::DebugCompletion
-                | CursorOverlayKind::DebugHover
-                | CursorOverlayKind::References
-                | CursorOverlayKind::CodeActions
-                | CursorOverlayKind::ContextMenu => false,
-            })
-    }
-
-    pub fn has_hover(&self) -> bool {
-        self.hover_request.is_some()
-            || self.hover_card.is_some()
-            || self.cursor_overlay.is_some_and(|overlay| {
-                matches!(
-                    overlay.kind,
-                    CursorOverlayKind::Hover | CursorOverlayKind::DebugHover
-                )
-            })
-    }
-
-    /// Dismiss only hover documentation, never an unrelated cursor overlay.
-    pub fn dismiss_hover(&mut self) -> bool {
-        let mut changed = self.hover_request.take().is_some();
-        changed |= self.hover_card.take().is_some();
-        if self.cursor_overlay.is_some_and(|overlay| {
-            matches!(
-                overlay.kind,
-                CursorOverlayKind::Hover | CursorOverlayKind::DebugHover
-            )
-        }) {
-            self.cursor_overlay = None;
-            changed = true;
-        }
-        changed
-    }
-
-    /// Pending completion requests have state but do not own keys or suppress
-    /// inline suggestions until there are rows to display.
-    pub fn has_visible_completion(&self) -> bool {
-        self.completion
-            .completion_menu
-            .as_ref()
-            .is_some_and(|menu| !menu.filtered.is_empty())
-    }
-
     /// Create a new UI state with default settings
     pub fn new() -> Self {
         Self {
             status_bar: StatusBar::new(),
-            workspace_symbol_request: None,
-            next_workspace_symbol_request: 0,
             keymap: crate::keymap::Keymap::with_bindings(crate::keymap::default_bindings()),
             transient_message: None,
             cursor_visible: true,
@@ -1536,14 +1324,8 @@ impl UiState {
             settings_hover_action: None,
             modal_close_hovered: false,
             cursor_overlay: None,
-            completion: crate::completion::session::CompletionState::default(),
-            hover_card: None,
             reference_list: None,
-            code_action_list: None,
-            code_action_origin: None,
             context_menu: None,
-            hover_request: None,
-            signature_help: None,
         }
     }
 

@@ -9,7 +9,6 @@ impl SettingsForm {
         let kind = match self.kind {
             FormKind::LanguageServer(_) => PresetKind::Lsp,
             FormKind::Formatter(_) => PresetKind::Formatter,
-            FormKind::InlineProvider(_) => return Vec::new(),
         };
         tooling::presets_for(kind, None)
     }

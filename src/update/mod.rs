@@ -17,7 +17,6 @@
 mod app;
 pub mod auto_save;
 mod closing;
-mod completion;
 pub mod context_menu;
 mod csv;
 mod dock;
@@ -27,9 +26,7 @@ mod file_change;
 mod file_policy;
 mod folding;
 mod formatting;
-mod hover;
 mod image;
-pub mod inline;
 mod layout;
 mod lsp;
 pub mod navigation;
@@ -44,13 +41,11 @@ pub(crate) mod text_edits;
 mod ui;
 pub mod usages;
 mod workspace;
-mod workspace_symbols;
 
 use crate::commands::Cmd;
 use crate::messages::{CsvMsg, Direction, DocumentMsg, EditorMsg, Msg};
 use crate::model::sync_status_bar;
 use crate::model::AppModel;
-use crate::util::text::{char_type, CharType};
 
 #[cfg(debug_assertions)]
 use crate::tracing::CursorSnapshot;
@@ -132,7 +127,6 @@ pub fn update(model: &mut AppModel, msg: Msg) -> Option<Cmd> {
         _ => {}
     }
     let was_loading = model.ui.is_loading;
-    let had_path_completion = model.ui.completion.completion_path.is_some();
     #[cfg(debug_assertions)]
     let result = update_traced(model, msg);
     #[cfg(not(debug_assertions))]
@@ -163,15 +157,6 @@ pub fn update(model: &mut AppModel, msg: Msg) -> Option<Cmd> {
         model.cancel_scroll_animations();
     }
     let result = merge_cmds(result, folding::reconcile(model));
-    // This wrapper also covers early returns in special-tab dispatch.
-    let completion_cleanup = completion::reconcile_pending_commit(model);
-    let completion_cleanup = merge_cmds(
-        completion_cleanup,
-        completion::reconcile_pending_accept(model),
-    );
-    let path_cleanup = completion::reconcile_paths(model);
-    let inline_cleanup = inline::reconcile(model);
-    let projection_change = inline::sync_projection(model);
     // Closed groups cannot retain obsolete activation choices.
     let area = &mut model.editor_area;
     // Retain closed-group tokens until the worker replies, so runtime waiters
@@ -184,21 +169,8 @@ pub fn update(model: &mut AppModel, msg: Msg) -> Option<Cmd> {
             .documents
             .values()
             .any(|doc| doc.file_io.pending(crate::model::FileRequestKind::Read));
-    if inline_cleanup.is_some() {
-        sync_status_bar(model);
-    }
-    let result = merge_cmds(result, completion_cleanup);
-    let result = merge_cmds(result, path_cleanup);
-    let result = if had_path_completion && model.ui.completion.completion_path.is_none() {
-        merge_cmds(result, Some(Cmd::CancelPathCompletion))
-    } else {
-        result
-    };
-    let result = merge_cmds(merge_cmds(result, inline_cleanup), projection_change);
     let find_search = ui::schedule_find_search(model);
     let result = merge_cmds(result, find_search);
-    let result = merge_cmds(result, workspace_symbols::reconcile(model));
-    let result = merge_cmds(result, hover::reconcile(model));
     let result = merge_cmds(result, workspace::reconcile_auto_reveal(model));
     if was_loading != model.ui.is_loading && result.as_ref().is_none_or(|cmd| !cmd.needs_redraw()) {
         merge_cmds(result, Some(Cmd::redraw_status_bar()))
@@ -225,43 +197,14 @@ fn resolve_text_settings(model: &mut AppModel) -> Option<Cmd> {
 
 /// Inner update logic (no tracing)
 fn update_inner(model: &mut AppModel, msg: Msg) -> Option<Cmd> {
-    let inline_progress_before = (
-        model.ui.completion.inline_in_flight,
-        model.ui.cursor_visible,
-    );
     model.editor_area.refresh_wrap_caches();
-    // Signature help's dismissal anchor: it survives edits and moves
-    // along its line, but not the caret leaving that line, a tab switch,
-    // or focus leaving the editor — compared once at the bottom for every
-    // message instead of chasing each cursor/tab path.
-    let signature_anchor = model
-        .ui
-        .signature_help
-        .is_some()
-        .then(|| signature_help_anchor(model));
     let result = match msg {
         Msg::Editor(m @ crate::messages::EditorMsg::ScrollPixels { .. }) => {
             // Pixel wheel input explicitly targets the pane under the pointer,
             // which need not own keyboard focus (or share its view mode).
-            let dismissed = completion::dismiss(model);
-            merge_cmds(
-                editor::update_editor(model, m),
-                dismissed.then(Cmd::redraw_editor),
-            )
+            editor::update_editor(model, m)
         }
         Msg::Editor(m) => {
-            // Any cursor/selection movement invalidates the completion
-            // query (autocomplete.md dismiss rule: "cursor line change").
-            // Up/Down/Enter/Tab/Escape never reach here while the menu is
-            // open — they're claimed by the pre-keymap cursor-overlay
-            // branch in runtime/input.rs before an `EditorMsg` is ever
-            // built, so this only fires for keys that should dismiss. Most
-            // editor messages already redraw, but some (e.g. a no-op
-            // cursor move) return `None`, so the dismiss needs its own
-            // redraw merged in or the now-stale popup stays on screen.
-            let was_dismissed = completion::dismiss(model);
-            let redraw_for_dismiss = was_dismissed.then(Cmd::redraw_editor);
-
             // Block editor messages in image mode and binary placeholder mode
             let is_non_text = model.editor_area.focused_editor().is_some_and(|e| {
                 e.view_mode.is_image()
@@ -271,7 +214,7 @@ fn update_inner(model: &mut AppModel, msg: Msg) -> Option<Cmd> {
                     )
             });
             if is_non_text {
-                return redraw_for_dismiss;
+                return None;
             }
 
             // When in CSV mode, intercept navigation messages and route to CSV
@@ -282,11 +225,11 @@ fn update_inner(model: &mut AppModel, msg: Msg) -> Option<Cmd> {
 
             if let Some((true, is_editing)) = csv_info {
                 if let Some(csv_msg) = map_editor_to_csv(&m, is_editing) {
-                    return merge_cmds(csv::update_csv(model, csv_msg), redraw_for_dismiss);
+                    return csv::update_csv(model, csv_msg);
                 }
-                return redraw_for_dismiss;
+                return None;
             }
-            merge_cmds(editor::update_editor(model, m), redraw_for_dismiss)
+            editor::update_editor(model, m)
         }
         Msg::Document(m) => {
             // Block document messages in image mode and binary placeholder mode
@@ -316,61 +259,7 @@ fn update_inner(model: &mut AppModel, msg: Msg) -> Option<Cmd> {
                 }
                 return None;
             }
-            // Only these facts of `m` matter to the completion sync
-            // below; read them before `m` moves into `update_document`
-            // rather than cloning the whole message (cheap for most
-            // variants, but `InsertText(String)` carries a full paste/IME
-            // payload that a clone would copy for nothing).
-            let is_copy = matches!(m, DocumentMsg::Copy);
-            // Only physical character messages commit dropdown items. Paste and
-            // IME/automation text insertion must not accept a highlighted row.
-            let pending_cancel = if is_copy {
-                None
-            } else {
-                completion::cancel_pending_commit(model)
-            };
-            let committed = match &m {
-                DocumentMsg::InsertChar(character) => {
-                    completion::try_commit_character(model, *character)
-                }
-                _ => None,
-            };
-            if let Some(committed) = committed {
-                // Stay in the shared update finalization: status, wrap caches
-                // and signature dismissal must see the accepted document too.
-                merge_cmds(pending_cancel, Some(committed))
-            } else {
-                let opens_on_word_char = matches!(&m, DocumentMsg::InsertChar(ch) if char_type(*ch) == CharType::WordChar);
-                // A one-char `InsertText` (IME commit, automation `text`) is
-                // typing too, for the trigger-character and ghost-text paths.
-                let typed_char = match &m {
-                    DocumentMsg::InsertChar(ch) => Some(*ch),
-                    DocumentMsg::InsertText(text) if text.chars().count() == 1 => {
-                        text.chars().next()
-                    }
-                    _ => None,
-                };
-                let backspaced = matches!(m, DocumentMsg::DeleteBackward);
-                let result = document::update_document(model, m);
-                // Reconcile typed-through ghost text before auto-opening a menu.
-                // In the middle of an identifier, fallback words can otherwise hide
-                // the compatible remainder before it consumes the typed character.
-                let inline_cmd = if is_copy {
-                    None
-                } else {
-                    inline::after_document_edit(model, typed_char, backspaced)
-                };
-                let completion_cmd = completion::sync_after_document_edit(
-                    model,
-                    is_copy,
-                    opens_on_word_char,
-                    typed_char,
-                );
-                merge_cmds(
-                    pending_cancel,
-                    merge_cmds(merge_cmds(result, completion_cmd), inline_cmd),
-                )
-            }
+            document::update_document(model, m)
         }
         Msg::Ui(m) => ui::update_ui(model, m),
         Msg::Layout(m) => layout::update_layout(model, m),
@@ -386,70 +275,18 @@ fn update_inner(model: &mut AppModel, msg: Msg) -> Option<Cmd> {
         Msg::Problems(m) => problems::update_problems(model, m),
         Msg::Usages(m) => usages::update_usages(model, m),
         Msg::Terminal(m) => terminal::update_terminal(model, m),
-        Msg::Completion(m) => completion::update_completion(model, m),
         Msg::Lsp(m) => lsp::update_lsp(model, m),
         Msg::Formatting(m) => formatting::update_formatting(model, m),
         Msg::ContextMenu(m) => context_menu::update_context_menu(model, m),
     };
 
-    // Any focus change away from the editor (modal open, dock/sidebar
-    // focus, ...) must dismiss the completion popup: `cursor_overlay` is
-    // claimed pre-keymap purely on `.is_some()` regardless of focus
-    // (runtime/app.rs), so a still-open menu would hijack Up/Down/Enter/Tab
-    // meant for whatever now actually has focus. This single check covers
-    // every message that can move focus (`Msg::Ui` modals, `Msg::Dock`,
-    // `Msg::App`, ...) instead of chasing each one individually.
-    let result =
-        if model.ui.focus != crate::model::FocusTarget::Editor && completion::dismiss(model) {
-            merge_cmds(result, Some(Cmd::redraw_editor()))
-        } else {
-            result
-        };
-    let result = match signature_anchor {
-        Some(before)
-            if model.ui.signature_help.is_some() && signature_help_anchor(model) != before =>
-        {
-            model.ui.signature_help = None;
-            merge_cmds(result, Some(Cmd::redraw_editor()))
-        }
-        _ => result,
-    };
-
     model.editor_area.refresh_wrap_caches();
     sync_status_bar(model);
-    if inline_progress_before.0 != model.ui.completion.inline_in_flight
-        || (model.ui.completion.inline_in_flight
-            && inline_progress_before.1 != model.ui.cursor_visible)
-    {
-        merge_cmds(result, Some(Cmd::redraw_status_bar()))
-    } else {
-        result
-    }
-}
-
-/// `(focus, focused document, caret line)` — signature help closes when
-/// any of these change.
-fn signature_help_anchor(
-    model: &AppModel,
-) -> (
-    crate::model::FocusTarget,
-    Option<crate::model::editor_area::DocumentId>,
-    Option<usize>,
-) {
-    (
-        model.ui.focus,
-        model.try_document().and_then(|d| d.id),
-        model
-            .editor_area
-            .focused_editor()
-            .map(|e| e.active_cursor().line),
-    )
+    result
 }
 
 /// Combine two independently-produced `Cmd`s into one, batching when both
-/// are present. Used where a message can both perform its own effect (e.g.
-/// document edit + redraw/syntax-parse) and trigger a side effect elsewhere
-/// (e.g. the completion menu opening/closing) that also wants to redraw.
+/// are present.
 fn merge_cmds(a: Option<Cmd>, b: Option<Cmd>) -> Option<Cmd> {
     match (a, b) {
         (Some(a), Some(b)) => Some(Cmd::Batch(vec![a, b])),
@@ -596,16 +433,6 @@ fn msg_type_name(msg: &Msg) -> String {
         Msg::Problems(m) => format!("Problems::{:?}", m),
         Msg::Usages(m) => format!("Usages::{:?}", m),
         Msg::Terminal(m) => format!("Terminal::{:?}", m),
-        Msg::Completion(crate::messages::CompletionMsg::InlineContextReady { job, .. }) => {
-            format!(
-                "Completion::InlineContextReady(request={})",
-                job.request.snapshot.request_id.0
-            )
-        }
-        Msg::Completion(m) => format!("Completion::{:?}", m),
-        Msg::Lsp(crate::messages::LspMsg::CompletionResolved {
-            document_id, revision, items, is_incomplete, ..
-        }) => format!("Lsp::CompletionResolved(document={document_id:?}, revision={revision}, items={}, incomplete={is_incomplete})", items.len()),
         Msg::Formatting(crate::messages::FormattingMsg::ExternalResolved { document_id, revision, result, .. }) =>
             format!("Formatting::ExternalResolved(document={document_id:?}, revision={revision}, success={})", result.is_ok()),
         Msg::Formatting(crate::messages::FormattingMsg::FormattingResolved { document_id, revision, edits, .. }) =>
@@ -644,24 +471,4 @@ fn async_reply_trace_names_exclude_source_payloads() {
         assert!(!name.contains("do-not-log-file-contents"));
         assert!(name.chars().count() < 128);
     }
-    let items = crate::completion::lsp::items_to_menu_items(
-        vec![lsp_types::CompletionItem {
-            label: "do-not-log-completion-contents".into(),
-            ..Default::default()
-        }],
-        &crate::lsp::LspServerId::from("fixture"),
-        std::path::Path::new("/fixture"),
-        None,
-    );
-    let name = msg_type_name(&Msg::Lsp(crate::messages::LspMsg::CompletionResolved {
-        document_id: DocumentId(1),
-        session: crate::completion::session::SessionId(1),
-        position: lsp_types::Position::new(0, 0),
-        revision: 0,
-        items,
-        is_incomplete: false,
-    }));
-    assert!(name.contains("items=1"));
-    assert!(!name.contains("do-not-log-completion-contents"));
-    assert!(name.chars().count() < 128);
 }

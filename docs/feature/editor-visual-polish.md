@@ -311,11 +311,11 @@ the following shared calculations:
 - viewport visible-row count and row/pixel conversion;
 - vertical scrolling, wheel accumulation, drag autoscroll, scrollbar thumb and
   track mapping;
-- wrapped visual rows, folded ranges, ghost text, inline suggestions, find
+- wrapped visual rows, folded ranges, find
   matches, diagnostics, and indentation guides;
 - gutter line-number and marks alignment;
 - selection rectangles, cursor height/blink damage, IME/text-input caret
-  rectangle, hover placement, and hit testing; and
+  rectangle, and hit testing; and
 - every plain-text fast path gated by `EditorState::is_plain_text_mode()`.
 
 Special tabs (image, CSV, binary, Markdown/HTML preview) must stay outside the
@@ -326,7 +326,7 @@ defined by the chosen transition policy rather than jumping because a stale
 pixel offset was reused.
 
 **Acceptance evidence:** targeted tests and manual captures cover wrapped and
-unwrapped selection/caret/hit testing, IME rects, folds, ghost text, find bar,
+unwrapped selection/caret/hit testing, IME rects, folds, find bar,
 diagnostics/marks, scrollbar position, high DPI rounding, horizontal scroll,
 and all special tabs. A controlled reading/editing review records why the
 selected pitch is better than both current default and the 20–21 logical-px

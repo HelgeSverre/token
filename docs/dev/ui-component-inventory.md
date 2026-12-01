@@ -34,7 +34,7 @@ The strongest reusable pieces are:
   `TextFieldOptions`, shared editable content, caret and selection rendering.
 - [Scrollbar](../../src/view/scrollbar.rs): geometry, track/drag mapping, paint.
 - [Overlay surface](../../src/view/overlay_surface.rs): common layout and paint
-  for palettes, menus, documentation, forms, headers, rows, and accessories.
+  for palettes, menus, forms, headers, rows, and accessories.
 - [Tree traversal](../../src/view/tree_view.rs): shared traversal and row metadata;
   the caller still paints the particular kind of row.
 - [Frame/text painter](../../src/view/frame.rs): clipping, shapes, rounded masks,
@@ -91,13 +91,13 @@ theme fields, and Settings choices now carry an explicit `ChoicePresentation`
 
 | Feedback ID         | Current element and visible states                                               | Implementation / sharing                                                         |
 | ------------------- | -------------------------------------------------------------------------------- | -------------------------------------------------------------------------------- |
-| `list-row`          | Normal/selected, matched text, subtitle/detail, icon and accessory               | Overlay `Row`, `Section`, `FlatIndex`; palette and completion row metrics differ |
+| `list-row`          | Normal/selected, matched text, subtitle/detail, icon and accessory               | Overlay `Row`, `Section`, `FlatIndex`; palette row metrics differ |
 | `menu-item`         | Context action, selected/hover-targeted, shortcut, separator                     | Composed overlay list; no independent MenuItem style API                         |
 | `tree-row`          | File/folder or outline symbol, expanded/collapsed, selected/hovered, depth       | Shared traversal; sidebar/outline painters in `view/panels.rs`                   |
 | `diagnostic-row`    | Severity, message, location; file grouping and navigation                        | Problems panel composition in `view/panels.rs`                                   |
 | `usage-row`         | File grouping, source/location and selected result                               | Usages panel composition in `view/panels.rs`                                     |
 | `settings-category` | Selected/unselected category and hover                                           | Local Settings navigation                                                        |
-| `settings-record`   | Selected/hovered server/provider, secondary status, empty list                   | `SettingsCollection` / `SettingsRecord`, separate list viewport                  |
+| `settings-record`   | Selected/hovered server/formatter, secondary status, empty list                   | `SettingsCollection` / `SettingsRecord`, separate list viewport                  |
 | `document-tab`      | Active/inactive, dirty/conflict marker, drag ghost/drop target                   | Renderer plus `layout/editor.rs`; not an overlay tab                             |
 | `panel-tab`         | Active/inactive Terminal/Problems/Usages and panel navigation                    | Dock/panel composition                                                           |
 | `terminal-tab`      | Active/inactive session, title, add and close targets                            | `panels/terminal.rs::render_tabs`                                                |
@@ -116,13 +116,10 @@ theme fields, and Settings choices now carry an explicit `ChoicePresentation`
 | `command-palette`     | Query/results/empty, selected command, shortcut chips                                                                  | `view/modal.rs`, overlay List body                               |
 | `picker`              | File/recent/theme/language/server, selected/current and grouped results                                                | `view/modal.rs`, shared List body                                |
 | `confirmation-dialog` | Unsaved changes, external-file conflict, remove-record confirmation                                                    | Modal/overlay list and field compositions                        |
-| `completion-menu`     | Kind badges, matched prefix, selected candidate, attached documentation                                                | `view/modal.rs`, overlay cursor anchor                           |
-| `documentation-card`  | Full-bleed code header, themed snippets, prose/inline code, diagnostics banner, short/scrollable                       | Overlay Zones/Documentation and measured text plans              |
-| `signature-help`      | Signature and active parameter, optional documentation                                                                 | Cursor overlay using code font                                   |
 | `find-bar`            | Find/Replace, option toggles, no matches/invalid regex, expanded/narrow layout                                         | `view/find_bar.rs`, shared buttons/text fields                   |
 | `status-bar`          | File state, encoding/line endings, cursor location, LSP state, transient error/message                                 | `model/status_bar.rs`, renderer                                  |
 | `terminal`            | ANSI colors, cursor forms, selection, modifier-link cue, scrollback indicator                                          | `panels/terminal.rs`                                             |
-| `editor-decorations`  | Caret/multicursor, selection, current line, brackets, indent guides, fold markers, diagnostics, Find marks, ghost text | `view/editor_text.rs`, shared viewport and gutter/scrollbar code |
+| `editor-decorations`  | Caret/multicursor, selection, current line, brackets, indent guides, fold markers, diagnostics, Find marks | `view/editor_text.rs`, shared viewport and gutter/scrollbar code |
 | `csv-grid`            | Headers/grid, selected cell, cell editing, numeric text                                                                | Renderer CSV composition and shared text-field editor            |
 | `image-preview`       | Checkerboard and scaled image                                                                                          | `view/editor_special_tabs.rs`                                    |
 | `binary-placeholder`  | Unsupported binary message                                                                                             | `view/editor_special_tabs.rs`                                    |

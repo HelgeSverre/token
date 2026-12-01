@@ -2,7 +2,7 @@
 //!
 //! Add a declaration here and a placement in pages.rs. The macros only generate
 //! typed identities and the repetitive choice binding; no runtime registration.
-use crate::config::{AutoSaveMode, EditorConfig, WordsMode};
+use crate::config::{AutoSaveMode, EditorConfig};
 use crate::model::{IndentStyle, LineEnding};
 
 #[derive(Debug, Clone, Copy)]
@@ -166,12 +166,6 @@ catalog! {
         toggle!(auto_surround)),
     Brackets => Descriptor::new("bracket_matching", "Bracket matching", "Highlight the bracket that pairs with the one at the caret",
         toggle!(bracket_matching)),
-    Hover => Descriptor::new("hover_on_mouse", "Mouse hover", "Show documentation when the pointer rests on a symbol",
-        toggle!(hover_on_mouse)),
-    HoverDelay => Descriptor::new("hover_delay_ms", "Hover delay", "Wait before a documentation tooltip opens",
-        choice!(hover_delay_ms; "Fast" => 150, "Normal" => 300, "Slow" => 600)),
-    InlayHints => Descriptor::new("lsp.inlay_hints", "Inlay hints", "Show Sema parameter hints at line ends",
-        toggle!(lsp.inlay_hints)),
     EditorConfig => Descriptor::new("editorconfig", "EditorConfig", "Apply per-file rules from .editorconfig files",
         toggle!(editorconfig)),
     IndentStyle => Descriptor::new("text.indent_style", "Indent using", "Used when no EditorConfig rule applies",
@@ -198,22 +192,6 @@ catalog! {
         toggle!(session.restore)),
     SessionSave => Descriptor::new("session.save_on_exit", "Save session on exit", "Stores layout metadata only, never unsaved text",
         toggle!(session.save_on_exit)),
-    InlineStatistics => Descriptor::new("completion.inline.statistics", "Local completion statistics", "Keeps counts only; no source code and nothing leaves this machine",
-        toggle!(completion.inline.statistics)),
-    CompletionEnabled => Descriptor::new("completion.enabled", "Code completion", "Turns all completion on or off, including manual requests",
-        toggle!(completion.enabled)),
-    CompletionMenu => Descriptor::new("completion.menu.enabled", "Automatic completion menu", "Open the menu while typing; turn off to complete only on request",
-        toggle!(completion.menu.enabled)),
-    CompletionWords => Descriptor::new("completion.menu.words", "Local word suggestions", "Fallback offers words from the file when a language server has none",
-        choice!(completion.menu.words; "Off" => WordsMode::Disabled, "Fallback" => WordsMode::Fallback, "Always" => WordsMode::Enabled)),
-    CompletionMinLength => Descriptor::new("completion.menu.min_word_length", "Minimum local word length", "Shortest word offered as a local suggestion",
-        choice!(completion.menu.min_word_length; "1" => 1, "3" => 3, "5" => 5, "8" => 8)),
-    InlineEnabled => Descriptor::new("completion.inline.enabled", "AI inline suggestions", "Needs a configured provider and may send source code to it",
-        toggle!(completion.inline.enabled)),
-    InlineDelay => Descriptor::new("completion.inline.debounce_ms", "Inline suggestion delay", "Wait after typing before requesting a suggestion",
-        choice!(completion.inline.debounce_ms; "150 ms" => 150, "300 ms" => 300, "600 ms" => 600, "1 s" => 1000)),
-    InlineSuffix => Descriptor::new("completion.inline.max_line_suffix", "Text after the cursor", "Most text allowed after the caret; whitespace and closers are ignored",
-        choice!(completion.inline.max_line_suffix; "0" => 0, "8" => 8, "32" => 32)),
 }
 
 #[cfg(test)]

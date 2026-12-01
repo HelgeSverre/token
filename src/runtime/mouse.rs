@@ -13,8 +13,8 @@ use winit::keyboard::ModifiersState;
 
 use token::commands::Cmd;
 use token::messages::{
-    CompletionMsg, CsvMsg, EditorMsg, ImageMsg, LayoutMsg, ModalMsg, Msg, OutlineMsg, PreviewMsg,
-    TerminalMsg, UiMsg, WorkspaceMsg,
+    CsvMsg, EditorMsg, ImageMsg, LayoutMsg, ModalMsg, Msg, OutlineMsg, PreviewMsg, TerminalMsg,
+    UiMsg, WorkspaceMsg,
 };
 use token::model::ui::{ScrollbarDragAxis, ScrollbarDragState, ScrollbarTarget};
 use token::model::AppModel;
@@ -483,347 +483,12 @@ mod tests {
         assert!(model.ui.active_modal.is_none());
     }
 
-    fn documentation_model() -> AppModel {
-        use token::completion::menu::CompletionMenuState;
-        use token::model::{Cursor, CursorOverlayKind, CursorOverlayState};
-        let mut model = AppModel::new(1000, 600, 1.0);
-        model.config.lsp.enabled = false;
-        model.document_mut().buffer = "va\n".into();
-        model.editor_mut().cursors[0] = Cursor::at(0, 2);
-        model.editor_mut().clear_selection();
-        model.resize(1000, 600);
-        let docs = (0..60)
-            .map(|i| format!("documentation line {i}"))
-            .collect::<Vec<_>>()
-            .join("\n");
-        let items = token::completion::lsp::items_to_menu_items(
-            ["value_a", "value_b"]
-                .into_iter()
-                .map(|label| lsp_types::CompletionItem {
-                    label: label.into(),
-                    documentation: Some(lsp_types::Documentation::String(docs.clone())),
-                    ..Default::default()
-                })
-                .collect(),
-            &token::lsp::LspServerId::from("fixture"),
-            std::path::Path::new("/tmp/fixture"),
-            None,
-        );
-        model.ui.completion.completion_menu = Some(CompletionMenuState {
-            identity: token::completion::menu::MenuIdentity::default(),
-            document_id: model.document().id.unwrap(),
-            revision: model.document().revision,
-            query_start: Cursor::at(0, 0),
-            query: "va".into(),
-            items,
-            filtered: vec![(0, 0, vec![]), (0, 1, vec![])],
-            context: Default::default(),
-            selection_changed: false,
-            is_incomplete: false,
-            pending_resolve: None,
-        });
-        model.ui.cursor_overlay = Some(CursorOverlayState::new(CursorOverlayKind::Completion));
-        model
-    }
-
-    #[test]
-    fn documentation_wheel_scrollbar_and_expansion_do_not_accept_or_move_selection() {
-        let mut model = documentation_model();
-        let mut measure = token::view::overlay_surface::cell_measure(1.0);
-        let layout = token::view::modal::with_cursor_overlay_spec(&model, |spec| {
-            token::view::overlay_surface::layout_measured(spec, 1000, 600, 1.0, &mut measure)
-        })
-        .unwrap();
-        let text = layout.docs_text.unwrap();
-        let bar = layout.docs_scrollbar.unwrap();
-        let cursors = model.editor().cursors.clone();
-        // Deliberately stale hover: hit-test the actual card on this event.
-        model.ui.hover = HoverRegion::EditorText;
-        assert!(handle_mouse_wheel(
-            &mut model,
-            Some(((text.x + 1) as f64, (text.y + 1) as f64)),
-            (0, 1).into(),
-            Some(&mut measure)
-        )
-        .is_some());
-        let state = model.ui.cursor_overlay.unwrap();
-        assert_eq!(state.documentation.scroll, 3);
-        assert_eq!((state.scroll, state.selected), (0, 0));
-        assert_eq!(model.editor().cursors, cursors);
-        assert_eq!(model.document().buffer.to_string(), "va\n");
-        let target = token::view::hit_test::hit_test_cursor_overlay(
-            &model,
-            token::view::hit_test::Point::new(
-                (bar.track_rect.x + 1.0) as f64,
-                (bar.track_rect.y + 1.0) as f64,
-            ),
-            &mut measure,
-        )
-        .unwrap();
-        assert!(matches!(
-            target,
-            HitTarget::CursorOverlayDocumentation {
-                scrollbar: Some(_),
-                ..
-            }
-        ));
-        let dismissal = dismiss_overlay_for_press(&mut model, &target, MouseButton::Left);
-        assert!(!dismissal.dismissed);
-        let HitTarget::CursorOverlayDocumentation {
-            scrollbar: Some(bar),
-            ..
-        } = target
-        else {
-            panic!("documentation track must expose the painted scrollbar");
-        };
-        let event = MouseEvent::new(
-            (bar.thumb_rect.x + 1.0) as f64,
-            (bar.thumb_rect.y + bar.thumb_rect.height / 2.0) as f64,
-            MouseButton::Left,
-            ModifiersState::empty(),
-        );
-        let target = ScrollbarTarget::Documentation {
-            kind: state.kind,
-            selected: state.selected,
-        };
-        overlay_scrollbar_press(&mut model, target, &bar, &event);
-        assert!(model.ui.scrollbar_drag.is_some());
-        update(
-            &mut model,
-            Msg::Ui(UiMsg::ScrollbarDragUpdate {
-                mouse_coord: event.pos.y as f32,
-            }),
-        );
-        assert_eq!(
-            model.ui.cursor_overlay.unwrap().documentation.scroll,
-            3,
-            "grabbing must not jump"
-        );
-        for (mouse_coord, expected) in [(5000.0, bar.state.max_position()), (-500.0, 0)] {
-            update(
-                &mut model,
-                Msg::Ui(UiMsg::ScrollbarDragUpdate { mouse_coord }),
-            );
-            assert_eq!(
-                model.ui.cursor_overlay.unwrap().documentation.scroll,
-                expected
-            );
-        }
-        update(&mut model, Msg::Ui(UiMsg::ScrollbarDragEnd));
-        assert!(model.ui.scrollbar_drag.is_none());
-        let track_click = MouseEvent::new(
-            (bar.track_rect.x + 1.0) as f64,
-            (bar.track_rect.y + bar.track_rect.height - 1.0) as f64,
-            MouseButton::Left,
-            ModifiersState::empty(),
-        );
-        overlay_scrollbar_press(&mut model, target, &bar, &track_click);
-        assert_eq!(
-            model.ui.cursor_overlay.unwrap().documentation.scroll,
-            bar.state.max_position()
-        );
-        assert!(model.ui.scrollbar_drag.is_none());
-        assert_eq!(model.editor().viewport.top_line, 0);
-        assert_eq!(model.editor().cursors, cursors);
-        assert_eq!(model.document().buffer.to_string(), "va\n");
-        update(&mut model, Msg::Ui(UiMsg::ToggleDocumentation));
-        assert!(model.ui.cursor_overlay.unwrap().documentation.expanded);
-        update(&mut model, Msg::Completion(CompletionMsg::MenuNext));
-        let state = model.ui.cursor_overlay.unwrap();
-        assert_eq!(state.selected, 1);
-        assert_eq!(state.documentation.scroll, 0);
-        assert!(!state.documentation.expanded);
-        update(&mut model, Msg::Completion(CompletionMsg::Dismiss));
-        assert!(update(&mut model, Msg::Ui(UiMsg::DocumentationScrolled(100))).is_none());
-        assert!(model.ui.cursor_overlay.is_none());
-    }
-
-    #[test]
-    fn documentation_viewport_rechecks_hover_when_the_pointer_is_outside() {
-        let mut model = documentation_model();
-        model.ui.hover = HoverRegion::CursorOverlay;
-        let mut measure = token::view::overlay_surface::cell_measure(1.0);
-        let point = (50..1000)
-            .step_by(50)
-            .flat_map(|x| (100..500).step_by(100).map(move |y| (x as f64, y as f64)))
-            .find(|&(x, y)| {
-                matches!(
-                    token::view::hit_test::hit_test_ui(
-                        &model,
-                        token::view::hit_test::Point::new(x, y),
-                        model.char_width,
-                        &mut measure
-                    ),
-                    Some(HitTarget::EditorContent { .. })
-                )
-            })
-            .expect("editor content outside the card");
-        handle_mouse_wheel(&mut model, Some(point), (0, 1).into(), Some(&mut measure));
-        assert!(
-            model.ui.completion.completion_menu.is_none(),
-            "scrolling the editor dismisses the attached menu"
-        );
-        assert_eq!(model.document().buffer.to_string(), "va\n");
-    }
-
-    #[test]
-    fn documentation_viewport_noop_selection_and_focus_guards() {
-        let mut model = documentation_model();
-        model
-            .ui
-            .completion
-            .completion_menu
-            .as_mut()
-            .unwrap()
-            .filtered
-            .truncate(1);
-        let overlay = model.ui.cursor_overlay.as_mut().unwrap();
-        overlay.documentation.scroll = 8;
-        overlay.documentation.expanded = true;
-        update(&mut model, Msg::Completion(CompletionMsg::MenuNext));
-        assert_eq!(model.ui.cursor_overlay.unwrap().documentation.scroll, 8);
-        assert!(model.ui.cursor_overlay.unwrap().documentation.expanded);
-        model
-            .ui
-            .open_modal(token::model::ModalState::GotoLine(Default::default()));
-        // The outer update dismisses the hidden completion and may redraw.
-        // Later documentation actions must not reopen it behind the modal.
-        update(&mut model, Msg::Ui(UiMsg::ToggleDocumentation));
-        assert!(model.ui.cursor_overlay.is_none());
-        update(&mut model, Msg::Ui(UiMsg::DocumentationScrolled(0)));
-        assert!(model.ui.cursor_overlay.is_none());
-        assert!(model.ui.has_modal());
-    }
-
-    #[test]
-    fn documentation_viewport_keyboard_routes_without_changing_the_buffer() {
-        use winit::keyboard::{Key, NamedKey};
-        let mut model = documentation_model();
-        let cmd = crate::runtime::input::handle_cursor_overlay_key(
-            &mut model,
-            &Key::Named(NamedKey::PageDown),
-            crate::runtime::input::KeyModifiers {
-                alt: true,
-                ..Default::default()
-            },
-        );
-        assert!(matches!(
-            cmd,
-            Some(Some(Cmd::PageDocumentation { forward: true }))
-        ));
-        crate::runtime::input::handle_cursor_overlay_key(
-            &mut model,
-            &Key::Named(NamedKey::F1),
-            Default::default(),
-        );
-        assert!(model.ui.cursor_overlay.unwrap().documentation.expanded);
-        assert_eq!(model.document().buffer.to_string(), "va\n");
-        assert_eq!(model.ui.cursor_overlay.unwrap().selected, 0);
-    }
-
-    #[test]
-    fn hover_documentation_controls_preserve_the_card_and_editor() {
-        use token::model::{CursorOverlayKind, CursorOverlayState, HoverCardState};
-        use winit::keyboard::{Key, KeyCode, NamedKey, PhysicalKey};
-        let mut model = documentation_model();
-        let content = model
-            .ui
-            .completion
-            .completion_menu
-            .as_ref()
-            .unwrap()
-            .selected_documentation(0)
-            .unwrap()
-            .clone();
-        model.ui.completion.completion_menu = None;
-        model.ui.hover_card = Some(HoverCardState {
-            content: Some(content),
-            ..Default::default()
-        });
-        model.ui.cursor_overlay = Some(CursorOverlayState::new(CursorOverlayKind::Hover));
-        let cursors = model.editor().cursors.clone();
-        let mut measure = token::view::overlay_surface::cell_measure(1.0);
-        let layout = token::view::modal::with_cursor_overlay_spec(&model, |spec| {
-            token::view::overlay_surface::layout_measured(spec, 1000, 600, 1.0, &mut measure)
-        })
-        .unwrap();
-        let text = layout.zones_text.unwrap();
-        model.ui.hover = HoverRegion::EditorText;
-        handle_mouse_wheel(
-            &mut model,
-            Some(((text.x + 1) as f64, (text.y + 1) as f64)),
-            (0, 1).into(),
-            Some(&mut measure),
-        );
-        assert_eq!(model.ui.cursor_overlay.unwrap().documentation.scroll, 3);
-        crate::runtime::input::handle_key(
-            &mut model,
-            Key::Named(NamedKey::F1),
-            PhysicalKey::Code(KeyCode::F1),
-            Default::default(),
-            false,
-        );
-        assert!(model.ui.cursor_overlay.unwrap().documentation.expanded);
-        let cmd = crate::runtime::input::handle_key(
-            &mut model,
-            Key::Named(NamedKey::PageDown),
-            PhysicalKey::Code(KeyCode::PageDown),
-            crate::runtime::input::KeyModifiers {
-                alt: true,
-                ..Default::default()
-            },
-            false,
-        );
-        assert!(matches!(
-            cmd,
-            Some(Cmd::PageDocumentation { forward: true })
-        ));
-        let layout = token::view::modal::with_cursor_overlay_spec(&model, |spec| {
-            token::view::overlay_surface::layout_measured(spec, 1000, 600, 1.0, &mut measure)
-        })
-        .unwrap();
-        let bar = layout.docs_scrollbar.unwrap();
-        let target = token::view::hit_test::hit_test_cursor_overlay(
-            &model,
-            token::view::hit_test::Point::new(
-                (bar.track_rect.x + 1.0) as f64,
-                (bar.track_rect.y + 1.0) as f64,
-            ),
-            &mut measure,
-        )
-        .unwrap();
-        assert!(matches!(
-            target,
-            HitTarget::CursorOverlayDocumentation {
-                scrollbar: Some(_),
-                ..
-            }
-        ));
-        assert!(!dismiss_overlay_for_press(&mut model, &target, MouseButton::Left).dismissed);
-        update(&mut model, Msg::Ui(UiMsg::ToggleDocumentation));
-        assert!(!model.ui.cursor_overlay.unwrap().documentation.expanded);
-        assert_eq!(model.editor().cursors, cursors);
-        assert_eq!(model.document().buffer.to_string(), "va\n");
-        crate::runtime::input::handle_key(
-            &mut model,
-            Key::Named(NamedKey::Escape),
-            PhysicalKey::Code(KeyCode::Escape),
-            Default::default(),
-            false,
-        );
-        assert!(model.ui.cursor_overlay.is_none());
-        assert!(model.ui.hover_card.is_none());
-    }
-
     #[test]
     fn popup_hover_requests_repaint_only_on_row_changes_and_preserves_selection() {
         use token::model::{CursorOverlayKind, CursorOverlayState};
         let mut model = AppModel::new(800, 600, 1.0);
         for kind in [
-            CursorOverlayKind::Completion,
             CursorOverlayKind::ContextMenu,
-            CursorOverlayKind::DebugCompletion,
-            CursorOverlayKind::CodeActions,
             CursorOverlayKind::References,
         ] {
             model.ui.cursor_overlay = Some(CursorOverlayState::new(kind));
@@ -991,35 +656,6 @@ mod tests {
     }
 
     #[test]
-    fn cursor_overlay_row_click_accepts_a_completion_item() {
-        use token::messages::DocumentMsg;
-        use token::model::{Cursor, CursorOverlayKind, CursorOverlayState};
-
-        let mut model = AppModel::new(800, 600, 1.0);
-        model.document_mut().buffer = ropey::Rope::from_str("value_one\n\n");
-        model.editor_mut().cursors[0] = Cursor::at(1, 0);
-        model.editor_mut().clear_selection();
-        for ch in "val".chars() {
-            update(&mut model, Msg::Document(DocumentMsg::InsertChar(ch)));
-        }
-        assert!(
-            model.ui.completion.completion_menu.is_some(),
-            "menu should be open"
-        );
-        model.ui.cursor_overlay = Some(CursorOverlayState::new(CursorOverlayKind::Completion));
-
-        let result = handle_cursor_overlay_click(&mut model, Some(0));
-
-        assert!(matches!(result, EventResult::Consumed { redraw: true, .. }));
-        assert!(
-            model.ui.completion.completion_menu.is_none(),
-            "a row click must accept and close the menu, not just select the row"
-        );
-        let line = model.document().get_line_cow(1).unwrap();
-        assert_eq!(line.trim_end_matches('\n'), "value_one");
-    }
-
-    #[test]
     fn cursor_overlay_row_click_activates_a_context_menu_item() {
         use token::context_menu::{ContextMenuState, ContextMenuTarget};
         use token::messages::LayoutMsg;
@@ -1124,7 +760,6 @@ mod tests {
                 pixels: Some((0.0, 7.25)),
                 animated: false,
             },
-            None,
         );
         assert_eq!(model.editor_area.focused_editor_id(), Some(focused));
         assert_eq!(
@@ -1149,7 +784,6 @@ mod tests {
                 pixels: Some((0.0, 7.25)),
                 animated: false,
             },
-            None,
         );
         assert_eq!(
             model.editor_area.editors[&original]
@@ -1165,7 +799,7 @@ mod tests {
     fn mouse_wheel_up_over_terminal_dock_scrolls_scrollback() {
         let mut model = terminal_model_with_history();
 
-        let cmd = handle_mouse_wheel(&mut model, Some((0.0, 0.0)), (0, -3).into(), None);
+        let cmd = handle_mouse_wheel(&mut model, Some((0.0, 0.0)), (0, -3).into());
 
         assert!(cmd.as_ref().is_some_and(Cmd::needs_redraw));
         assert_eq!(model.terminal.active_session().unwrap().scroll_offset, 3);
@@ -1177,7 +811,7 @@ mod tests {
         let mut model = terminal_model_with_history();
         model.terminal.active_session_mut().unwrap().scroll_offset = 4;
 
-        let cmd = handle_mouse_wheel(&mut model, Some((0.0, 0.0)), (0, 2).into(), None);
+        let cmd = handle_mouse_wheel(&mut model, Some((0.0, 0.0)), (0, 2).into());
 
         assert!(cmd.as_ref().is_some_and(Cmd::needs_redraw));
         assert_eq!(model.terminal.active_session().unwrap().scroll_offset, 2);
@@ -1185,28 +819,34 @@ mod tests {
 
     #[test]
     fn cursor_overlay_wheel_scroll_clamps_to_row_count() {
-        // The debug Completion demo has exactly `MAX_VISIBLE_COMPLETION`
-        // rows, so its whole list is always visible and `max_scroll` is 0 —
-        // any number of downward notches must leave `scroll` at 0 rather
-        // than accumulating unboundedly (regression: previously required
-        // as many upward notches to "unwind" before the (already-fully-
-        // visible) window would move again).
+        // A usages popup with exactly `MAX_VISIBLE_POPUP_ROWS` rows shows
+        // its whole list, so `max_scroll` is 0 — any number of downward
+        // notches must leave `scroll` at 0 rather than accumulating
+        // unboundedly (regression: previously required as many upward
+        // notches to "unwind" before the (already-fully-visible) window
+        // would move again).
         let mut model = AppModel::new(800, 600, 1.0);
         model.ui.hover = HoverRegion::CursorOverlay;
-        model.ui.cursor_overlay = Some(token::model::CursorOverlayState::new(
-            token::model::CursorOverlayKind::DebugCompletion,
-        ));
-        assert_eq!(
-            token::view::modal::debug_completion_row_count(),
-            token::view::overlay_surface::MAX_VISIBLE_COMPLETION
+        model.ui.reference_list = Some(
+            (0..token::view::overlay_surface::MAX_VISIBLE_POPUP_ROWS as u32)
+                .map(|line| token::update::navigation::LocationItem {
+                    path: "/fixture/example.rs".into(),
+                    position: lsp_types::Position { line, character: 0 },
+                    preview: "value".into(),
+                    route_hint: None,
+                })
+                .collect(),
         );
+        model.ui.cursor_overlay = Some(token::model::CursorOverlayState::new(
+            token::model::CursorOverlayKind::References,
+        ));
 
         for _ in 0..20 {
-            handle_mouse_wheel(&mut model, None, (0, 3).into(), None);
+            handle_mouse_wheel(&mut model, None, (0, 3).into());
         }
         assert_eq!(model.ui.cursor_overlay.unwrap().scroll, 0);
 
-        handle_mouse_wheel(&mut model, None, (0, -3).into(), None);
+        handle_mouse_wheel(&mut model, None, (0, -3).into());
         assert_eq!(model.ui.cursor_overlay.unwrap().scroll, 0);
     }
 
@@ -1439,12 +1079,12 @@ mod tests {
 
     #[test]
     fn click_away_from_a_non_context_menu_overlay_dismisses_without_swallowing() {
-        // Completion/hover/references are non-blocking (overlay-surface.md
-        // Phase 5): click-away dismisses but falls through to whatever's
-        // under it — only the context menu swallows.
+        // The usages popup is non-blocking (overlay-surface.md Phase 5):
+        // click-away dismisses but falls through to whatever's under it —
+        // only the context menu swallows.
         let mut model = AppModel::new(800, 600, 1.0);
         model.ui.cursor_overlay = Some(token::model::CursorOverlayState::new(
-            token::model::CursorOverlayKind::Completion,
+            token::model::CursorOverlayKind::References,
         ));
 
         let dismissal =
@@ -1742,17 +1382,11 @@ fn dismiss_overlay_for_press(
     button: MouseButton,
 ) -> OverlayDismissal {
     let dismissed_kind = model.ui.cursor_overlay.map(|s| s.kind);
-    let dismissed = model.ui.cursor_overlay.is_some()
-        && !matches!(
-            target,
-            HitTarget::CursorOverlay { .. } | HitTarget::CursorOverlayDocumentation { .. }
-        );
+    let dismissed =
+        model.ui.cursor_overlay.is_some() && !matches!(target, HitTarget::CursorOverlay { .. });
     if dismissed {
         model.ui.cursor_overlay = None;
-        model.ui.completion.completion_menu = None;
-        model.ui.hover_card = None;
         model.ui.reference_list = None;
-        model.ui.code_action_list = None;
         model.ui.context_menu = None;
     }
     let swallow = dismissed
@@ -1909,18 +1543,14 @@ fn dispatch_mouse_press(
     }
 }
 
-/// Click on a cursor-anchored popup row: update selection, and — for the
-/// Completion popup specifically — accept the clicked item (the same
-/// message `Enter` sends).
+/// Click on a cursor-anchored popup row: update selection and activate the
+/// row (the same message `Enter` sends).
 fn handle_cursor_overlay_click(model: &mut AppModel, flat_index: Option<usize>) -> EventResult {
     let Some(idx) = flat_index else {
         return EventResult::consumed_redraw();
     };
     let kind = model.ui.cursor_overlay.map(|state| state.kind);
     if let Some(state) = &mut model.ui.cursor_overlay {
-        if state.selected != idx {
-            state.reset_documentation();
-        }
         state.selected = idx;
     }
     // The activation message may return a Cmd (e.g. CopyToClipboard) that
@@ -1928,18 +1558,11 @@ fn handle_cursor_overlay_click(model: &mut AppModel, flat_index: Option<usize>) 
     // `handle_cursor_overlay_key`, which returns `update()`'s result
     // directly instead of discarding it.
     let cmd = match kind {
-        Some(token::model::CursorOverlayKind::Completion) => {
-            update(model, Msg::Completion(CompletionMsg::AcceptMenuItem))
-        }
         // A row click sets selection and activates in one step
         // (overlay-surface.md Pointer) — same as Enter.
         Some(token::model::CursorOverlayKind::References) => update(
             model,
             Msg::Lsp(token::messages::LspMsg::ActivateReference { index: idx }),
-        ),
-        Some(token::model::CursorOverlayKind::CodeActions) => update(
-            model,
-            Msg::Lsp(token::messages::LspMsg::ActivateCodeAction { index: idx }),
         ),
         Some(token::model::CursorOverlayKind::ContextMenu) => update(
             model,
@@ -1980,7 +1603,7 @@ fn modal_scrollbar_press(
     overlay_scrollbar_press(model, target, geometry, event)
 }
 
-/// Modal lists and documentation share vertical track clicks and thumb capture.
+/// Modal lists route vertical track clicks and thumb capture through here.
 fn overlay_scrollbar_press(
     model: &mut AppModel,
     target: ScrollbarTarget,
@@ -2109,27 +1732,8 @@ fn handle_left_click(
 
         // Cursor-anchored popup: consume the click without dismissing the
         // popup or moving the text cursor (overlay-surface.md Phase 5). Row
-        // clicks update the popup's own selection; the Completion popup
-        // additionally accepts on click (the mouse-driven equivalent of
-        // Enter — otherwise the real popup could only ever be used with the
-        // keyboard).
+        // clicks select and activate, the mouse-driven equivalent of Enter.
         HitTarget::CursorOverlay { flat_index } => handle_cursor_overlay_click(model, *flat_index),
-        HitTarget::CursorOverlayDocumentation { scrollbar, .. } => {
-            if let (Some(geometry), Some(overlay)) = (scrollbar, model.ui.cursor_overlay) {
-                overlay_scrollbar_press(
-                    model,
-                    ScrollbarTarget::Documentation {
-                        kind: overlay.kind,
-                        selected: overlay.selected,
-                    },
-                    geometry,
-                    event,
-                )
-            } else {
-                EventResult::consumed_no_redraw()
-            }
-        }
-
         // Status bar - consume but do nothing
         HitTarget::StatusBar => EventResult::consumed_no_redraw(),
 
@@ -2966,9 +2570,7 @@ fn handle_middle_click(
         | HitTarget::ScrollbarTrackHorizontal { .. } => EventResult::consumed_no_redraw(),
 
         // Cursor overlay - no middle-click action
-        HitTarget::CursorOverlay { .. } | HitTarget::CursorOverlayDocumentation { .. } => {
-            EventResult::consumed_no_redraw()
-        }
+        HitTarget::CursorOverlay { .. } => EventResult::consumed_no_redraw(),
     }
 }
 
@@ -3108,16 +2710,14 @@ pub(super) fn handle_mouse_wheel(
     model: &mut AppModel,
     mouse_position: Option<(f64, f64)>,
     scroll: WheelScroll,
-    measure: Option<&mut dyn token::layout::TextMeasure>,
 ) -> Option<Cmd> {
-    handle_mouse_wheel_with_perf(model, mouse_position, scroll, measure, None)
+    handle_mouse_wheel_with_perf(model, mouse_position, scroll, None)
 }
 
 pub(super) fn handle_mouse_wheel_with_perf(
     model: &mut AppModel,
     mouse_position: Option<(f64, f64)>,
     scroll: WheelScroll,
-    measure: Option<&mut dyn token::layout::TextMeasure>,
     perf: Option<&token::perf::PerfStats>,
 ) -> Option<Cmd> {
     let (_, v_delta) = scroll.rows;
@@ -3131,27 +2731,7 @@ pub(super) fn handle_mouse_wheel_with_perf(
         let selection = mouse_position.and_then(|(x, y)| update_terminal_selection(model, x, y));
         return merge(cmd, selection);
     }
-    // Re-hit-test with current font/window geometry: a resize or a new reply
-    // can move the card without moving the pointer. Never use stale row bounds.
-    let mut hover_changed = false;
-    if model.ui.has_visible_completion() || model.ui.has_documentation() {
-        if let (Some(measure), Some((x, y))) = (measure, mouse_position) {
-            let target = token::view::hit_test::hit_test_ui(
-                model,
-                token::view::hit_test::Point::new(x, y),
-                model.char_width,
-                measure,
-            );
-            hover_changed = update_hover_target(model, target.as_ref());
-            if let Some(HitTarget::CursorOverlayDocumentation { viewport, .. }) = target {
-                let scroll = viewport.scrolled((v_delta.signum() * 3) as isize);
-                let cmd = update(model, Msg::Ui(UiMsg::DocumentationScrolled(scroll)));
-                return merge(hover_changed.then_some(Cmd::Redraw), cmd);
-            }
-        }
-    }
-    let cmd = scroll_hovered_region_with_perf(model, mouse_position, scroll, perf);
-    merge(hover_changed.then_some(Cmd::Redraw), cmd)
+    scroll_hovered_region_with_perf(model, mouse_position, scroll, perf)
 }
 
 /// Extend a captured terminal selection through the same viewport that paints it.
@@ -3348,34 +2928,16 @@ fn scroll_hovered_region_with_perf(
             if v_delta == 0 {
                 return None;
             }
-            let completion_rows = model
-                .ui
-                .completion
-                .completion_menu
-                .as_ref()
-                .map(|m| m.filtered.len())
-                .unwrap_or(0);
             let reference_rows = model.ui.reference_list.as_ref().map_or(0, Vec::len);
-            let code_action_rows = model.ui.code_action_list.as_ref().map_or(0, Vec::len);
             let Some(state) = &mut model.ui.cursor_overlay else {
                 return None;
             };
             let max_scroll = match state.kind {
-                token::model::CursorOverlayKind::DebugCompletion => {
-                    token::view::modal::debug_completion_row_count()
-                        .saturating_sub(token::view::overlay_surface::MAX_VISIBLE_COMPLETION)
-                }
-                token::model::CursorOverlayKind::DebugHover
-                | token::model::CursorOverlayKind::Hover => 0,
-                token::model::CursorOverlayKind::Completion => completion_rows
-                    .saturating_sub(token::view::overlay_surface::MAX_VISIBLE_COMPLETION),
                 token::model::CursorOverlayKind::References => reference_rows
-                    .saturating_sub(token::view::overlay_surface::MAX_VISIBLE_COMPLETION),
-                token::model::CursorOverlayKind::CodeActions => code_action_rows
-                    .saturating_sub(token::view::overlay_surface::MAX_VISIBLE_COMPLETION),
+                    .saturating_sub(token::view::overlay_surface::MAX_VISIBLE_POPUP_ROWS),
                 // No scroll behavior needed for V1 (menus fit without
-                // scrolling) — inert, same as Hover (context-menu.md
-                // "Mouse: click-away consumes").
+                // scrolling) — inert (context-menu.md "Mouse: click-away
+                // consumes").
                 token::model::CursorOverlayKind::ContextMenu => 0,
             };
             let delta = v_delta.signum() * 3;
@@ -3398,19 +2960,6 @@ fn scroll_hovered_region_with_perf(
 
         // Editor text area: scroll the editor or delegate to specialized modes.
         HoverRegion::EditorText => {
-            // Scrolling the editor moves the text out from under the
-            // completion popup's anchor; the popup would visually detach
-            // from its word. Dismiss it instead (the anchor clamps to the
-            // content edge, so keeping it open reads as a stale artifact).
-            // The dismissal's own Cmd is merged into whichever scroll
-            // command this arm returns, so a dismissal with no scroll
-            // still repaints.
-            let completion_dismiss = if model.ui.completion.completion_menu.is_some() {
-                update(model, Msg::Completion(CompletionMsg::Dismiss))
-            } else {
-                None
-            };
-
             if let Some((delta_x, delta_y)) = scroll.pixels {
                 let target = mouse_position
                     .and_then(|(x, y)| {
@@ -3429,17 +2978,14 @@ fn scroll_hovered_region_with_perf(
                         .get(id)
                         .is_some_and(|editor| editor.is_plain_text_mode())
                 }) {
-                    return merge(
-                        completion_dismiss,
-                        update(
-                            model,
-                            Msg::Editor(EditorMsg::ScrollPixels {
-                                editor_id,
-                                delta_x,
-                                delta_y,
-                                animated: scroll.animated,
-                            }),
-                        ),
+                    return update(
+                        model,
+                        Msg::Editor(EditorMsg::ScrollPixels {
+                            editor_id,
+                            delta_x,
+                            delta_y,
+                            animated: scroll.animated,
+                        }),
                     );
                 }
             }
@@ -3453,19 +2999,16 @@ fn scroll_hovered_region_with_perf(
             if in_image_mode {
                 if v_delta != 0 {
                     let (mouse_x, mouse_y) = mouse_position.unwrap_or((0.0, 0.0));
-                    return merge(
-                        completion_dismiss,
-                        update(
-                            model,
-                            Msg::Image(ImageMsg::Zoom {
-                                delta: v_delta as f64,
-                                mouse_x,
-                                mouse_y,
-                            }),
-                        ),
+                    return update(
+                        model,
+                        Msg::Image(ImageMsg::Zoom {
+                            delta: v_delta as f64,
+                            mouse_x,
+                            mouse_y,
+                        }),
                     );
                 }
-                return completion_dismiss;
+                return None;
             }
 
             let in_csv_mode = model
@@ -3485,7 +3028,7 @@ fn scroll_hovered_region_with_perf(
                 } else {
                     None
                 };
-                return merge(completion_dismiss, v_cmd.or(h_cmd));
+                return v_cmd.or(h_cmd);
             }
 
             let v_cmd = if v_delta != 0 {
@@ -3498,7 +3041,7 @@ fn scroll_hovered_region_with_perf(
             } else {
                 None
             };
-            merge(completion_dismiss, v_cmd.or(h_cmd))
+            v_cmd.or(h_cmd)
         }
     }
 }

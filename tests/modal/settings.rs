@@ -72,14 +72,7 @@ fn settings_page_category_navigation_filters_without_changing_preferences() {
             CategoryId::Editor => &["Editing assistance", "Indentation"],
             CategoryId::FilesSession => &["File format", "File Explorer", "Saving", "Session"],
             CategoryId::Formatting => &["Save behavior", "Formatting"],
-            CategoryId::Completion => &[
-                "General",
-                "Local suggestions",
-                "Inline suggestions",
-                "Privacy",
-            ],
             CategoryId::LanguageServers => &["Server configuration"],
-            CategoryId::AiProviders => &["AI provider"],
             CategoryId::All | CategoryId::Keymap => unreachable!(),
         };
         assert!(state.filtered_rows().next().is_some());
@@ -98,40 +91,6 @@ fn settings_page_category_navigation_filters_without_changing_preferences() {
         panic!("settings page");
     };
     assert_eq!(state.category, CategoryId::All);
-}
-
-#[test]
-fn settings_inline_switch_has_identical_effects_in_preferences_and_provider_manager() {
-    use token::messages::{SettingsCollectionAction, SettingsMsg};
-    let mut model = test_model("text", 0, 0);
-    open(&mut model);
-    modal(
-        &mut model,
-        ModalMsg::SetInput("completion.inline.enabled".into()),
-    );
-    let original = serde_yaml::to_value(&model.config).unwrap();
-    let preset = modal(&mut model, ModalMsg::Confirm).unwrap();
-    let preset_config = serde_yaml::to_value(saved(&preset).expect("preset saves")).unwrap();
-    assert_ne!(preset_config, original);
-    // Restore via the same preference before exercising the other surface.
-    modal(&mut model, ModalMsg::Confirm);
-    assert_eq!(serde_yaml::to_value(&model.config).unwrap(), original);
-    modal(
-        &mut model,
-        ModalMsg::ActivateTab(CategoryId::AiProviders.index()),
-    );
-    let manager = update(
-        &mut model,
-        Msg::Ui(UiMsg::Settings(SettingsMsg::CollectionAction(
-            SettingsCollectionAction::ToggleMaster,
-        ))),
-    )
-    .unwrap();
-    assert_eq!(
-        serde_yaml::to_value(saved(&manager).expect("manager saves")).unwrap(),
-        preset_config
-    );
-    assert_eq!(serde_yaml::to_value(&model.config).unwrap(), preset_config);
 }
 
 #[test]
@@ -481,122 +440,6 @@ fn settings_collection_presets_are_drafts_and_cancel_keeps_the_editor() {
     );
     modal(&mut model, ModalMsg::Close);
     assert!(model.ui.active_modal.is_none());
-}
-
-#[test]
-fn settings_provider_save_and_selection_require_success_without_enabling_ai() {
-    use token::messages::SettingsMsg;
-    let mut model = test_model("text", 0, 0);
-    let original = serde_yaml::to_value(&model.config).unwrap();
-    open(&mut model);
-    let add = row(&model, "AI providers");
-    modal(
-        &mut model,
-        ModalMsg::ChooseSetting {
-            row: add,
-            choice: 0,
-        },
-    );
-    form_input(&mut model, "Provider ID", "my-model");
-    let transport = row(&model, "Transport");
-    modal(
-        &mut model,
-        ModalMsg::ChooseSetting {
-            row: transport,
-            choice: 1,
-        },
-    );
-    form_input(&mut model, "Base URL", "http://127.0.0.1:11434");
-    form_input(&mut model, "Model", "qwen2.5-coder");
-    let advanced = row(&model, "Advanced");
-    modal(
-        &mut model,
-        ModalMsg::ChooseSetting {
-            row: advanced,
-            choice: 0,
-        },
-    );
-    let context = row(&model, "Extra source context");
-    modal(
-        &mut model,
-        ModalMsg::ChooseSetting {
-            row: context,
-            choice: 1,
-        },
-    );
-    form_input(&mut model, "Maximum context chunks", "4");
-    let actions = row(&model, "Configuration");
-    let cmd = modal(
-        &mut model,
-        ModalMsg::ChooseSetting {
-            row: actions,
-            choice: 2,
-        },
-    )
-    .unwrap();
-    let (session, change) = pending_form(&cmd).unwrap();
-    assert_eq!(serde_yaml::to_value(&model.config).unwrap(), original);
-    update(
-        &mut model,
-        Msg::Ui(UiMsg::Settings(SettingsMsg::FormApplied {
-            session: session.clone(),
-            change: change.clone(),
-            result: Err("read-only config".into()),
-        })),
-    );
-    assert_eq!(serde_yaml::to_value(&model.config).unwrap(), original);
-    let retry = modal(
-        &mut model,
-        ModalMsg::ChooseSetting {
-            row: actions,
-            choice: 2,
-        },
-    )
-    .unwrap();
-    let (session, change) = pending_form(&retry).unwrap();
-    update(
-        &mut model,
-        Msg::Ui(UiMsg::Settings(SettingsMsg::FormApplied {
-            session,
-            change,
-            result: Ok(()),
-        })),
-    );
-    assert_eq!(model.config.completion.inline.provider, "my-model");
-    assert!(!model.config.completion.inline.enabled);
-    assert_eq!(
-        model.config.completion.providers["my-model"]
-            .model
-            .as_deref(),
-        Some("qwen2.5-coder")
-    );
-    assert_eq!(
-        model.config.completion.providers["my-model"]
-            .context
-            .limits()
-            .unwrap(),
-        Some((4, 64))
-    );
-    // Applying a saved form again edits that ID rather than rejecting it as a duplicate.
-    form_input(&mut model, "Maximum output tokens", "256");
-    let actions = row(&model, "Configuration");
-    let saved = modal(
-        &mut model,
-        ModalMsg::ChooseSetting {
-            row: actions,
-            choice: 0,
-        },
-    )
-    .unwrap();
-    let (_, change) = pending_form(&saved).unwrap();
-    let mut separate = model.config.clone();
-    separate.completion.inline.provider = "another-provider".into();
-    change.apply(&mut separate);
-    assert_eq!(
-        separate.completion.inline.provider, "another-provider",
-        "Save is not Save & Use"
-    );
-    assert_eq!(separate.completion.providers["my-model"].max_tokens, 256);
 }
 
 #[test]

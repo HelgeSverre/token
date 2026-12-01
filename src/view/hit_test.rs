@@ -144,17 +144,12 @@ pub enum HitTarget {
         index: usize,
     },
 
-    /// Inside a cursor-anchored popup (completion/hover) — non-blocking, per
+    /// Inside a cursor-anchored popup (usages, context menu) — non-blocking, per
     /// overlay-surface.md Phase 5: the click lands in the popup instead of
     /// falling through to the editor, and doesn't move the text cursor.
     /// `flat_index` is `Some` when a selectable row (`Body::List`) was hit.
     CursorOverlay {
         flat_index: Option<usize>,
-    },
-    CursorOverlayDocumentation {
-        viewport: super::overlay_surface::DocumentationViewport,
-        /// Present only when the pointer is on the documentation scrollbar.
-        scrollbar: Option<super::scrollbar::ScrollbarGeometry>,
     },
 
     /// Status bar at the bottom of the window
@@ -404,9 +399,7 @@ impl HitTarget {
             | HitTarget::ModalRow { .. }
             | HitTarget::ModalChoice { .. }
             | HitTarget::ModalTab { .. } => HoverRegion::Modal,
-            HitTarget::CursorOverlay { .. } | HitTarget::CursorOverlayDocumentation { .. } => {
-                HoverRegion::CursorOverlay
-            }
+            HitTarget::CursorOverlay { .. } => HoverRegion::CursorOverlay,
             HitTarget::StatusBar => HoverRegion::StatusBar,
             HitTarget::FloatingPanelAction { panel, .. }
             | HitTarget::FloatingPanelHeader { panel }
@@ -546,10 +539,7 @@ pub fn hit_test_modal(model: &AppModel, pt: Point) -> Option<HitTarget> {
             super::overlay_surface::OverlayHit::Row(flat_index) => HitTarget::ModalRow {
                 flat_index: flat_index.0,
             },
-            super::overlay_surface::OverlayHit::Inside
-            | super::overlay_surface::OverlayHit::Documentation { .. } => {
-                HitTarget::Modal { inside: true }
-            }
+            super::overlay_surface::OverlayHit::Inside => HitTarget::Modal { inside: true },
             super::overlay_surface::OverlayHit::Tab(index) => HitTarget::ModalTab { index },
             super::overlay_surface::OverlayHit::Choice { row, choice } => HitTarget::ModalChoice {
                 flat_index: row.0,
@@ -582,14 +572,6 @@ pub fn hit_test_cursor_overlay(
         // are the rects that were painted.
         let layout = super::overlay_surface::layout_measured(spec, ww, wh, sf, measure);
         match super::overlay_surface::hit_test(spec, &layout, x, y) {
-            super::overlay_surface::OverlayHit::Documentation { viewport } => {
-                Some(HitTarget::CursorOverlayDocumentation {
-                    viewport,
-                    scrollbar: layout
-                        .docs_scrollbar
-                        .filter(|bar| bar.hits_track(pt.x as f32, pt.y as f32)),
-                })
-            }
             super::overlay_surface::OverlayHit::Outside
             | super::overlay_surface::OverlayHit::Close => None,
             super::overlay_surface::OverlayHit::Row(flat_index) => Some(HitTarget::CursorOverlay {

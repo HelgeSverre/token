@@ -69,6 +69,18 @@ pub fn parse_keymap_yaml(yaml: &str) -> Result<Vec<Keybinding>, KeymapError> {
             }
         }
 
+        // Keymaps written by earlier versions may still bind removed features.
+        // Skip those entries so the rest of the user's bindings keep working.
+        if RETIRED_COMMANDS.contains(&entry.command.as_str())
+            || entry
+                .when
+                .iter()
+                .flatten()
+                .any(|condition| RETIRED_CONDITIONS.contains(&condition.to_lowercase().as_str()))
+        {
+            continue;
+        }
+
         let keystrokes = parse_sequence(&entry.key)?;
         let command = parse_command(&entry.command)?;
         let conditions = parse_conditions(&entry.when)?;
@@ -82,6 +94,38 @@ pub fn parse_keymap_yaml(yaml: &str) -> Result<Vec<Keybinding>, KeymapError> {
 
     Ok(bindings)
 }
+
+const RETIRED_COMMANDS: &[&str] = &[
+    "TriggerCompletionMenu",
+    "AcceptMenuCompletion",
+    "DismissMenuCompletion",
+    "NextMenuCompletion",
+    "PreviousMenuCompletion",
+    "NextMenuCompletionPage",
+    "PreviousMenuCompletionPage",
+    "TriggerInlineSuggestion",
+    "AcceptInlineSuggestion",
+    "AcceptInlineWord",
+    "AcceptInlineLine",
+    "NextInlineSuggestion",
+    "PrevInlineSuggestion",
+    "DismissInlineSuggestion",
+    "OpenInlineStatistics",
+    "ShowHover",
+    "ShowSignatureHelp",
+    "ShowCodeActions",
+];
+
+const RETIRED_CONDITIONS: &[&str] = &[
+    "inline_suggestion_visible",
+    "inlinesuggestionvisible",
+    "inline_suggestion",
+    "completion_menu_visible",
+    "completionmenuvisible",
+    "completion_menu",
+    "completion_session_pending",
+    "completionsessionpending",
+];
 
 /// Parse the canonical whitespace-separated chord format used by YAML and capture.
 pub fn parse_sequence(key: &str) -> Result<Vec<Keystroke>, KeymapError> {
@@ -234,15 +278,6 @@ fn parse_condition(cond: &str) -> Result<Condition, KeymapError> {
         "editor_focused" | "editorfocused" | "editor" => Ok(Condition::EditorFocused),
         "sidebar_focused" | "sidebarfocused" | "sidebar" => Ok(Condition::SidebarFocused),
         "overlay_routes_keys" | "overlayrouteskeys" | "overlay" => Ok(Condition::OverlayRoutesKeys),
-        "inline_suggestion_visible" | "inlinesuggestionvisible" | "inline_suggestion" => {
-            Ok(Condition::InlineSuggestionVisible)
-        }
-        "completion_menu_visible" | "completionmenuvisible" | "completion_menu" => {
-            Ok(Condition::CompletionMenuVisible)
-        }
-        "completion_session_pending" | "completionsessionpending" => {
-            Ok(Condition::CompletionSessionPending)
-        }
         _ => Err(KeymapError::InvalidCondition(cond.to_string())),
     }
 }
@@ -285,6 +320,16 @@ impl std::error::Error for KeymapError {}
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn bindings_for_removed_completion_and_hover_features_are_skipped() {
+        let bindings = parse_keymap_yaml(
+            "bindings:\n  - key: tab\n    command: AcceptInlineSuggestion\n    when: [inline_suggestion_visible]\n  - key: escape\n    command: CollapseToSingleCursor\n    when: [completion_menu_visible]\n  - key: cmd+shift+d\n    command: ShowHover\n  - key: cmd+b\n    command: GotoDefinition\n",
+        )
+        .unwrap();
+        assert_eq!(bindings.len(), 1);
+        assert_eq!(bindings[0].command, Command::GotoDefinition);
+    }
 
     #[test]
     fn shortcut_chord_yaml_validates_each_stroke_and_rejects_empty_sequences() {

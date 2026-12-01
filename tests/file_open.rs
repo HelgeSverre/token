@@ -484,22 +484,20 @@ fn edit_fixture() -> (tempfile::TempDir, AppModel, lsp_types::WorkspaceEdit) {
     (dir, model, lsp_types::WorkspaceEdit::new(changes))
 }
 
-fn start_server_edit(
+fn start_rename_edit(
     model: &mut AppModel,
     edit: lsp_types::WorkspaceEdit,
 ) -> (Cmd, FileOpenRequest) {
     let cmd = update(
         model,
-        Msg::Lsp(token::messages::LspMsg::ApplyEditRequested {
-            server_id: "test-server".into(),
-            root: "/workspace".into(),
-            request_id: serde_json::json!(17),
-            edit: Box::new(edit),
-            label: None,
+        Msg::Lsp(token::messages::LspMsg::RenameResolved {
+            document_id: model.document().id.unwrap(),
+            revision: model.document().revision,
+            edit: Some(Box::new(edit)),
         }),
     )
     .unwrap();
-    assert!(find_command(&cmd, &|cmd| matches!(cmd, Cmd::LspRespondToServer { .. })).is_none());
+    assert_eq!(rename_status(model), "Preparing workspace edit…");
     let Cmd::PrepareFileOpen(request) =
         find_command(&cmd, &|cmd| matches!(cmd, Cmd::PrepareFileOpen(_))).unwrap()
     else {
@@ -508,44 +506,40 @@ fn start_server_edit(
     (cmd.clone(), request.clone())
 }
 
+fn rename_status(model: &AppModel) -> &str {
+    &model.ui.transient_message.as_ref().unwrap().text
+}
+
 #[test]
 fn file_open_workspace_edit_waits_before_mutating_or_acknowledging() {
     let (_dir, mut model, edit) = edit_fixture();
     let original_editor = model.editor_area.focused_editor_id();
-    let (_, request) = start_server_edit(&mut model, edit);
+    let (_, request) = start_rename_edit(&mut model, edit);
     assert_eq!(request.policy, token::model::FileOpenPolicy::ExistingText);
     assert_eq!(model.document().buffer.to_string(), "old\n");
     let prepared = loaded(&request, "old\n", None);
-    let cmd = finish(&mut model, request, prepared).unwrap();
+    finish(&mut model, request, prepared).unwrap();
     assert_eq!(model.editor_area.focused_editor_id(), original_editor);
     for document in model.editor_area.documents.values() {
         assert_eq!(document.buffer.to_string(), "new\n");
         assert_eq!(document.undo_stack.len(), 1);
         assert!(document.is_modified);
     }
-    let response =
-        find_command(&cmd, &|cmd| matches!(cmd, Cmd::LspRespondToServer { .. })).unwrap();
-    assert!(
-        matches!(response, Cmd::LspRespondToServer { result, .. } if result["applied"] == true)
-    );
+    assert_eq!(rename_status(&model), "Renamed in 2 file(s), 2 edit(s)");
 }
 
 #[test]
 fn file_open_workspace_edit_rejects_changes_during_preparation() {
     let (_dir, mut model, edit) = edit_fixture();
-    let (_, request) = start_server_edit(&mut model, edit);
+    let (_, request) = start_rename_edit(&mut model, edit);
     update(
         &mut model,
         Msg::Document(token::messages::DocumentMsg::InsertChar('X')),
     );
     let prepared = loaded(&request, "old\n", None);
-    let cmd = finish(&mut model, request, prepared).unwrap();
+    finish(&mut model, request, prepared).unwrap();
     assert_eq!(model.document().buffer.to_string(), "Xold\n");
-    let response =
-        find_command(&cmd, &|cmd| matches!(cmd, Cmd::LspRespondToServer { .. })).unwrap();
-    assert!(
-        matches!(response, Cmd::LspRespondToServer { result, .. } if result["applied"] == false)
-    );
+    assert!(rename_status(&model).contains("skipped"));
     assert!(model
         .editor_area
         .documents
@@ -556,8 +550,8 @@ fn file_open_workspace_edit_rejects_changes_during_preparation() {
 #[test]
 fn file_open_workspace_edit_failure_does_not_apply_other_files() {
     let (_dir, mut model, edit) = edit_fixture();
-    let (_, request) = start_server_edit(&mut model, edit);
-    let cmd = update(
+    let (_, request) = start_rename_edit(&mut model, edit);
+    update(
         &mut model,
         Msg::Layout(LayoutMsg::FilePrepared {
             request,
@@ -568,17 +562,13 @@ fn file_open_workspace_edit_failure_does_not_apply_other_files() {
     assert_eq!(model.document().buffer.to_string(), "old\n");
     assert!(model.document().undo_stack.is_empty());
     assert!(!model.ui.is_loading);
-    let response =
-        find_command(&cmd, &|cmd| matches!(cmd, Cmd::LspRespondToServer { .. })).unwrap();
-    assert!(
-        matches!(response, Cmd::LspRespondToServer { result, .. } if result["applied"] == false)
-    );
+    assert!(rename_status(&model).contains("skipped"));
 }
 
 #[test]
 fn file_open_workspace_edit_rejects_a_target_opened_and_edited_during_loading() {
     let (_dir, mut model, edit) = edit_fixture();
-    let (_, edit_request) = start_server_edit(&mut model, edit);
+    let (_, edit_request) = start_rename_edit(&mut model, edit);
     let normal = request(
         &mut model,
         edit_request.source.path().unwrap().to_str().unwrap(),
@@ -590,53 +580,14 @@ fn file_open_workspace_edit_rejects_a_target_opened_and_edited_during_loading() 
         Msg::Document(token::messages::DocumentMsg::InsertChar('X')),
     );
     let prepared = loaded(&edit_request, "old\n", None);
-    let cmd = finish(&mut model, edit_request, prepared).unwrap();
+    finish(&mut model, edit_request, prepared).unwrap();
     assert_eq!(model.document().buffer.to_string(), "Xold\n");
-    assert!(find_command(
-        &cmd,
-        &|cmd| matches!(cmd, Cmd::LspRespondToServer { result, .. } if result["applied"] == false)
-    )
-    .is_some());
+    assert!(rename_status(&model).contains("skipped"));
     assert!(model
         .editor_area
         .documents
         .values()
         .any(|doc| doc.buffer == "old\n" && doc.undo_stack.is_empty()));
-}
-
-#[test]
-fn file_open_code_action_command_runs_only_after_its_edits_finish() {
-    let (_dir, mut model, edit) = edit_fixture();
-    model.ui.code_action_list = Some(vec![token::model::ui::CodeActionItem {
-        title: "Fix both files".into(),
-        kind: None,
-        is_preferred: false,
-        edit: Some(Box::new(edit)),
-        command: Some(lsp_types::Command {
-            title: "after".into(),
-            command: "after-edit".into(),
-            arguments: None,
-        }),
-    }]);
-    let cmd = update(
-        &mut model,
-        Msg::Lsp(token::messages::LspMsg::ActivateCodeAction { index: 0 }),
-    )
-    .unwrap();
-    assert!(find_command(&cmd, &|cmd| matches!(cmd, Cmd::LspExecuteCommand { .. })).is_none());
-    let Cmd::PrepareFileOpen(request) =
-        find_command(&cmd, &|cmd| matches!(cmd, Cmd::PrepareFileOpen(_))).unwrap()
-    else {
-        unreachable!()
-    };
-    let prepared = loaded(request, "old\n", None);
-    let cmd = finish(&mut model, request.clone(), prepared).unwrap();
-    assert!(find_command(
-        &cmd,
-        &|cmd| matches!(cmd, Cmd::LspExecuteCommand { command, .. } if command == "after-edit")
-    )
-    .is_some());
-    assert_eq!(model.document().buffer.to_string(), "new\n");
 }
 
 #[test]

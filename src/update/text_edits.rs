@@ -1,4 +1,4 @@
-//! Shared document edit transactions for ordinary editing, completion, Find,
+//! Shared document edit transactions for ordinary editing, Find,
 //! and LSP `TextEdit` / `WorkspaceEdit` application.
 //!
 //! Edits are planned against the pristine buffer (absolute LSP ranges ->
@@ -566,12 +566,10 @@ pub(crate) struct ApplyReport {
     pub skipped: Vec<String>,
 }
 
-/// Prepare every unopened target before applying any edit or reporting success.
-/// The continuation owns its action rather than rereading a mutable popup row.
+/// Prepare every unopened rename target before applying any edit or reporting success.
 pub(crate) fn start_workspace_edit(
     model: &mut AppModel,
     edit: lsp_types::WorkspaceEdit,
-    action: crate::model::WorkspaceEditAction,
 ) -> Option<Cmd> {
     use crate::model::PendingWorkspaceEdit;
     use lsp_types::{DocumentChangeOperation, DocumentChanges};
@@ -617,7 +615,7 @@ pub(crate) fn start_workspace_edit(
         }
     }
     if waiting.is_empty() {
-        return complete_workspace_edit(model, edit, action, false);
+        return complete_workspace_edit(model, edit, false);
     }
     model
         .editor_area
@@ -628,7 +626,6 @@ pub(crate) fn start_workspace_edit(
             expected,
             failed: false,
             edit,
-            action,
         });
     model.ui.set_status("Preparing workspace edit…");
     commands.push(Cmd::Redraw);
@@ -666,7 +663,6 @@ pub(super) fn resume_workspace_opens(
             commands.extend(complete_workspace_edit(
                 model,
                 operation.edit,
-                operation.action,
                 operation.failed || changed,
             ));
         } else {
@@ -679,10 +675,8 @@ pub(super) fn resume_workspace_opens(
 fn complete_workspace_edit(
     model: &mut AppModel,
     edit: lsp_types::WorkspaceEdit,
-    action: crate::model::WorkspaceEditAction,
     preparation_failed: bool,
 ) -> Option<Cmd> {
-    use crate::model::WorkspaceEditAction;
     let (cmd, report) = if preparation_failed {
         (
             None,
@@ -695,51 +689,13 @@ fn complete_workspace_edit(
         apply_workspace_edit(model, edit)
     };
     let mut commands: Vec<_> = cmd.into_iter().collect();
-    let mut status = match action {
-        WorkspaceEditAction::Rename if report.files == 0 && report.skipped.is_empty() => {
-            "Nothing to rename".to_owned()
-        }
-        WorkspaceEditAction::Rename => format!(
+    let mut status = if report.files == 0 && report.skipped.is_empty() {
+        "Nothing to rename".to_owned()
+    } else {
+        format!(
             "Renamed in {} file(s), {} edit(s)",
             report.files, report.edits
-        ),
-        WorkspaceEditAction::CodeAction {
-            title,
-            command,
-            document_id,
-        } => {
-            if report.skipped.is_empty() {
-                if let (Some(command), Some(document_id)) = (command, document_id) {
-                    commands.push(Cmd::LspExecuteCommand {
-                        document_id,
-                        command: command.command,
-                        arguments: command.arguments,
-                    });
-                }
-            }
-            format!("Applied: {title}")
-        }
-        WorkspaceEditAction::Server {
-            server_id,
-            root,
-            request_id,
-            label,
-        } => {
-            let result = if report.skipped.is_empty() {
-                serde_json::json!({ "applied": true })
-            } else {
-                serde_json::json!({ "applied": false, "failureReason": report.skipped.join("; ") })
-            };
-            commands.push(Cmd::LspRespondToServer {
-                server_id,
-                root,
-                request_id,
-                result,
-            });
-            label.unwrap_or_else(|| {
-                format!("Applied {} edits in {} files", report.edits, report.files)
-            })
-        }
+        )
     };
     if !report.skipped.is_empty() {
         status.push_str(&format!(" (skipped: {})", report.skipped.join("; ")));
@@ -1200,7 +1156,7 @@ mod tests {
             "c.rs",
         )]));
 
-        let cmd = start_workspace_edit(&mut model, edit, crate::model::WorkspaceEditAction::Rename);
+        let cmd = start_workspace_edit(&mut model, edit);
         assert!(model.ui.is_loading);
         let cmd = crate::update::finish_test_file_opens(&mut model, cmd);
         assert!(!model.ui.is_loading);

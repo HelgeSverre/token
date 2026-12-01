@@ -1,9 +1,12 @@
 # Language servers
 
-Language servers provide completion, diagnostics, navigation, rename, formatting,
-and documentation. They are separate programs installed on your computer; Token
-starts a matching server when you open a supported file. No server or AI model is
-downloaded automatically. Syntax highlighting works without a language server.
+Token uses language servers for diagnostics (squiggles and the Problems panel),
+Go to Definition, Show Usages / Find Usages, Rename Symbol, and document or
+selection formatting. Completion, hover documentation, signature help, code
+actions, inlay hints and workspace symbol search are not part of Token. Language
+servers are separate programs installed on your computer; Token starts a matching
+server when you open a supported file. Nothing is downloaded automatically.
+Syntax highlighting works without a language server.
 
 ## Start in Settings
 
@@ -27,9 +30,6 @@ Open **Settings** with Cmd+, (Ctrl+, on Windows/Linux), then select **Language s
   **Remove** asks for confirmation before saving the removal. Removed entries
   do not return on restart. Save, Cancel and Remove remain in the footer while
   the fields scroll.
-- The **Editor** category has Mouse hover, Hover delay, and Inlay hints controls.
-  Inlay hints are off by default and currently affect Sema's line-end parameter
-  annotations. Explicit Run output is independent of this switch.
 
 The page-wide enable switch saves immediately; controls inside the record editor
 are applied with **Save**. **Advanced** reveals root markers, initialization
@@ -149,7 +149,6 @@ For example:
 lsp:
   catalog_version: 1
   enabled: true
-  inlay_hints: false
   servers:
     gopls:
       command: /Users/you/go/bin/gopls
@@ -195,30 +194,6 @@ configuration reference and restart it after changing them. Token's Settings
 switches preserve unrelated YAML keys, but saving through Settings does not
 preserve YAML comments or formatting.
 
-## A quieter editor
-
-These optional settings keep explicit documentation and completion available:
-
-```yaml
-hover_on_mouse: false # Show Hover still works on demand
-hover_delay_ms: 600 # useful instead of disabling mouse hover
-format_on_save: false
-lsp:
-  enabled: true
-  inlay_hints: false
-completion:
-  enabled: true
-  menu:
-    enabled: false # Ctrl+Space still opens completion
-```
-
-This is an alternative profile, not the defaults. Mouse hover remains enabled
-with a 300 ms delay, and automatic completion remains enabled. Auto-save,
-format-on-save, and inline AI suggestions are opt-in. Sema semantic highlighting
-is automatic, but Run actions live in Code Actions (Alt+Enter), not beside every
-form, and only run when explicitly chosen. Inline AI providers are separate from
-language servers; see [editor configuration](config-editor.md).
-
 ## Troubleshooting
 
 1. Check **Settings → Language servers** for the master switch, server switch, executable,
@@ -230,10 +205,10 @@ language servers; see [editor configuration](config-editor.md).
    Server after correcting its configuration.
 4. Use **Open Log File** for startup and protocol errors. Paths and source-related
    diagnostics can appear in logs; review them before sharing.
-5. Missing server features are not supplied by the local word fallback. In code,
-   member completion is LSP-only; it does not guess methods from arbitrary words.
 
-See also [completion and documentation controls](config-editor.md#hover-documentation).
+Configuration files written by earlier versions may contain `completion:`,
+`hover_on_mouse`, `hover_delay_ms` or `lsp.inlay_hints`. Token ignores these
+keys and leaves them in the file when it saves.
 
 ## Presets and installation
 

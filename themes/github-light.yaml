@@ -77,8 +77,6 @@ ui:
     severity_hint: "#57606A"
     severity_error_text: "#950E20"
     severity_warning_text: "#744500"
-    severity_info_text: "#033D8B"
-    severity_hint_text: "#424A53"
 
   csv:
     header_background: "#F6F8FA"

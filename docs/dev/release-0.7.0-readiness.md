@@ -1,6 +1,10 @@
 # 0.7.0 release preparation — 2026-09-11
 
 Preparation only. No release tag or publication is authorized.
+
+> Superseded: 0.7.0 was never tagged. Completion, AI inline suggestions, hover,
+> signature help, code actions, Sema hints/eval and workspace symbols listed
+> below were removed afterwards; see `Unreleased` in `docs/CHANGELOG.md`.
 Exact-candidate cross-platform verification is **deferred at the user's request**,
 not passed or waived. This is the current checklist; earlier implementation-stage
 reports remain in Git history.

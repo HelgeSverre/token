@@ -1185,8 +1185,7 @@ impl Renderer {
             render_status_bar,
             cursor_lines_only,
             show_modal: model.ui.active_modal.is_some(),
-            show_cursor_overlay: model.ui.cursor_overlay.is_some()
-                || model.ui.signature_help.is_some(),
+            show_cursor_overlay: model.ui.cursor_overlay.is_some(),
             show_drop_overlay: model.ui.drop_state.is_hovering,
             show_tab_drag_ghost: model.ui.tab_drag.is_some_and(|d| d.active),
             #[cfg(debug_assertions)]
@@ -2290,7 +2289,6 @@ impl Renderer {
             Damage::Areas(areas) => {
                 for area in areas {
                     match area {
-                        DamageArea::CursorOverlay => {}
                         DamageArea::EditorGroup(id) => {
                             if let Some(group) = model.editor_area.groups.get(id) {
                                 let (x, y, w, h) = crate::layout::snapshot::snap(group.rect);
@@ -2800,9 +2798,7 @@ mod cursor_fast_path_scrollbar_tests {
     #[test]
     fn composed_damage_matches_full_frames() {
         use crate::commands::Cmd;
-        use crate::messages::{
-            CompletionMsg, Direction, DocumentMsg, EditorMsg, LayoutMsg, Msg, ProblemsMsg,
-        };
+        use crate::messages::{Direction, DocumentMsg, EditorMsg, LayoutMsg, Msg, ProblemsMsg};
         use crate::model::SplitDirection;
         use crate::panel::PanelId;
         let fonts = fonts::Fonts::load("JetBrains Mono", "Inter").unwrap();
@@ -2811,7 +2807,6 @@ mod cursor_fast_path_scrollbar_tests {
                 let mut model = AppModel::new(960, 720, scale);
                 model.document_mut().buffer = "value values variable\n".repeat(80).into();
                 model.document_mut().file_path = Some("/fixture/example.rs".into());
-                model.config.completion.enabled = false;
                 let first = model.editor_area.focused_group_id;
                 crate::update::update(&mut model, Msg::Layout(LayoutMsg::SplitFocused(direction)));
                 model.editor_area.focused_group_id = first;
@@ -2884,43 +2879,28 @@ mod cursor_fast_path_scrollbar_tests {
                 );
                 assert_full_frame(&mut model, &pixels, &fonts, "shared document edited");
 
-                // Both signature help and completion move, blink and disappear without
-                // accumulating translucent shadows or leaving their previous footprint.
-                model.ui.signature_help = Some(crate::model::SignatureHelpState {
-                    active: 0,
-                    signatures: vec![crate::model::SignatureView {
-                        label: "fn value(input: &str)".into(),
-                        active_parameter_range: Some((9, 20)),
-                        doc: Some("Documentation over the editor".into()),
-                        parameter_doc: None,
-                    }],
-                });
-                for completion in [false, true] {
-                    if completion {
-                        model.config.completion.enabled = true;
-                        crate::update::update(
-                            &mut model,
-                            Msg::Completion(CompletionMsg::TriggerMenu),
-                        );
-                        let items = crate::completion::lsp::items_to_menu_items(
-                            vec![lsp_types::CompletionItem {
-                                label: "value_documented".into(),
-                                documentation: Some(lsp_types::Documentation::String("Returns the value.\nDetailed documentation in a separate card.".into())),
-                                ..Default::default()
-                            }], &"fixture".into(), std::path::Path::new("/fixture"), None);
-                        let menu = model.ui.completion.completion_menu.as_mut().unwrap();
-                        menu.items = items;
-                        menu.filtered = vec![(0, 0, Vec::new())];
-                        model.ui.cursor_overlay = Some(crate::model::CursorOverlayState::new(
-                            crate::model::CursorOverlayKind::Completion,
-                        ));
-                    }
+                // The usages popup moves, blinks and disappears without accumulating
+                // translucent shadows or leaving its previous footprint.
+                model.ui.reference_list = Some(
+                    (0..3)
+                        .map(|line| crate::update::navigation::LocationItem {
+                            path: "/fixture/example.rs".into(),
+                            position: lsp_types::Position { line, character: 0 },
+                            preview: "value values variable".into(),
+                            route_hint: None,
+                        })
+                        .collect(),
+                );
+                model.ui.cursor_overlay = Some(crate::model::CursorOverlayState::new(
+                    crate::model::CursorOverlayKind::References,
+                ));
+                {
                     paint_damage(
                         &mut model,
                         &mut pixels,
                         &mut underlay,
                         &fonts,
-                        &Cmd::redraw_cursor_overlay().damage(),
+                        &Cmd::Redraw.damage(),
                     );
                     assert!(!underlay.is_empty());
                     assert_full_frame(&mut model, &pixels, &fonts, "popup opened");
@@ -2943,13 +2923,13 @@ mod cursor_fast_path_scrollbar_tests {
                     assert_full_frame(&mut model, &pixels, &fonts, "popup moved");
                 }
                 model.ui.cursor_overlay = None;
-                model.ui.signature_help = None;
+                model.ui.reference_list = None;
                 paint_damage(
                     &mut model,
                     &mut pixels,
                     &mut underlay,
                     &fonts,
-                    &Cmd::redraw_cursor_overlay().damage(),
+                    &Cmd::Redraw.damage(),
                 );
                 assert!(underlay.is_empty());
                 assert_full_frame(&mut model, &pixels, &fonts, "popups dismissed");
@@ -2965,7 +2945,6 @@ mod cursor_fast_path_scrollbar_tests {
         for floating in [false, true] {
             let mut model = AppModel::new(960, 720, 1.0);
             model.document_mut().buffer = "value values variable\n".repeat(80).into();
-            model.config.completion.enabled = false;
             let open = PanelPlacementMsg::Open(PanelId::Performance);
             crate::update::update(&mut model, Msg::DockablePanel(open));
             if floating {

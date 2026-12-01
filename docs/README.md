@@ -92,7 +92,7 @@ for partial implementations and suggested next work.
 | Syntax-Aware Expand Selection           | ✅ Base phase                                                        | [syntax-aware-expand-selection.md](archived/syntax-aware-expand-selection.md) |
 | Overlay Surface & Search Everywhere     | ✅ P1-5                                                              | [overlay-surface.md](archived/overlay-surface.md)                             |
 | Editor Decorations & Gutter Lanes       | ✅ P1-3                                                              | [editor-decorations.md](archived/editor-decorations.md)                       |
-| LSP Integration                         | ✅ P1-5: hover, completion, signature help, rename, code actions, format, usages, workspace symbols | [lsp-integration.md](archived/lsp-integration.md)               |
+| LSP Integration                         | ✅ Diagnostics, definition, usages, rename, formatting (completion, hover, signature help, code actions and workspace symbols were removed) | [lsp-integration.md](archived/lsp-integration.md)               |
 | Context Menu                            | ✅                                                                   | [context-menu.md](archived/context-menu.md)                                   |
 | Embedded Terminal (tabs, selection, links) | ✅ MVP                                                            | [embedded-terminal.md](archived/embedded-terminal.md)                         |
 | File Dialogs                            | ✅ via `rfd`                                                         | [file-dialogs.md](archived/file-dialogs.md)                                   |
@@ -113,10 +113,9 @@ for partial implementations and suggested next work.
 | EditorConfig Integration                | ✅ Implemented (2026-09-09), unreleased                              | [file-policy-and-folding-plan.md](archived/file-policy-and-folding-plan.md)   |
 | Code Folding                            | ✅ Implemented (2026-09-09), unreleased                              | [file-policy-and-folding-plan.md](archived/file-policy-and-folding-plan.md)   |
 | Find Usages panel                       | ✅ v0.7.0                                                            | [lsp-integration.md](archived/lsp-integration.md)                             |
-| Search Everywhere workspace symbols    | ✅ v0.7.0                                                            | [overlay-surface.md](archived/overlay-surface.md)                             |
 | Settings Keymap Tab                     | ✅ Implemented; cross-platform validation open                       | [settings-keymap.md](archived/settings-keymap.md)                             |
 | Shared Syntax Parsing                   | ✅ Verified host-tree parsing across highlight paths                 | [shared-syntax-parsing.md](archived/shared-syntax-parsing.md)                 |
-| Completion Refactoring                  | ✅ Handoff plan and progress log shipped (2026-09-15)                | [completion-refactoring-plan.md](archived/completion-refactoring-plan.md)     |
+| Completion Refactoring                  | Historical; the completion subsystem was removed                    | [completion-refactoring-plan.md](archived/completion-refactoring-plan.md)     |
 
 ### Active and Planned Features
 
@@ -134,7 +133,6 @@ for partial implementations and suggested next work.
 | Configurable Double-Tap Gestures                              | 3 - Keybinding Enhancements | [gesture-bindings.md](feature/gesture-bindings.md)                     |
 | Diff Gutter                                                   | 5 - Insight Tools           | [diff-gutter.md](feature/diff-gutter.md)                               |
 | Snippets                                                      | 6 - Productivity            | [snippets.md](future/snippets.md)                                     |
-| Autocomplete (inline / FIM)                                   | 6 - Productivity — phases 1, 2, 4 and most of 3/5 shipped; IME/platform verification open | [autocomplete.md](feature/autocomplete.md) |
 | Macros                                                        | 7 - Productivity            | [macros.md](future/macros.md)                                         |
 | Keymap Enhancements (chords partly implemented)               | Future follow-ups           | [keymap-enhancements.md](future/keymap-enhancements.md)                |
 | Sema Scripting Integration                                    | Future extensibility        | [sema-scripting-integration.md](future/sema-scripting-integration.md) |
@@ -196,7 +194,6 @@ src/
 ├── layout/              # Clay-based declarative layout engine
 ├── syntax/              # Highlighting
 │   └── worker.rs        # Background parser
-├── completion/          # Dropdown menu, LSP items, inline/FIM suggestions
 ├── lsp/                 # Language Server Protocol client
 ├── terminal/            # Embedded terminal
 ├── csv/                 # CSV viewer/editor

@@ -14,7 +14,6 @@ use token::view::{Frame, GlyphCache, Renderer, TextPainter};
 fn model(text: &str, wrap: bool) -> AppModel {
     let mut m = AppModel::new(1920, 1080, 1.0);
     m.document_mut().buffer = text.into();
-    m.config.completion.enabled = false;
     m.config.bracket_matching = false;
     m.char_width = 8.4;
     m.line_height = 20;

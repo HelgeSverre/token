@@ -839,7 +839,6 @@ pub fn execute_command(model: &mut AppModel, cmd_id: CommandId) -> Option<Cmd> {
             }
         }
         CommandId::ToggleLsp => crate::update::lsp::toggle_lsp_enabled(model),
-        CommandId::ToggleAutocomplete => crate::update::completion::toggle_enabled(model),
         CommandId::ManageLanguageServers => {
             update_ui(model, UiMsg::ToggleModal(ModalId::LspServers))
         }
@@ -855,18 +854,6 @@ pub fn execute_command(model: &mut AppModel, cmd_id: CommandId) -> Option<Cmd> {
             if let Some(ref mut overlay) = model.debug_overlay {
                 overlay.toggle();
             }
-            Some(Cmd::Redraw)
-        }
-        #[cfg(debug_assertions)]
-        CommandId::CycleCursorOverlayDemo => {
-            use crate::model::{CursorOverlayKind, CursorOverlayState};
-            model.ui.cursor_overlay = match model.ui.cursor_overlay {
-                None => Some(CursorOverlayState::new(CursorOverlayKind::DebugCompletion)),
-                Some(state) if state.kind == CursorOverlayKind::DebugCompletion => {
-                    Some(CursorOverlayState::new(CursorOverlayKind::DebugHover))
-                }
-                Some(_) => None,
-            };
             Some(Cmd::Redraw)
         }
         // Shared actions use the same message dispatch as keyboard bindings.

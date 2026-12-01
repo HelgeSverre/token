@@ -58,9 +58,7 @@ the path still controls language and displayed labels.
 The harness installs tabs and special document state synchronously; it does not
 exercise asynchronous runtime file-open commands, filesystem watching, image
 load failures, animated images, or interactive image pan/zoom. Binary coverage
-is the unsupported-file placeholder, not a hex editor. Inline ghost text is
-intentionally absent: storing an inline suggestion does not by itself
-prove that the project-visible ghost is correct. Add these only after the
+is the unsupported-file placeholder, not a hex editor. Add these only after the
 screenshot binary can reproduce their actual native state.
 
 ## First surface trial

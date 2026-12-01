@@ -49,9 +49,8 @@ pub fn active_text_input_rect(
 
 /// The physical rect of an arbitrary `(line, column)` position in the
 /// focused plain-text editor — the same geometry `active_text_input_rect`
-/// uses for the live caret, generalized to any column so callers (e.g. the
-/// completion popup, anchored at the query start rather than the cursor)
-/// don't need their own copy of the viewport/layout math.
+/// uses for the live caret, generalized to any column so callers don't need
+/// their own copy of the viewport/layout math.
 pub fn editor_text_rect_at(
     model: &AppModel,
     line: usize,

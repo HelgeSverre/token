@@ -68,21 +68,6 @@ The `cmd` modifier is the recommended cross-platform modifier. It maps to Comman
 | Select Next Occurrence  | Cmd+J         | `SelectNextOccurrence`  |
 | Unselect Last Occurrence| Cmd+Shift+J   | `UnselectOccurrence`    |
 
-### Completion
-
-| Action | Shortcut | Command |
-| ------ | -------- | ------- |
-| Trigger completion menu | Ctrl+Space | `TriggerCompletionMenu` |
-| Accept menu item | Tab / Enter (`completion_menu_visible`) | `AcceptMenuCompletion` |
-| Previous / next menu item | Up / Down (`completion_menu_visible`) | `PreviousMenuCompletion` / `NextMenuCompletion` |
-| Previous / next menu page | Page Up / Page Down (`completion_menu_visible`) | `PreviousMenuCompletionPage` / `NextMenuCompletionPage` |
-| Dismiss menu | Escape (`completion_menu_visible` or `completion_session_pending`) | `DismissMenuCompletion` |
-| Trigger inline suggestion | Option+\\ | `TriggerInlineSuggestion` |
-| Accept inline suggestion | Tab (`inline_suggestion_visible`) | `AcceptInlineSuggestion` |
-| Accept next word of suggestion | Cmd+Right (`inline_suggestion_visible`) | `AcceptInlineWord` |
-| Next / previous suggestion | Alt+] / Alt+[ (`inline_suggestion_visible`) | `NextInlineSuggestion` / `PrevInlineSuggestion` |
-| Dismiss inline suggestion | Escape (`inline_suggestion_visible`) | `DismissInlineSuggestion` |
-
 ### Search and dialogs
 
 | Action              | Shortcut      | Command                |
@@ -252,10 +237,7 @@ the shell.
 | Go to Definition        | Cmd+B           | `GotoDefinition`    |
 | Navigate Back / Forward | Cmd+[ / Cmd+]   | `NavigateBack` / `NavigateForward` |
 | Next / Prev Diagnostic  | F2 / Shift+F2   | `NextDiagnostic` / `PrevDiagnostic` |
-| Show Hover              | Cmd+Shift+D     | `ShowHover`         |
-| Signature Help          | Cmd+P           | `ShowSignatureHelp` |
 | Rename Symbol           | Shift+F6        | `RenameSymbol`      |
-| Code Actions            | Alt+Enter       | `ShowCodeActions`   |
 | Format Document         | Cmd+Alt+L       | `FormatDocument`    |
 | Find Usages             | Alt+F7          | `FindUsages`        |
 | Show Usages             | Cmd+Alt+F7      | `ShowUsages`        |
@@ -308,9 +290,6 @@ Some bindings only activate in specific contexts. Use the `when` field to specif
 | `editor_focused`       | The editor pane has focus                |
 | `sidebar_focused`      | The sidebar file tree has focus          |
 | `overlay_routes_keys`  | An overlay (popup) is routing keys       |
-| `inline_suggestion_visible` | Inline suggestion ghost text is showing |
-| `completion_menu_visible` | The completion menu is open           |
-| `completion_session_pending` | A completion menu session exists but is not yet visible |
 
 Example:
 ```yaml

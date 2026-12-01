@@ -91,7 +91,6 @@ Colors use hexadecimal format:
 | `selection_background`   | Selected text background             |
 | `secondary_cursor_color` | Multi-cursor secondary cursor color  |
 | `bracket_match_background` | Matching-bracket highlight background (optional) |
-| `ghost_text`             | Inline suggestion (ghost text) color (optional; derived from foreground/background when absent) |
 | `indent_guide`           | Indentation guide line color         |
 
 #### `gutter` - Line Numbers Area
@@ -175,9 +174,7 @@ foreground, and severity colors fall back to the core error/warning):
 | `severity_warning`      | Warning severity icon color              |
 | `severity_warning_text` | Warning severity text color              |
 | `severity_info`         | Info severity icon color                 |
-| `severity_info_text`    | Info severity text color                 |
 | `severity_hint`         | Hint severity icon color                 |
-| `severity_hint_text`    | Hint severity text color                 |
 
 #### `button` - Buttons (optional)
 

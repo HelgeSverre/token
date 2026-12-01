@@ -24,7 +24,7 @@ const clientItems = showcase.map((item) => ({
 }));
 ---
 
-<SiteLayout title="Showcase — Token" description="Token editor in action — language-server completion, documentation, inline suggestions, diagnostics, split views, and themes.">
+<SiteLayout title="Showcase — Token" description="Token editor in action — multi-cursor editing, diagnostics, split views, CSV, previews, and themes.">
 
 <section class="showcase-page" data-items={JSON.stringify(clientItems)}>
 
@@ -37,7 +37,7 @@ const clientItems = showcase.map((item) => ({
     <span class="sc-count">{showcase.length} screenshots</span>
   </div>
 
-  <p class="sc-intro">Native screenshots with reproducible examples. Language features depend on the installed server; inline suggestions use a provider you configure.</p>
+  <p class="sc-intro">Native screenshots with reproducible examples. Language-server features depend on the installed server.</p>
 
   <!-- Tag filter bar -->
   <div class="sc-filters">

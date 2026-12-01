@@ -192,10 +192,6 @@ bench-glyph:
 bench-loop:
     cargo bench --bench main_loop
 
-[group('bench')]
-bench-completion *args:
-    cargo bench --bench completion -- {{args}}
-
 # Production-path timings; includes find-cold and sample-find-{cold,worker}.
 [group('profile')]
 profile-workloads *args:

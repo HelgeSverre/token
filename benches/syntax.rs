@@ -428,7 +428,7 @@ fn extract_highlights_lookup(lines: usize) {
 
     // Simulate rendering: look up highlights for visible lines
     for line in 0..50.min(lines) {
-        let tokens = highlights.get_line_tokens(line);
+        let tokens = highlights.get_line(line);
         divan::black_box(tokens);
     }
 }
