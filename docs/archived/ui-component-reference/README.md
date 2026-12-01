@@ -9,7 +9,7 @@
 > since been removed, so the catalog is kept as history, not as requirements.
 > Links into `src/` and `tests/` may point at files that no longer exist. The
 > maintained reference for shipped UI is the
-> [native gallery](../../dev/ui-gallery.md).
+> native gallery (removed after v0.7.0).
 
 Implementation and state-modeling reference for the 2026-09-13 codebase, with
 separately marked prototype-adoption proposals added on 2026-09-16.
@@ -29,7 +29,7 @@ Token retains its model → update → command → render architecture, and its 
 CPU renderer. IntelliJ is a vocabulary and interaction reference, not a framework
 dependency or a mandate to copy its appearance.
 
-The [native gallery](../../dev/ui-gallery.md) currently has 77 static specimens
+The native gallery (removed after v0.7.0) currently has 77 static specimens
 and one interactive selection/reset sandbox using production painters.
 Its live shell supports filtering, category navigation, theme selection, width
 selection and scrolling. Static visual coverage is not proof of production

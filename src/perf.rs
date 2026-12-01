@@ -684,7 +684,7 @@ impl PerfStats {
         }
     }
 
-    #[cfg(any(test, feature = "ui-gallery"))]
+    #[cfg(test)]
     pub fn push_fixture_sample(
         &mut self,
         frame_time: Duration,

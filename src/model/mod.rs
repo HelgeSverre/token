@@ -17,15 +17,12 @@ pub(crate) use file_io::{FileIoState, FileRequestKind};
 pub(crate) use file_io::{FileOpenState, OpenOrigin, OpenPosition, PendingFileOpen};
 pub mod editor;
 pub mod editor_area;
-#[cfg(feature = "ui-gallery")]
-pub mod gallery;
 mod overview;
 mod save;
 mod text_settings;
 pub use save::{SaveIntent, SaveReason};
 pub use text_settings::{DocumentTextSettings, IndentStyle, LineEnding, TextPreferences};
 pub mod scroll;
-pub mod select;
 pub mod status_bar;
 pub mod ui;
 pub mod usages;

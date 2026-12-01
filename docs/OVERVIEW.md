@@ -218,7 +218,7 @@ src/
 ├── folding/             Fold state and persistence
 ├── outline/             Symbol outline extraction
 ├── context_menu/        Context menu builders
-├── bin/                 Helper binaries (screenshot, ui_gallery, fake_lsp_server)
+├── bin/                 Helper binaries (screenshot, profile_render, profile_open, fake_lsp_server)
 │
 ├── csv/                 CSV viewer/editor
 │   ├── mod.rs           CsvState, grid operations
@@ -311,52 +311,52 @@ render()
 
 ### Finding Specific Rendering
 
-| What                         | File                          | Function                       |
-| ---------------------------- | ----------------------------- | ------------------------------ |
-| **Main render loop**         | `src/view/mod.rs`             | `render()`                     |
-| **Damage computation**       | `src/view/mod.rs`             | `compute_effective_damage()`   |
-| **Editor group rendering**   | `src/view/mod.rs`             | `render_editor_group()`        |
-| **Tab bar**                  | `src/view/document_tabs.rs`   | `render()`                     |
-| **Text area (main editor)**  | `src/view/editor_text.rs`     | `render_text_area()`           |
-| **Line numbers/gutter**      | `src/view/editor_text.rs`     | `render_gutter()`              |
-| **CSV grid**                 | `src/view/mod.rs`             | `render_csv_grid()`            |
-| **CSV cell editor**          | `src/view/mod.rs`             | `render_csv_cell_editor()`     |
-| **Splitter bars**            | `src/view/mod.rs`             | `render_splitters()`           |
-| **Status bar**               | `src/view/mod.rs`             | `render_status_bar()`          |
-| **Modals**                   | `src/view/modal.rs`           | `render_modals()`              |
-| **Find bar**                 | `src/view/find_bar.rs`        |                                |
-| **Sidebar (file tree)**      | `src/view/panels.rs`          | `render_sidebar()`             |
-| **Dock panels**              | `src/view/panels.rs`          | `render_dock()`                |
-| **Drop overlay**             | `src/view/modal.rs`           | `render_drop_overlay()`        |
-| **Geometry calculations**    | `src/view/geometry.rs`        | `GroupLayout`, helpers         |
-| **Group layout tree**        | `src/model/editor_area.rs`    | `compute_layout_scaled()`      |
-| **Text field (modal input)** | `src/view/text_field.rs`      | `TextFieldRenderer`            |
+| What                         | File                        | Function                     |
+| ---------------------------- | --------------------------- | ---------------------------- |
+| **Main render loop**         | `src/view/mod.rs`           | `render()`                   |
+| **Damage computation**       | `src/view/mod.rs`           | `compute_effective_damage()` |
+| **Editor group rendering**   | `src/view/mod.rs`           | `render_editor_group()`      |
+| **Tab bar**                  | `src/view/document_tabs.rs` | `render()`                   |
+| **Text area (main editor)**  | `src/view/editor_text.rs`   | `render_text_area()`         |
+| **Line numbers/gutter**      | `src/view/editor_text.rs`   | `render_gutter()`            |
+| **CSV grid**                 | `src/view/mod.rs`           | `render_csv_grid()`          |
+| **CSV cell editor**          | `src/view/mod.rs`           | `render_csv_cell_editor()`   |
+| **Splitter bars**            | `src/view/mod.rs`           | `render_splitters()`         |
+| **Status bar**               | `src/view/mod.rs`           | `render_status_bar()`        |
+| **Modals**                   | `src/view/modal.rs`         | `render_modals()`            |
+| **Find bar**                 | `src/view/find_bar.rs`      |                              |
+| **Sidebar (file tree)**      | `src/view/panels.rs`        | `render_sidebar()`           |
+| **Dock panels**              | `src/view/panels.rs`        | `render_dock()`              |
+| **Drop overlay**             | `src/view/modal.rs`         | `render_drop_overlay()`      |
+| **Geometry calculations**    | `src/view/geometry.rs`      | `GroupLayout`, helpers       |
+| **Group layout tree**        | `src/model/editor_area.rs`  | `compute_layout_scaled()`    |
+| **Text field (modal input)** | `src/view/text_field.rs`    | `TextFieldRenderer`          |
 
 ### Finding Specific Logic
 
-| What                       | File                       | Function                                     |
-| -------------------------- | -------------------------- | -------------------------------------------- |
-| **Event handling**         | `src/runtime/app.rs`       | `handle_event()`                             |
-| **Keyboard input routing** | `src/runtime/input.rs`     | `handle_key()`                               |
-| **Modal key handling**     | `src/runtime/input.rs`     | `handle_modal_key()`                         |
-| **CSV key handling**       | `src/runtime/input.rs`     | `handle_csv_edit_key()`                      |
-| **Sidebar key handling**   | `src/runtime/input.rs`     | `handle_sidebar_key()`                       |
-| **Keymap system**          | `src/keymap/keymap.rs`     | `Keymap::handle_keystroke()`                 |
-| **Default keybindings**    | `src/keymap/defaults.rs`   | `load_user_keymap()`                        |
-| **Update dispatcher**      | `src/update/mod.rs`        | `update()`                                   |
-| **Cursor movement**        | `src/update/editor.rs`     | `update_editor()`                            |
-| **Text insertion**         | `src/update/document.rs`   | `update_document()`                          |
-| **Shared edit transactions** | `src/update/text_edits.rs` | `plan_text_edits()`, `apply_planned_edits()` |
-| **Move selected lines**    | `src/update/document.rs`   | `move_lines()`, `moved_line()`               |
-| **Split/tab operations**   | `src/update/layout.rs`     | `update_layout()`                            |
-| **Undo/redo**              | `src/update/document.rs`   | `update_document()` (Undo/Redo arms)         |
-| **Multi-cursor logic**     | `src/model/editor.rs`      | `add_cursor_at()`, `merge_overlapping_selections()` |
-| **Viewport scrolling**     | `src/model/mod.rs`         | `ensure_cursor_visible()` and variants       |
-| **Status bar sync**        | `src/model/status_bar.rs`  | `sync_status_bar()`                          |
-| **Syntax highlighting**    | `src/update/syntax.rs`     | `update_syntax()`, `schedule_syntax_parse()` |
-| **CSV operations**         | `src/update/csv.rs`        | `update_csv()`                               |
-| **Workspace operations**   | `src/update/workspace.rs`  | `update_workspace()`                         |
-| **File tree navigation**   | `src/model/workspace.rs`   | `FileTree` methods                           |
+| What                         | File                       | Function                                            |
+| ---------------------------- | -------------------------- | --------------------------------------------------- |
+| **Event handling**           | `src/runtime/app.rs`       | `handle_event()`                                    |
+| **Keyboard input routing**   | `src/runtime/input.rs`     | `handle_key()`                                      |
+| **Modal key handling**       | `src/runtime/input.rs`     | `handle_modal_key()`                                |
+| **CSV key handling**         | `src/runtime/input.rs`     | `handle_csv_edit_key()`                             |
+| **Sidebar key handling**     | `src/runtime/input.rs`     | `handle_sidebar_key()`                              |
+| **Keymap system**            | `src/keymap/keymap.rs`     | `Keymap::handle_keystroke()`                        |
+| **Default keybindings**      | `src/keymap/defaults.rs`   | `load_user_keymap()`                                |
+| **Update dispatcher**        | `src/update/mod.rs`        | `update()`                                          |
+| **Cursor movement**          | `src/update/editor.rs`     | `update_editor()`                                   |
+| **Text insertion**           | `src/update/document.rs`   | `update_document()`                                 |
+| **Shared edit transactions** | `src/update/text_edits.rs` | `plan_text_edits()`, `apply_planned_edits()`        |
+| **Move selected lines**      | `src/update/document.rs`   | `move_lines()`, `moved_line()`                      |
+| **Split/tab operations**     | `src/update/layout.rs`     | `update_layout()`                                   |
+| **Undo/redo**                | `src/update/document.rs`   | `update_document()` (Undo/Redo arms)                |
+| **Multi-cursor logic**       | `src/model/editor.rs`      | `add_cursor_at()`, `merge_overlapping_selections()` |
+| **Viewport scrolling**       | `src/model/mod.rs`         | `ensure_cursor_visible()` and variants              |
+| **Status bar sync**          | `src/model/status_bar.rs`  | `sync_status_bar()`                                 |
+| **Syntax highlighting**      | `src/update/syntax.rs`     | `update_syntax()`, `schedule_syntax_parse()`        |
+| **CSV operations**           | `src/update/csv.rs`        | `update_csv()`                                      |
+| **Workspace operations**     | `src/update/workspace.rs`  | `update_workspace()`                                |
+| **File tree navigation**     | `src/model/workspace.rs`   | `FileTree` methods                                  |
 
 ## Data Flow Example: Typing a Character
 

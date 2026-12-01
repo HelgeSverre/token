@@ -4,6 +4,16 @@ All notable changes to Token are documented in this file.
 
 ---
 
+## Unreleased
+
+### Development
+
+- Remove the native UI gallery (`just ui-gallery`, the `ui-gallery` feature and
+  binary) and the controls only it used. The headless `screenshot` tool remains
+  the way to render editor states for review.
+- Package only the `token` binary in release archives; earlier archives also
+  carried the `screenshot`, `profile_render` and `fake-lsp-server` tools.
+
 ## v0.7.0 - 2026-12-01
 
 ### Removed

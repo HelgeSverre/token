@@ -51,7 +51,6 @@ Language integration guide: [Adding Tree-sitter languages](feature/adding-langua
 | [contracts-selection.md](dev/contracts-selection.md)             | Selection semantics and multi-cursor rules (behavior contract)        |
 | [contracts-undo.md](dev/contracts-undo.md)                       | Undo/redo behavior and edit grouping (behavior contract)              |
 | [lsp-tools-overview.md](dev/lsp-tools-overview.md)               | Survey of LSP servers and formatters, with Token's current defaults   |
-| [ui-gallery.md](dev/ui-gallery.md)                               | Native UI gallery (`just ui-gallery`) for component specimens         |
 | [agent-archive.md](dev/agent-archive.md)                         | Private agent-session archive tooling                                 |
 | [agent-transcript-research.md](dev/agent-transcript-research.md) | Agent transcript viewer research (2026-09-16)                         |
 
@@ -61,8 +60,7 @@ The component contract catalog, its HTML mockups, the UI component inventory
 and the Settings HTML prototype were archived on 2026-12-01 in
 [archived/ui-component-reference/](archived/ui-component-reference/README.md).
 They describe the September 2026 codebase, before the Settings page and the
-completion and AI interface were removed. The maintained reference for shipped
-UI is the [native gallery](dev/ui-gallery.md). The checklist written for an earlier,
+completion and AI interface were removed. The checklist written for an earlier,
 unpublished 0.7.0 candidate is archived at
 [archived/release-0.7.0-readiness.md](archived/release-0.7.0-readiness.md).
 

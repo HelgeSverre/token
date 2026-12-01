@@ -541,21 +541,6 @@ fn render_header_actions(
     }
 }
 
-/// Paint the same dock header and borders without its content.
-#[cfg(feature = "ui-gallery")]
-pub(crate) fn render_dock_chrome(
-    frame: &mut Frame,
-    painter: &mut TextPainter,
-    model: &AppModel,
-    position: crate::panel::DockPosition,
-    chrome: &LayoutSnapshot,
-) {
-    if let Some(scene) = DockPaneScene::resolve(model, position, chrome) {
-        scene.render_chrome(frame);
-        scene.render_header(frame, &mut painter.with_font(FontRole::Code), chrome);
-    }
-}
-
 /// The disclosure chevron used wherever a row or region expands and
 /// collapses: explorer folders, Outline, Usages, Problems and the fold gutter.
 /// Drawn centred in `cell` (the indicator slot for one row).
