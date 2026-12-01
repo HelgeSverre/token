@@ -3,8 +3,8 @@
 
 #[cfg(debug_assertions)]
 use crate::layout::{
-    snapshot::snap, CellMeasure, Dir, ElementDecl, LayoutNodeId, Padding, RowListView, ScrollDecl,
-    Sizing, SizingAxes, UiTree,
+    snapshot::snap, CellMeasure, Dir, ElementDecl, LayoutNodeId, RowListView, ScrollDecl, Sizing,
+    SizingAxes, UiTree,
 };
 use crate::model::editor_area::Rect;
 use crate::model::AppModel;
@@ -30,29 +30,12 @@ enum BreakdownRow {
 
 #[cfg(debug_assertions)]
 struct BodyLayout {
-    frame: Rect,
-    hero: Rect,
-    history: Rect,
-    stats: Rect,
-    breakdown: Rect,
+    summary: Rect,
     stage_heading: Rect,
     stage_rows: Rect,
-    cache: Rect,
-    cache_heading: Rect,
-    cache_summary: Rect,
-    note: Rect,
+    footer: Rect,
     scroll: RowListView,
     scrollbar_track: Option<Rect>,
-}
-
-#[cfg(debug_assertions)]
-fn section(height: f32, pad: f32) -> ElementDecl {
-    ElementDecl {
-        dir: Dir::Column,
-        sizing: SizingAxes::new(Sizing::GROW, Sizing::Fixed(height)),
-        padding: Padding::xy(pad, pad),
-        ..Default::default()
-    }
 }
 
 #[cfg(debug_assertions)]
@@ -68,14 +51,14 @@ impl BodyLayout {
     fn new(model: &AppModel, viewport: Rect, row_count: usize) -> Self {
         let scale = model.metrics.scale_factor as f32;
         let pad = model.metrics.padding_large as f32;
-        let row = breakdown_row_height(model) as f32;
-        let frame_height = 246.0 * scale;
-        let heading_height = (model.line_height * 3) as f32;
-        let breakdown_height = pad * 2.0 + heading_height + row * row_count.max(1) as f32;
-        let cache_height = 112.0 * scale;
-        let note_height = 54.0 * scale;
+        let line = model.line_height as f32;
+        let row = stage_row_height(model) as f32;
+        let summary_height = line + pad;
+        let heading_height = line + model.metrics.padding_small as f32;
+        let rows_height = row * row_count.max(1) as f32;
+        let footer_height = line * 2.0 + pad;
         let content_height =
-            (frame_height + breakdown_height + cache_height + note_height).ceil() as usize;
+            (summary_height + heading_height + rows_height + footer_height).ceil() as usize;
         let scroll = RowListView::from_pixel_scroll(
             viewport,
             1.0,
@@ -98,22 +81,7 @@ impl BodyLayout {
             viewport.height,
         );
         let mut tree = UiTree::new();
-        let (
-            _,
-            (
-                frame,
-                hero,
-                history,
-                stats,
-                breakdown,
-                stage_heading,
-                stage_rows,
-                cache,
-                cache_heading,
-                cache_summary,
-                note,
-            ),
-        ) = tree.node_with(
+        let (_, (summary, stage_heading, stage_rows, footer)) = tree.node_with(
             ElementDecl {
                 dir: Dir::Column,
                 sizing: SizingAxes::grow(),
@@ -125,38 +93,11 @@ impl BodyLayout {
                 ..Default::default()
             },
             |tree| {
-                let (frame, (hero, history, stats)) =
-                    tree.node_with(section(frame_height, pad), |tree| {
-                        (
-                            tree.leaf(band(72.0 * scale)),
-                            tree.leaf(band(112.0 * scale)),
-                            tree.leaf(band(34.0 * scale)),
-                        )
-                    });
-                let (breakdown, (stage_heading, stage_rows)) =
-                    tree.node_with(section(breakdown_height, pad), |tree| {
-                        (
-                            tree.leaf(band(heading_height)),
-                            tree.leaf(band(row * row_count.max(1) as f32)),
-                        )
-                    });
-                let (cache, (cache_heading, cache_summary)) = tree
-                    .node_with(section(cache_height, pad), |tree| {
-                        (tree.leaf(band(34.0 * scale)), tree.leaf(band(52.0 * scale)))
-                    });
-                let note = tree.leaf(band(note_height));
                 (
-                    frame,
-                    hero,
-                    history,
-                    stats,
-                    breakdown,
-                    stage_heading,
-                    stage_rows,
-                    cache,
-                    cache_heading,
-                    cache_summary,
-                    note,
+                    tree.leaf(band(summary_height)),
+                    tree.leaf(band(heading_height)),
+                    tree.leaf(band(rows_height)),
+                    tree.leaf(band(footer_height)),
                 )
             },
         );
@@ -165,23 +106,23 @@ impl BodyLayout {
             line_height: model.line_height as f32,
         };
         let solved = tree.solve(content_viewport, model.metrics.scale_factor, &mut measure);
+        // Every band shares the same horizontal inset.
         let rect = |id: LayoutNodeId| {
-            solved
+            let band = solved
                 .local_rect(id)
-                .expect("the body tree declares every local section")
+                .expect("the body tree declares every local section");
+            Rect::new(
+                band.x + pad,
+                band.y,
+                (band.width - pad * 2.0).max(0.0),
+                band.height,
+            )
         };
         Self {
-            hero: rect(hero),
-            history: rect(history),
-            stats: rect(stats),
-            frame: rect(frame),
+            summary: rect(summary),
             stage_heading: rect(stage_heading),
             stage_rows: rect(stage_rows),
-            breakdown: rect(breakdown),
-            cache_heading: rect(cache_heading),
-            cache_summary: rect(cache_summary),
-            cache: rect(cache),
-            note: rect(note),
+            footer: rect(footer),
             scroll,
             scrollbar_track,
         }
@@ -189,8 +130,8 @@ impl BodyLayout {
 }
 
 #[cfg(debug_assertions)]
-fn breakdown_row_height(model: &AppModel) -> usize {
-    model.line_height * 2 + model.metrics.padding_large + model.metrics.padding_medium
+fn stage_row_height(model: &AppModel) -> usize {
+    model.line_height + model.metrics.padding_small
 }
 
 #[cfg(debug_assertions)]
@@ -244,7 +185,6 @@ pub fn render(
     let layout = BodyLayout::new(model, viewport, stages.len() + usize::from(has_untracked));
     let fg = model.theme.sidebar.foreground.to_argb_u32();
     let muted = model.theme.tab_bar.inactive_foreground.to_argb_u32();
-    let accent = model.theme.syntax.type_name.to_argb_u32();
     let border = model.theme.sidebar.border.to_argb_u32();
     let stage_colors =
         PerfStage::ALL.map(|stage| stage_color(stage, model.theme.sidebar.background));
@@ -254,139 +194,39 @@ pub fn render(
     frame.push_clip(viewport);
     frame.fill_rect(viewport, model.theme.sidebar.background.to_argb_u32());
 
-    let (x, y, width, _) = snap_signed(layout.hero);
-    label(frame, painter, x, y, "Frame time", muted);
-    let latest = view.latest().map(|s| s.frame_time);
-    let latest_text = latest.map_or_else(|| "—".to_owned(), |d| format!("{:.2}", ms(d)));
-    let value_width = painter.draw_sized_signed(
-        frame,
-        x,
-        y + (20.0 * model.metrics.scale_factor as f32) as isize,
-        &latest_text,
-        28.0 * model.metrics.scale_factor as f32,
-        0.0,
-        fg,
-    );
-    label(
-        frame,
-        painter,
-        x + value_width.ceil() as usize + model.metrics.padding_small,
-        y + (39.0 * model.metrics.scale_factor as f32) as isize,
-        "ms",
-        muted,
-    );
-    let mode = match view.latest().map(|s| s.observation_mode) {
-        Some(ObservationMode::Hidden) => "latest: hidden",
-        Some(ObservationMode::DockOpen) => "latest: docked",
-        Some(ObservationMode::FloatingOpen) => "latest: floating",
-        None => "no samples",
-    };
-    // A narrow dock cannot fit the heading and the full label side by side, so
-    // fall back to the bare mode name instead of letting them touch.
-    let heading_width = painter.measure_width("Frame time").ceil() as usize;
-    let gap = model.metrics.padding_large;
-    let full_width = painter.measure_width(mode).ceil() as usize;
-    let mode = if heading_width + gap + full_width <= width {
-        mode
-    } else {
-        mode.strip_prefix("latest: ").unwrap_or(mode)
-    };
-    right_label(frame, painter, x + width, y, mode, muted);
-    let (hx, hy, hw, hh) = snap_signed(layout.history);
-    frame.draw_sparkline(
-        hx,
-        hy,
-        hw,
-        hh.saturating_sub(model.line_height),
-        view.samples().map(|s| s.frame_time),
-        accent,
-        model.theme.editor.background.to_argb_u32(),
-    );
-    label(
-        frame,
-        painter,
-        hx,
-        hy + hh.saturating_sub(model.line_height) as isize,
-        &format!(
-            "{} of {} rendered frames",
-            view.sample_count(),
-            crate::perf::PERF_HISTORY_SIZE
-        ),
-        muted,
-    );
-    let (sx, sy, sw, _) = snap_signed(layout.stats);
-    // Three columns; at narrow widths the values lose their unit (the frame
-    // time readout above already shows it) so neighbours cannot touch.
-    let cell_w = sw / 3;
-    let gap = model.char_width;
-    for (i, (name, value)) in [
-        ("Mean", view.frame_mean()),
-        ("Median", view.frame_median()),
-        ("P95", view.frame_p95()),
-    ]
-    .into_iter()
-    .enumerate()
-    {
-        let cell_x = sx + i * cell_w;
-        label(frame, painter, cell_x, sy, name, muted);
-        let mut text = format_ms(value);
-        if painter.measure_width(&text) + gap > cell_w as f32 {
-            text = format_ms_compact(value);
-        }
-        painter.draw_signed(frame, cell_x, sy + lh, &text, fg);
-    }
-    rule(frame, layout.frame, border);
+    let half_pad = (model.metrics.padding_large / 2) as isize;
+    let gap = model.char_width.ceil() as usize;
 
-    let (bx, by, bw, _) = snap_signed(layout.stage_heading);
-    label(frame, painter, bx, by, "Render breakdown", fg);
-    right_label(
-        frame,
-        painter,
-        bx + bw,
-        by,
-        &format!("{} frames", view.sample_count()),
-        muted,
+    // One line for the whole frame; the stages below are the detail.
+    let (sx, sy, sw, _) = snap_signed(layout.summary);
+    let sy = sy + half_pad;
+    let summary = format!(
+        "{} · avg {} · p95 {}",
+        format_ms(view.latest().map(|sample| sample.frame_time)),
+        format_ms_compact(view.frame_mean()),
+        format_ms_compact(view.frame_p95()),
     );
-    label(frame, painter, bx, by + lh, "STAGE", muted);
-    let compact = bw < (330.0 * model.metrics.scale_factor as f32) as usize;
-    right_label(frame, painter, bx + bw, by + lh, "LATEST", muted);
-    let bar_y = by + lh * 2 + model.metrics.padding_small as isize;
-    let bar_height = (4.0 * model.metrics.scale_factor).round().max(1.0) as usize;
-    match view.latest() {
-        Some(sample) if !sample.frame_time.is_zero() && sample.untracked.is_some() => {
-            let mut cursor = bx;
-            let mut tracked_ns = 0_u128;
-            let frame_ns = sample.frame_time.as_nanos();
-            for stage in PerfStage::ALL {
-                tracked_ns += sample.stages[stage.index()].as_nanos();
-                let end = bx + ((tracked_ns * bw as u128 + frame_ns / 2) / frame_ns) as usize;
-                fill_signed(
-                    frame,
-                    cursor,
-                    bar_y,
-                    end.saturating_sub(cursor),
-                    bar_height,
-                    stage_colors[stage.index()],
-                );
-                cursor = end;
-            }
-            if sample.untracked.is_some_and(|duration| !duration.is_zero()) {
-                fill_signed(frame, cursor, bar_y, bx + bw - cursor, bar_height, muted);
-            }
-        }
-        Some(sample) if sample.untracked.is_none() => {
-            let message = if compact {
-                "Stages overlap · no composition"
-            } else {
-                "Overlapping stage timings · no composition bar"
-            };
-            label(frame, painter, bx, bar_y, message, muted);
-        }
-        Some(_) => label(frame, painter, bx, bar_y, "Zero-duration frame", muted),
-        None => label(frame, painter, bx, bar_y, "No completed frames yet", muted),
-    }
+    let frames = format!("{} frames", view.sample_count());
+    let frames_width = painter.measure_width(&frames).ceil() as usize;
+    let summary = painter.truncate_to_width(&summary, sw.saturating_sub(frames_width + gap) as f32);
+    label(frame, painter, sx, sy, &summary, fg);
+    right_label(frame, painter, sx + sw, sy, &frames, muted);
+
+    // Stage name, history, latest and mean share one row per stage.
     let (rx, ry, rw, _) = snap_signed(layout.stage_rows);
-    let row_height = breakdown_row_height(model).max(1);
+    let value_width = painter.measure_width("000.00").ceil() as usize + gap * 2;
+    let values_x = (rx + rw).saturating_sub(value_width * 2);
+    let name_width = (rw * 2 / 5).min(gap * 11).min(values_x.saturating_sub(rx));
+    let spark_x = rx + name_width + gap;
+    let spark_width = values_x.saturating_sub(spark_x + gap);
+    let show_history = spark_width >= gap * 4;
+
+    let (_, hy, _, _) = snap_signed(layout.stage_heading);
+    label(frame, painter, rx, hy, "STAGE · ms", muted);
+    right_label(frame, painter, rx + rw - value_width, hy, "LAST", muted);
+    right_label(frame, painter, rx + rw, hy, "MEAN", muted);
+
+    let row_height = stage_row_height(model).max(1);
     if stages.is_empty() && !has_untracked {
         label(frame, painter, rx, ry, "No stage samples yet", muted);
     }
@@ -403,35 +243,37 @@ pub fn render(
         }
         let (name, color, latest, mean) = match row {
             BreakdownRow::Stage(stage) => (
-                if compact {
+                if show_history {
                     stage.short_label()
                 } else {
                     stage.label()
                 },
                 stage_colors[stage.index()],
                 view.latest().map(|sample| sample.stages[stage.index()]),
-                view.stage_mean(stage)
-                    .map(|duration| (duration, view.sample_count())),
+                view.stage_mean(stage),
             ),
             BreakdownRow::Untracked => (
                 "Untracked",
                 muted,
                 view.latest().and_then(|sample| sample.untracked),
-                view.untracked_mean(),
+                view.untracked_mean().map(|(duration, _)| duration),
             ),
         };
-        let name =
-            painter.truncate_to_width(name, (rw * if compact { 55 } else { 46 } / 100) as f32);
+        let name_room = if show_history {
+            name_width
+        } else {
+            values_x.saturating_sub(rx + gap)
+        };
+        let name = painter.truncate_to_width(name, name_room as f32);
         painter.draw_signed(frame, rx, row_y, &name, color);
-        right_label(frame, painter, rx + rw, row_y, &format_duration(latest), fg);
-        if !compact {
+        if show_history {
             frame.draw_sparkline(
-                rx,
-                row_y + lh + model.metrics.padding_small as isize,
-                rw / 3,
+                spark_x,
+                row_y + (model.metrics.padding_small / 2) as isize,
+                spark_width,
                 model
                     .line_height
-                    .saturating_sub(model.metrics.padding_large),
+                    .saturating_sub(model.metrics.padding_small),
                 view.samples().map(|sample| match row {
                     BreakdownRow::Stage(stage) => Some(sample.stages[stage.index()]),
                     BreakdownRow::Untracked => sample.untracked,
@@ -440,81 +282,49 @@ pub fn render(
                 model.theme.sidebar.background.to_argb_u32(),
             );
         }
-        let mean_text = mean.map_or_else(
-            || "No composable samples".to_owned(),
-            |(duration, count)| {
-                let denominator = match row {
-                    BreakdownRow::Stage(_) => "frames",
-                    BreakdownRow::Untracked => "composable",
-                };
-                format!(
-                    "Mean {} · {count} {denominator}",
-                    format_duration(Some(duration))
-                )
-            },
+        right_label(
+            frame,
+            painter,
+            rx + rw - value_width,
+            row_y,
+            &format_stage_ms(latest),
+            fg,
         );
-        right_label(frame, painter, rx + rw, row_y + lh, &mean_text, muted);
+        right_label(
+            frame,
+            painter,
+            rx + rw,
+            row_y,
+            &format_stage_ms(mean),
+            muted,
+        );
     }
-    rule(frame, layout.breakdown, border);
 
-    let (cx, cy, cw, _) = snap_signed(layout.cache_heading);
-    label(frame, painter, cx, cy, "Glyph cache", fg);
-    right_label(frame, painter, cx + cw, cy, "Lifetime rate", muted);
-    let (cx, cy, cw, _) = snap_signed(layout.cache_summary);
-    let rate = view
-        .lifetime_cache_hit_rate()
-        .map_or_else(|| "—".to_owned(), |rate| format!("{rate:.1}%"));
-    painter.draw_sized_signed(
-        frame,
-        cx,
-        cy,
-        &rate,
-        23.0 * model.metrics.scale_factor as f32,
-        0.0,
-        fg,
-    );
+    let (fx, fy, fw, _) = snap_signed(layout.footer);
+    let fy = fy + half_pad;
+    fill_signed(frame, fx, fy - half_pad, fw, 1, border);
     let (hits, misses) = view.lifetime_cache_counts();
-    let details = match view.latest() {
-        Some(s) if hits + misses > 0 => format!(
-            "{} entries   {} hits   {} misses",
-            s.cache_entries, hits, misses
+    let cache = match (view.lifetime_cache_hit_rate(), view.latest()) {
+        (Some(rate), Some(sample)) if hits + misses > 0 => format!(
+            "Glyph cache {rate:.1}% · {} entries · {misses} misses",
+            sample.cache_entries
         ),
-        _ => "No lookups yet".to_owned(),
+        _ => "Glyph cache · no lookups yet".to_owned(),
     };
-    let details = painter.truncate_to_width(&details, cw as f32);
-    let details_y = cy + (30.0 * model.metrics.scale_factor).round() as isize;
-    label(frame, painter, cx, details_y, &details, muted);
-    rule(frame, layout.cache, border);
-
-    let (nx, ny, nw, _) = snap_signed(layout.note);
+    let cache = painter.truncate_to_width(&cache, fw as f32);
+    label(frame, painter, fx, fy, &cache, muted);
     let mixed = view.latest().is_some_and(|latest| {
         view.samples()
             .any(|sample| sample.observation_mode != latest.observation_mode)
     });
-    let note = if view.latest().is_none() {
-        "Diagnostic · awaiting rendered frame"
-    } else if mixed {
-        "Diagnostic · mixed capture modes"
-    } else if view
-        .latest()
-        .is_some_and(|sample| sample.observation_mode == ObservationMode::Hidden)
-    {
-        "Diagnostic · latest frame captured hidden"
-    } else {
-        "Diagnostic · panel paint included"
+    let note = match view.latest().map(|sample| sample.observation_mode) {
+        None => "Awaiting rendered frame",
+        Some(_) if mixed => "Mixed capture modes",
+        Some(ObservationMode::Hidden) => "Latest frame captured hidden",
+        Some(ObservationMode::DockOpen | ObservationMode::FloatingOpen) => "Panel paint included",
     };
-    let note = painter.truncate_to_width(
-        note,
-        nw.saturating_sub(model.metrics.padding_large * 2) as f32,
-    );
-    label(
-        frame,
-        painter,
-        nx + model.metrics.padding_large,
-        ny + model.metrics.padding_large as isize,
-        &note,
-        muted,
-    );
+    let note = painter.truncate_to_width(note, fw as f32);
+    label(frame, painter, fx, fy + lh, &note, muted);
     if let Some(track) = layout.scrollbar_track {
         let state = ScrollbarState::new(
             layout.scroll.content_height_pixels(),
@@ -557,18 +367,10 @@ fn format_ms_compact(duration: Option<std::time::Duration>) -> String {
     duration.map_or_else(|| "—".to_owned(), |d| format!("{:.1}", ms(d)))
 }
 
+/// Unit-less milliseconds for the stage columns, whose heading names the unit.
 #[cfg(debug_assertions)]
-fn format_duration(duration: Option<std::time::Duration>) -> String {
-    duration.map_or_else(
-        || "—".to_owned(),
-        |value| {
-            if value.as_millis() == 0 {
-                format!("{:.0} µs", value.as_secs_f64() * 1_000_000.0)
-            } else {
-                format_ms(Some(value))
-            }
-        },
-    )
+fn format_stage_ms(duration: Option<std::time::Duration>) -> String {
+    duration.map_or_else(|| "—".to_owned(), |d| format!("{:.2}", ms(d)))
 }
 
 #[cfg(debug_assertions)]
@@ -610,12 +412,6 @@ fn right_label(
     ui.draw_signed(frame, right.saturating_sub(width), y, text, color);
 }
 
-#[cfg(debug_assertions)]
-fn rule(frame: &mut Frame, rect: Rect, color: u32) {
-    let (x, y, width, height) = snap_signed(rect);
-    fill_signed(frame, x, y + height as isize - 1, width, 1, color);
-}
-
 #[cfg(all(test, debug_assertions))]
 mod tests {
     use super::*;
@@ -626,10 +422,10 @@ mod tests {
         let mut model = AppModel::new(400, 600, 1.0);
         model.line_height = 20;
         for width in [250.0, 400.0] {
-            let layout = BodyLayout::new(&model, Rect::new(0.0, 0.0, width, 500.0), 4);
+            let layout = BodyLayout::new(&model, Rect::new(0.0, 0.0, width, 500.0), 40);
             let track = layout.scrollbar_track.expect("body should scroll");
             assert!(layout.stage_rows.x + layout.stage_rows.width <= track.x);
-            assert!(layout.cache_summary.x + layout.cache_summary.width <= track.x);
+            assert!(layout.footer.x + layout.footer.width <= track.x);
         }
     }
 
@@ -715,7 +511,7 @@ mod tests {
     #[test]
     fn scrolled_body_paints_the_same_near_the_window_top_as_further_down() {
         // Sections scrolled above the window's first row used to snap to y=0
-        // and paint over the rows, cache block and note below them.
+        // and paint over the rows and footer below them.
         let code = fontdue::Font::from_bytes(
             include_bytes!("../../assets/JetBrainsMono.ttf") as &[u8],
             fontdue::FontSettings::default(),
@@ -728,6 +524,8 @@ mod tests {
         .unwrap();
         let mut perf = PerfStats::default();
         for frame in 0..12_u64 {
+            // Samples are published only for frames that were started.
+            perf.start_frame();
             for (index, stage) in PerfStage::ALL.into_iter().take(14).enumerate() {
                 let micros = 100 + 37 * index as u64 + 53 * (frame % 5);
                 perf.record_stage_elapsed(stage, std::time::Duration::from_micros(micros));
@@ -735,11 +533,15 @@ mod tests {
             perf.record_frame_time();
         }
         let mut model = AppModel::new(340, 1500, 1.0);
+        // The compact body is sized from text metrics, which a model has only
+        // once a renderer measured its font.
+        model.line_height = 18;
+        model.char_width = 8.0;
         const WIDTH: usize = 340;
         const HEIGHT: usize = 1500;
         let (near_top, lower) = (30.0, 1200.0);
         let paint = |model: &AppModel, y: f32| {
-            let viewport = Rect::new(20.0, y, 300.0, 220.0);
+            let viewport = Rect::new(20.0, y, 300.0, 100.0);
             let (mut code_cache, mut ui_cache) = (GlyphCache::default(), GlyphCache::default());
             let mut painter = TextPainter::new(&code, &mut code_cache, 14.0, 11.0, 8.0, 18)
                 .with_ui_font(&ui, &mut ui_cache, FontRole::Ui);
@@ -752,9 +554,9 @@ mod tests {
                 &perf,
             );
             let top = y as usize * WIDTH;
-            buffer[top..top + 220 * WIDTH].to_vec()
+            buffer[top..top + 100 * WIDTH].to_vec()
         };
-        let limit = scroll_limit(&model, Rect::new(20.0, near_top, 300.0, 220.0), &perf);
+        let limit = scroll_limit(&model, Rect::new(20.0, near_top, 300.0, 100.0), &perf);
         assert!(
             limit > 200,
             "fixture must scroll well past its own y: {limit}"
@@ -774,15 +576,11 @@ mod tests {
     }
 
     #[test]
-    fn stage_duration_uses_microseconds_below_one_millisecond() {
+    fn stage_columns_show_sub_millisecond_values_without_a_unit() {
         assert_eq!(
-            format_duration(Some(std::time::Duration::from_micros(453))),
-            "453 µs"
+            format_stage_ms(Some(std::time::Duration::from_micros(453))),
+            "0.45"
         );
-        assert_eq!(
-            format_duration(Some(std::time::Duration::from_millis(2))),
-            "2.00 ms"
-        );
-        assert_eq!(format_duration(None), "—");
+        assert_eq!(format_stage_ms(None), "—");
     }
 }

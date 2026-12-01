@@ -1,5 +1,11 @@
 # Performance panel
 
+> **Current body (compact):** one summary line (latest, mean and p95 frame
+> time), then one row per stage with its history sparkline, latest and mean
+> in milliseconds, and a two-line footer for the glyph cache and capture mode.
+> The large frame-time readout, frame history chart, statistics cells and
+> composition bar described further down were removed.
+>
 > **Status:** Docking and the sectioned body are implemented. F2 opens or
 > focuses the debug-only Performance panel; the former bespoke overlay is no
 > longer part of the render path. Stage rows show latest and retained-window

@@ -57,10 +57,6 @@ impl CompletedPerfView<'_> {
         mean_duration(self.samples.iter().map(|sample| sample.frame_time)).map(|(mean, _)| mean)
     }
 
-    pub fn frame_median(&self) -> Option<Duration> {
-        median(self.samples.iter().map(|sample| sample.frame_time))
-    }
-
     pub fn frame_p95(&self) -> Option<Duration> {
         percentile(self.samples.iter().map(|sample| sample.frame_time), 95)
     }
@@ -107,27 +103,6 @@ fn mean_duration(values: impl IntoIterator<Item = Duration>) -> Option<(Duration
             count,
         )
     })
-}
-
-/// The middle value, or the mean of the two middle values for an even count.
-#[cfg(debug_assertions)]
-fn median(values: impl Iterator<Item = Duration>) -> Option<Duration> {
-    let mut values: Vec<_> = values.collect();
-    if values.is_empty() {
-        return None;
-    }
-    values.sort_unstable();
-    let mid = values.len() / 2;
-    if values.len() % 2 == 1 {
-        return Some(values[mid]);
-    }
-    let low = values[mid - 1].as_nanos();
-    let high = values[mid].as_nanos();
-    let nanos = low + (high - low) / 2;
-    Some(Duration::new(
-        (nanos / 1_000_000_000) as u64,
-        (nanos % 1_000_000_000) as u32,
-    ))
 }
 
 #[cfg(debug_assertions)]
@@ -830,23 +805,8 @@ mod tests {
         };
         assert_eq!(view.sample_count(), 5);
         assert_eq!(view.frame_mean(), Some(Duration::from_millis(6)));
-        assert_eq!(view.frame_median(), Some(Duration::from_millis(3)));
         assert_eq!(view.frame_p95(), Some(Duration::from_millis(20)));
         assert_eq!(view.lifetime_cache_hit_rate(), None);
-    }
-
-    #[test]
-    fn completed_view_median_averages_the_middle_pair_for_even_counts() {
-        let samples = [9, 1, 5, 3]
-            .into_iter()
-            .map(|ms| sample(ms, ObservationMode::Hidden))
-            .collect();
-        let view = CompletedPerfView {
-            samples: &samples,
-            total_cache_hits: 0,
-            total_cache_misses: 0,
-        };
-        assert_eq!(view.frame_median(), Some(Duration::from_millis(4)));
     }
 
     #[test]
