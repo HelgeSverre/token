@@ -30,38 +30,6 @@ pub enum OutlineKind {
     Directive,
 }
 
-impl OutlineKind {
-    /// Short label for rendering in the outline tree
-    pub fn label(&self) -> &'static str {
-        match self {
-            OutlineKind::Heading { level: 1 } => "H1",
-            OutlineKind::Heading { level: 2 } => "H2",
-            OutlineKind::Heading { level: 3 } => "H3",
-            OutlineKind::Heading { level: 4 } => "H4",
-            OutlineKind::Heading { level: 5 } => "H5",
-            OutlineKind::Heading { level: 6 } => "H6",
-            OutlineKind::Heading { .. } => "H?",
-            OutlineKind::Module => "mod",
-            OutlineKind::Class => "class",
-            OutlineKind::Struct => "struct",
-            OutlineKind::Enum => "enum",
-            OutlineKind::Interface => "iface",
-            OutlineKind::Trait => "trait",
-            OutlineKind::Function => "fn",
-            OutlineKind::Method => "fn",
-            OutlineKind::Property => "prop",
-            OutlineKind::Field => "field",
-            OutlineKind::Constant => "const",
-            OutlineKind::EnumVariant => "var",
-            OutlineKind::Impl => "impl",
-            OutlineKind::Namespace => "ns",
-            OutlineKind::Element => "tag",
-            OutlineKind::Section => "sect",
-            OutlineKind::Directive => "dir",
-        }
-    }
-}
-
 /// A range in the document (line/col are 0-based)
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub struct OutlineRange {
@@ -71,11 +39,27 @@ pub struct OutlineRange {
     pub end_col: usize,
 }
 
+/// The declaration text shown for a symbol: everything from the start of
+/// the declaration up to and including its name (`pub fn run`,
+/// `impl Display for Token`, `## Heading`), taken verbatim from one source
+/// line so the document's syntax colours can be laid over it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct OutlineLabel {
+    pub text: String,
+    /// 0-based line the text was taken from.
+    pub line: usize,
+    /// Character column of the first character of `text` on that line.
+    pub col: usize,
+}
+
 /// A single node in the outline tree
 #[derive(Debug, Clone)]
 pub struct OutlineNode {
     pub kind: OutlineKind,
     pub name: String,
+    /// `None` when the name is synthesised rather than present in the
+    /// source (HTML element summaries, Blade directives).
+    pub label: Option<OutlineLabel>,
     pub range: OutlineRange,
     pub children: Vec<OutlineNode>,
 }

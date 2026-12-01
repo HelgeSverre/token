@@ -43,6 +43,7 @@ fn outline_with_out_of_range_symbol() -> OutlineData {
         roots: vec![OutlineNode {
             kind: token::outline::OutlineKind::Function,
             name: "stale_symbol".to_string(),
+            label: None,
             range: OutlineRange {
                 start_line: 9999,
                 start_col: 9999,

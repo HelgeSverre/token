@@ -95,10 +95,13 @@ fn row_containing_line(
     None
 }
 
-/// While the Outline panel is open but does not own the keyboard, its
-/// selection follows the editor caret and stays scrolled into view. Keyboard
-/// navigation inside the panel is left alone.
+/// With `outline_follow_caret` enabled, an open Outline panel that does not
+/// own the keyboard keeps its selection on the symbol under the editor caret
+/// and scrolled into view. Keyboard navigation inside the panel is left alone.
 pub(super) fn follow_caret(model: &mut AppModel) -> Option<Cmd> {
+    if !model.config.outline_follow_caret {
+        return None;
+    }
     let position = model
         .dock_layout
         .active_panel_position(crate::panel::PanelId::OUTLINE)?;
@@ -407,6 +410,7 @@ mod refresh_tests {
                 .map(|line| OutlineNode {
                     kind: OutlineKind::Function,
                     name: format!("symbol_{line}"),
+                    label: None,
                     range: OutlineRange {
                         start_line: line,
                         start_col: 0,
@@ -423,6 +427,7 @@ mod refresh_tests {
         OutlineNode {
             kind,
             name: name.to_owned(),
+            label: None,
             range: OutlineRange {
                 start_line: lines.0,
                 start_col: 0,
@@ -464,6 +469,12 @@ mod refresh_tests {
     fn selection_follows_the_caret_to_the_innermost_visible_symbol() {
         let mut model = model_with_nested_outline();
         move_caret(&mut model, 7);
+        assert_eq!(
+            model.outline_panel.selected_index, None,
+            "following is off unless outline_follow_caret is set"
+        );
+        model.config.outline_follow_caret = true;
+        move_caret(&mut model, 7);
         assert_eq!(model.outline_panel.selected_index, Some(2), "method g");
         move_caret(&mut model, 9);
         assert_eq!(model.outline_panel.selected_index, Some(0), "impl A itself");
@@ -485,6 +496,7 @@ mod refresh_tests {
     #[test]
     fn caret_following_scrolls_the_symbol_into_view_and_leaves_a_focused_outline_alone() {
         let mut model = model_with_open_outline_panel();
+        model.config.outline_follow_caret = true;
         model.document_mut().buffer = "line\n".repeat(200).into();
         populate_outline(&mut model, 200);
         move_caret(&mut model, 150);
@@ -525,6 +537,7 @@ mod refresh_tests {
         OutlineNode {
             kind: OutlineKind::Function,
             name: name.to_owned(),
+            label: None,
             range: OutlineRange {
                 start_line: line,
                 start_col: 0,

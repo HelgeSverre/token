@@ -509,6 +509,7 @@ fn focus_outline_with_symbols(app: &mut App) {
             .map(|line| OutlineNode {
                 kind: OutlineKind::Function,
                 name: format!("symbol_{line}"),
+                label: None,
                 range: OutlineRange {
                     start_line: line,
                     start_col: 0,

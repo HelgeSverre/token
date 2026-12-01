@@ -186,6 +186,14 @@ to another file or editor pane. Files outside the workspace and untitled tabs
 leave the tree selection unchanged. The explicit **Reveal Active File** command
 still opens and focuses the explorer when automatic reveal is disabled.
 
+### Outline
+
+`outline_follow_caret` keeps the Outline panel's selection on the symbol that
+contains the caret and scrolls it into view. It is off by default; set
+`outline_follow_caret: true` in `config.yaml` to enable it. Following pauses
+while the Outline panel has keyboard focus, so arrow-key navigation inside the
+panel is never overridden.
+
 ### External file changes
 
 `auto_reload: true` (the default) reloads open, unmodified text files when they

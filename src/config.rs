@@ -60,6 +60,10 @@ pub struct EditorConfig {
     #[serde(default = "default_true")]
     pub explorer_auto_reveal: bool,
 
+    /// Keep the Outline selection on the symbol under the caret (default: false).
+    #[serde(default)]
+    pub outline_follow_caret: bool,
+
     /// Status bar font size in logical px (default: 12, editor text is 14)
     #[serde(default = "default_status_bar_font_size")]
     pub status_bar_font_size: f32,
@@ -186,6 +190,7 @@ impl Default for EditorConfig {
             indent_guides: true,
             auto_reload: true,
             explorer_auto_reveal: true,
+            outline_follow_caret: false,
             status_bar_font_size: default_status_bar_font_size(),
             lsp: LspConfig::default(),
             formatters: default_formatters(),

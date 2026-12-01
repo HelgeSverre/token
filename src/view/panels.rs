@@ -295,6 +295,10 @@ struct OutlineRenderContext<'a> {
     selection_bg: u32,
     selection_fg: u32,
     icon_color: u32,
+    guide_color: u32,
+    /// Offset from a level's left edge to its guide line.
+    guide_inset: usize,
+    document: Option<&'a crate::model::Document>,
     outline_panel: &'a crate::model::OutlinePanelState,
 }
 
@@ -566,14 +570,14 @@ pub fn render_outline_panel(
     let selection_fg = theme.selection_foreground.to_argb_u32();
     let folder_icon_color = theme.folder_icon.to_argb_u32();
 
+    // Symbol rows are source text, so they use the code font like the editor.
+    let painter = &mut painter.with_font(FontRole::Code);
     let line_height = painter.line_height();
     let tree = TreeRowLayout::outline_from_metrics(&model.metrics);
 
     // Get outline from the focused document
-    let outline = model
-        .editor_area
-        .focused_document()
-        .and_then(|doc| doc.outline.as_ref());
+    let document = model.editor_area.focused_document();
+    let outline = document.and_then(|doc| doc.outline.as_ref());
 
     let outline = match outline {
         Some(o) if !o.is_empty() => o,
@@ -602,6 +606,9 @@ pub fn render_outline_panel(
         selection_bg,
         selection_fg,
         icon_color: folder_icon_color,
+        guide_color: theme.border.to_argb_u32(),
+        guide_inset: (painter.measure_width("▸") / 2.0) as usize,
+        document,
         outline_panel: &model.outline_panel,
     };
 
@@ -644,25 +651,71 @@ pub fn render_outline_panel(
                 painter.draw(frame, icon_x, text_y, indicator, icon_color);
             }
 
+            // One guide per ancestor level, under that ancestor's chevron.
+            for depth in 0..row.depth {
+                let guide_x = base_x + ctx.tree.x_offset(depth) + ctx.guide_inset;
+                frame.fill_rect(
+                    Rect::new(guide_x as f32, row.row_y as f32, 1.0, ctx.row_height as f32),
+                    ctx.guide_color,
+                );
+            }
+
+            let container_width = ctx.content_rect.x as usize + ctx.content_rect.width as usize;
+            let available = ctx.tree.available_text_width(container_width, text_x) as f32;
             let fg = if is_selected {
                 ctx.selection_fg
             } else {
                 ctx.text_color
             };
-            let label = node.kind.label();
-            let label_color = if is_selected {
-                ctx.selection_fg
-            } else {
-                ctx.icon_color
+            // The declaration text carries the document's syntax colours for
+            // as long as the line it was read from still says the same thing.
+            let highlighted = node.label.as_ref().filter(|label| {
+                ctx.document.is_some_and(|doc| {
+                    doc.buffer.len_lines() > label.line
+                        && doc
+                            .buffer
+                            .line(label.line)
+                            .chars()
+                            .skip(label.col)
+                            .take(label.text.chars().count())
+                            .eq(label.text.chars())
+                })
+            });
+            let text = node.label.as_ref().map_or(&node.name, |label| &label.text);
+            let display = painter.truncate_to_width(text, available);
+            let Some((label, doc)) = highlighted.zip(ctx.document) else {
+                painter.draw(frame, text_x, text_y, &display, fg);
+                return;
             };
-            painter.draw(frame, text_x, text_y, label, label_color);
-
-            let name_x = text_x
-                + (painter.measure_width(label) + painter.measure_width(" ")).ceil() as usize;
-            let container_width = ctx.content_rect.x as usize + ctx.content_rect.width as usize;
-            let available = ctx.tree.available_text_width(container_width, name_x);
-            let display = painter.truncate_to_width(&node.name, available as f32);
-            painter.draw(frame, name_x, text_y, &display, fg);
+            // Truncation keeps a prefix and appends an ellipsis; tokens past
+            // the kept prefix are dropped so the ellipsis stays plain.
+            let kept = display
+                .chars()
+                .zip(label.text.chars())
+                .take_while(|(shown, source)| shown == source)
+                .count();
+            let tokens: Vec<crate::syntax::HighlightToken> = doc
+                .get_line_highlights(label.line)
+                .iter()
+                .filter_map(|token| {
+                    let start = token.start_col.max(label.col) - label.col;
+                    let end = token.end_col.saturating_sub(label.col).min(kept);
+                    (start < end).then_some(crate::syntax::HighlightToken {
+                        start_col: start,
+                        end_col: end,
+                        highlight: token.highlight,
+                    })
+                })
+                .collect();
+            painter.draw_with_highlights(
+                frame,
+                text_x,
+                text_y,
+                &display,
+                &tokens,
+                &model.theme.syntax,
+                fg,
+            );
         },
     );
 }

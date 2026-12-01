@@ -130,6 +130,13 @@ containment nesting are reusable components, but node-kind and name semantics
 belong to the language implementation. Formats without meaningful declarations
 compose `NO_OUTLINE` explicitly.
 
+The Outline panel shows each symbol as its declaration text up to the name,
+painted with the document's syntax colours. That label is derived centrally: an
+extractor only has to pass `flat_sym` a name that borrows from the source
+(`node.utf8_text`), which locates the name exactly. A composed name
+(`Trait for Type`) is used only when the declaration's first line spells it the
+same way; otherwise the row falls back to the plain name.
+
 Outline tests assert symbol kind and name, and include nesting when the language
 supports members.
 

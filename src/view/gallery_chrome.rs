@@ -75,6 +75,7 @@ fn outline_node(
     crate::outline::OutlineNode {
         kind,
         name: name.to_owned(),
+        label: None,
         range: crate::outline::OutlineRange {
             start_line: line,
             start_col: 0,

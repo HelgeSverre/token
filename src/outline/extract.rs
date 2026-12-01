@@ -5,7 +5,7 @@
 
 use tree_sitter::{Node, Tree};
 
-use super::{OutlineData, OutlineKind, OutlineNode, OutlineRange};
+use super::{OutlineData, OutlineKind, OutlineLabel, OutlineNode, OutlineRange};
 use crate::syntax::LanguageId;
 
 mod sema;
@@ -49,7 +49,7 @@ struct FlatOutlineBehavior {
 
 impl OutlineBehavior for FlatOutlineBehavior {
     fn extract(&self, root: Node<'_>, source: &str) -> Vec<OutlineNode> {
-        build_tree_by_containment((self.extract_flat)(root, source))
+        build_tree_by_containment((self.extract_flat)(root, source), source)
     }
 }
 
@@ -136,7 +136,7 @@ impl RuleOutline {
 
 impl OutlineBehavior for RuleOutline {
     fn extract(&self, root: Node<'_>, source: &str) -> Vec<OutlineNode> {
-        build_tree_by_containment(extract_rule_symbols(root, source, self.rules))
+        build_tree_by_containment(extract_rule_symbols(root, source, self.rules), source)
     }
 }
 
@@ -548,6 +548,9 @@ fn extract_applescript_symbols(root: Node, source: &str) -> Vec<FlatSymbol> {
 struct FlatSymbol {
     kind: OutlineKind,
     name: String,
+    /// Address of the `&str` the name was built from. When that slice
+    /// borrows from the parsed source this locates the name exactly.
+    name_addr: usize,
     start_byte: usize,
     end_byte: usize,
     range: OutlineRange,
@@ -576,6 +579,7 @@ fn flat_sym(kind: OutlineKind, name: &str, node: &Node) -> FlatSymbol {
     FlatSymbol {
         kind,
         name: name.to_string(),
+        name_addr: name.as_ptr() as usize,
         start_byte: node.start_byte(),
         end_byte: node.end_byte(),
         range: node_range(node),
@@ -589,7 +593,97 @@ fn flat_sym(kind: OutlineKind, name: &str, node: &Node) -> FlatSymbol {
 fn extract_markdown_headings(root: Node, source: &str) -> Vec<OutlineNode> {
     let mut headings: Vec<(u8, String, OutlineRange)> = Vec::new();
     collect_headings_recursive(root, source, &mut headings);
-    build_heading_tree(headings)
+    let mut roots = build_heading_tree(headings);
+    label_headings(&mut roots, &LineIndex::new(source));
+    roots
+}
+
+/// A heading's label is its own first line, markers included (`## Usage`).
+fn label_headings(nodes: &mut [OutlineNode], lines: &LineIndex<'_>) {
+    for node in nodes {
+        let line = lines.line(node.range.start_line);
+        let from = node.range.start_col;
+        if let (Some(before), Some(text)) = (line.get(..from), line.get(from..)) {
+            let text = text.trim_end();
+            if !text.is_empty() && text.len() <= MAX_LABEL_BYTES {
+                node.label = Some(OutlineLabel {
+                    text: text.to_owned(),
+                    line: node.range.start_line,
+                    col: before.chars().count(),
+                });
+            }
+        }
+        label_headings(&mut node.children, lines);
+    }
+}
+
+/// Labels longer than this are dropped in favour of the bare name.
+const MAX_LABEL_BYTES: usize = 240;
+
+/// Byte offsets of line starts, for mapping offsets to lines without
+/// rescanning the source per symbol.
+struct LineIndex<'a> {
+    source: &'a str,
+    starts: Vec<usize>,
+}
+
+impl<'a> LineIndex<'a> {
+    fn new(source: &'a str) -> Self {
+        let starts = std::iter::once(0)
+            .chain(source.match_indices('\n').map(|(i, _)| i + 1))
+            .collect();
+        Self { source, starts }
+    }
+
+    fn line_of(&self, byte: usize) -> usize {
+        self.starts.partition_point(|&start| start <= byte) - 1
+    }
+
+    /// Line text without its terminator.
+    fn line(&self, line: usize) -> &'a str {
+        let Some(&start) = self.starts.get(line) else {
+            return "";
+        };
+        let end = self.starts.get(line + 1).map_or(self.source.len(), |&e| e);
+        self.source[start..end].trim_end_matches(['\n', '\r'])
+    }
+}
+
+/// Declaration text for a symbol: from the declaration's start (or the
+/// first non-blank character of the name's line, when the name sits on a
+/// later line) through the end of the name.
+fn declaration_label(sym: &FlatSymbol, lines: &LineIndex<'_>) -> Option<OutlineLabel> {
+    let source = lines.source;
+    let base = source.as_ptr() as usize;
+    let name_start =
+        if sym.name_addr >= base && sym.name_addr + sym.name.len() <= base + source.len() {
+            sym.name_addr - base
+        } else {
+            // Composed names (`Trait for Type`) only count when the declaration's
+            // first line spells them the same way.
+            let first_line = lines.line(lines.line_of(sym.start_byte));
+            let line_start = lines.starts[lines.line_of(sym.start_byte)];
+            let from = sym.start_byte - line_start;
+            sym.start_byte + first_line.get(from..)?.find(sym.name.as_str())?
+        };
+    let name_end = name_start + sym.name.len();
+    let line = lines.line_of(name_start);
+    let line_start = lines.starts[line];
+    let line_text = lines.line(line);
+    let from = if sym.start_byte >= line_start && sym.start_byte <= name_start {
+        sym.start_byte - line_start
+    } else {
+        line_text.len() - line_text.trim_start().len()
+    };
+    let text = line_text.get(from..name_end.checked_sub(line_start)?)?;
+    if text.is_empty() || text.len() > MAX_LABEL_BYTES {
+        return None;
+    }
+    Some(OutlineLabel {
+        text: text.to_owned(),
+        line,
+        col: line_text[..from].chars().count(),
+    })
 }
 
 fn collect_headings_recursive(
@@ -676,6 +770,7 @@ fn build_heading_tree(headings: Vec<(u8, String, OutlineRange)>) -> Vec<OutlineN
         let node = OutlineNode {
             kind: OutlineKind::Heading { level },
             name: text,
+            label: None,
             range,
             children: Vec::new(),
         };
@@ -713,10 +808,11 @@ fn build_heading_tree(headings: Vec<(u8, String, OutlineRange)>) -> Vec<OutlineN
 // Range-containment nesting (for code languages)
 // =============================================================================
 
-fn build_tree_by_containment(mut symbols: Vec<FlatSymbol>) -> Vec<OutlineNode> {
+fn build_tree_by_containment(mut symbols: Vec<FlatSymbol>, source: &str) -> Vec<OutlineNode> {
     if symbols.is_empty() {
         return Vec::new();
     }
+    let lines = LineIndex::new(source);
 
     // Sort by (start_byte asc, end_byte desc) — parents before children
     symbols.sort_by(|a, b| {
@@ -732,6 +828,7 @@ fn build_tree_by_containment(mut symbols: Vec<FlatSymbol>) -> Vec<OutlineNode> {
     for sym in symbols {
         let node = OutlineNode {
             kind: sym.kind,
+            label: declaration_label(&sym, &lines),
             name: sym.name,
             range: sym.range,
             children: Vec::new(),
@@ -1752,6 +1849,7 @@ mod tests {
             FlatSymbol {
                 kind: OutlineKind::Struct,
                 name: "MyStruct".to_string(),
+                name_addr: 0,
                 start_byte: 0,
                 end_byte: 100,
                 range: OutlineRange {
@@ -1764,6 +1862,7 @@ mod tests {
             FlatSymbol {
                 kind: OutlineKind::Field,
                 name: "field_a".to_string(),
+                name_addr: 0,
                 start_byte: 20,
                 end_byte: 40,
                 range: OutlineRange {
@@ -1776,6 +1875,7 @@ mod tests {
             FlatSymbol {
                 kind: OutlineKind::Function,
                 name: "standalone".to_string(),
+                name_addr: 0,
                 start_byte: 110,
                 end_byte: 200,
                 range: OutlineRange {
@@ -1787,7 +1887,7 @@ mod tests {
             },
         ];
 
-        let tree = build_tree_by_containment(symbols);
+        let tree = build_tree_by_containment(symbols, "");
         assert_eq!(tree.len(), 2, "Should have struct + standalone fn");
         assert_eq!(tree[0].name, "MyStruct");
         assert_eq!(tree[0].children.len(), 1, "Struct should contain field_a");
@@ -1928,5 +2028,57 @@ mod tests {
         assert_eq!(title.children[0].name, "Section A");
         assert_eq!(title.children[0].children[0].name, "Sub A1");
         assert_eq!(title.children[1].name, "Section B");
+    }
+
+    fn labels(source: &str, language: LanguageId) -> Vec<(String, usize, usize)> {
+        let mut parser = tree_sitter::Parser::new();
+        let grammar: tree_sitter::Language = match language {
+            LanguageId::Markdown => tree_sitter_md::LANGUAGE.into(),
+            _ => tree_sitter_rust::LANGUAGE.into(),
+        };
+        parser.set_language(&grammar).unwrap();
+        let tree = parser.parse(source, None).unwrap();
+        let outline = extract_outline(&tree, source, language, 1);
+        let mut out = Vec::new();
+        fn walk(nodes: &[OutlineNode], out: &mut Vec<(String, usize, usize)>) {
+            for node in nodes {
+                let label = node.label.as_ref().expect("label");
+                out.push((label.text.clone(), label.line, label.col));
+                walk(&node.children, out);
+            }
+        }
+        walk(&outline.roots, &mut out);
+        out
+    }
+
+    #[test]
+    fn rust_labels_are_the_declaration_text_up_to_the_name() {
+        let source = "pub struct Wörd {\n    pub(crate) len: usize,\n}\n\nimpl<T> fmt::Display for Wörd {\n    pub async fn run(&self) {}\n}\n";
+        assert_eq!(
+            labels(source, LanguageId::Rust),
+            [
+                ("pub struct Wörd".to_owned(), 0, 0),
+                ("pub(crate) len".to_owned(), 1, 4),
+                ("impl<T> fmt::Display for Wörd".to_owned(), 4, 0),
+                ("pub async fn run".to_owned(), 5, 4),
+            ]
+        );
+    }
+
+    #[test]
+    fn a_name_on_a_later_line_is_labelled_from_that_line() {
+        let source = "pub fn\n    late() {}\n";
+        assert_eq!(
+            labels(source, LanguageId::Rust),
+            [("late".to_owned(), 1, 4)]
+        );
+    }
+
+    #[test]
+    fn markdown_labels_keep_the_heading_markers() {
+        assert_eq!(
+            labels("# Title\n\ntext\n\n## Usage\n", LanguageId::Markdown),
+            [("# Title".to_owned(), 0, 0), ("## Usage".to_owned(), 4, 0)]
+        );
     }
 }

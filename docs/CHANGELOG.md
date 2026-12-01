@@ -68,9 +68,14 @@ unchanged.
   its history, latest and mean time, and the glyph-cache rate. Floating panels
   stay above cursor-line redraws.
 
-- Make the Outline panel follow the caret: the symbol containing the caret is
-  selected and scrolled into view while the panel does not have keyboard
-  focus. Collapsible symbols use the same ▸/▾ markers as the other panels.
+- Show Outline rows as source text: each symbol is its declaration up to the
+  name (`pub fn run`, `impl Display for Token`, `## Usage`) in the code font
+  with the document's syntax colours, replacing the kind badges. Nested
+  symbols get indent guides and collapsible ones the ▸/▾ markers used by the
+  other panels.
+- Add `outline_follow_caret` (off by default): when enabled, the symbol
+  containing the caret is selected and scrolled into view while the Outline
+  panel does not have keyboard focus.
 
 - Fix docks overflowing the status bar and window in short or narrow windows.
   A dock now gives up space once the editor is fully collapsed, and a bottom dock
