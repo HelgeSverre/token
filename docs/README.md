@@ -21,18 +21,18 @@ Start here to understand, use, and contribute to Token.
 
 Configuration and usage guides for end users.
 
-| Document                                        | Description                                                  |
-| ----------------------------------------------- | ------------------------------------------------------------ |
-| [config-editor.md](user/config-editor.md)       | Editor settings reference                                    |
-| [language-servers.md](user/language-servers.md) | Language server setup, preferences, and troubleshooting      |
-| [editorconfig.md](user/editorconfig.md)         | Per-file indentation, line endings, and save cleanup         |
+| Document                                        | Description                                                    |
+| ----------------------------------------------- | -------------------------------------------------------------- |
+| [config-editor.md](user/config-editor.md)       | Editor settings reference                                      |
+| [language-servers.md](user/language-servers.md) | Language server setup, preferences, and troubleshooting        |
+| [editorconfig.md](user/editorconfig.md)         | Per-file indentation, line endings, and save cleanup           |
 | [previews.md](user/previews.md)                 | Markdown/HTML resources, local links, and directory boundaries |
-| [folding.md](user/folding.md)                   | Gutter controls, commands, language support, and persistence |
-| [config-keymap.md](user/config-keymap.md)       | Keymap configuration reference                               |
-| [config-theme.md](user/config-theme.md)         | Theme configuration reference                                |
-| [KEYBINDINGS.md](KEYBINDINGS.md)               | Complete keyboard shortcut reference                          |
-| [THEMES.md](THEMES.md)                         | Theme format reference and built-in theme catalog             |
-| [AUTOMATION.md](AUTOMATION.md)                 | Automation endpoint for tests, measurements, and MCP clients  |
+| [folding.md](user/folding.md)                   | Gutter controls, commands, language support, and persistence   |
+| [config-keymap.md](user/config-keymap.md)       | Keymap configuration reference                                 |
+| [config-theme.md](user/config-theme.md)         | Theme configuration reference                                  |
+| [KEYBINDINGS.md](KEYBINDINGS.md)                | Complete keyboard shortcut reference                           |
+| [THEMES.md](THEMES.md)                          | Theme format reference and built-in theme catalog              |
+| [AUTOMATION.md](AUTOMATION.md)                  | Automation endpoint for tests, measurements, and MCP clients   |
 
 ---
 
@@ -45,16 +45,16 @@ completion refactoring plan) live in [`archived/`](archived/).
 Language integration guide: [Adding Tree-sitter languages](feature/adding-languages.md)
 (maintained reference, not an unfinished feature plan).
 
-| Document                                                        | Description                                                        |
-| ---------------------------------------------------------------- | -------------------------------------------------------------------- |
+| Document                                                         | Description                                                           |
+| ---------------------------------------------------------------- | --------------------------------------------------------------------- |
 | [automation-input.md](dev/automation-input.md)                   | Window-local pointer/wheel/focus injection and the native smoke check |
-| [contracts-selection.md](dev/contracts-selection.md)             | Selection semantics and multi-cursor rules (behavior contract)      |
-| [contracts-undo.md](dev/contracts-undo.md)                       | Undo/redo behavior and edit grouping (behavior contract)            |
-| [lsp-tools-overview.md](dev/lsp-tools-overview.md)               | Survey of LSP servers and formatters, with Token's current defaults |
-| [ui-gallery.md](dev/ui-gallery.md)                               | Native UI gallery (`just ui-gallery`) for component specimens       |
-| [agent-archive.md](dev/agent-archive.md)                         | Private agent-session archive tooling                                |
-| [agent-viewer.md](dev/agent-viewer.md)                           | Website agent-viewer design fixtures                                 |
-| [agent-transcript-research.md](dev/agent-transcript-research.md)  | Agent transcript viewer research (2026-09-16)                        |
+| [contracts-selection.md](dev/contracts-selection.md)             | Selection semantics and multi-cursor rules (behavior contract)        |
+| [contracts-undo.md](dev/contracts-undo.md)                       | Undo/redo behavior and edit grouping (behavior contract)              |
+| [lsp-tools-overview.md](dev/lsp-tools-overview.md)               | Survey of LSP servers and formatters, with Token's current defaults   |
+| [ui-gallery.md](dev/ui-gallery.md)                               | Native UI gallery (`just ui-gallery`) for component specimens         |
+| [agent-archive.md](dev/agent-archive.md)                         | Private agent-session archive tooling                                 |
+| [agent-viewer.md](dev/agent-viewer.md)                           | Website agent session viewer (`/agent`)                               |
+| [agent-transcript-research.md](dev/agent-transcript-research.md) | Agent transcript viewer research (2026-09-16)                         |
 
 ### UI Component Reference (archived)
 
@@ -84,63 +84,63 @@ for partial implementations and suggested next work.
 
 ### Completed Features
 
-| Feature                                 | Status                                                               | Design Doc                                                                    |
-| --------------------------------------- | -------------------------------------------------------------------- | ----------------------------------------------------------------------------- |
-| Syntax Highlighting                     | ✅ MVP                                                               | [syntax-highlighting.md](archived/syntax-highlighting.md)                     |
-| Workspace Management                    | ✅ P0-6                                                              | [workspace-management.md](archived/workspace-management.md)                   |
-| CSV Viewer/Editor                       | ✅ P1-2                                                              | [csv-editor.md](archived/csv-editor.md)                                       |
-| Recent Files                            | ✅ MVP                                                               | [recent-files.md](archived/recent-files.md)                                   |
-| Markdown Preview (incl. offline Mermaid)| ✅                                                                  | [markdown-preview.md](archived/markdown-preview.md)                          |
-| Syntax-Aware Expand Selection           | ✅ Base phase                                                        | [syntax-aware-expand-selection.md](archived/syntax-aware-expand-selection.md) |
-| Overlay Surface & Search Everywhere     | ✅ P1-5                                                              | [overlay-surface.md](archived/overlay-surface.md)                             |
-| Editor Decorations & Gutter Lanes       | ✅ P1-3                                                              | [editor-decorations.md](archived/editor-decorations.md)                       |
-| LSP Integration                         | ✅ Diagnostics, definition, usages, rename, formatting (completion, hover, signature help, code actions and workspace symbols were removed) | [lsp-integration.md](archived/lsp-integration.md)               |
-| Context Menu                            | ✅                                                                   | [context-menu.md](archived/context-menu.md)                                   |
-| Embedded Terminal (tabs, selection, links) | ✅ MVP                                                            | [embedded-terminal.md](archived/embedded-terminal.md)                         |
-| File Dialogs                            | ✅ via `rfd`                                                         | [file-dialogs.md](archived/file-dialogs.md)                                   |
-| File Drag-and-Drop                      | ✅                                                                   | [handle-file-dropping.md](archived/handle-file-dropping.md)                   |
-| Image Viewer & Binary Placeholder       | ✅ v0.4.0                                                            | [2026-02-27-image-viewer-and-binary-placeholder.md](archived/plans/2026-02-27-image-viewer-and-binary-placeholder.md) |
-| External File Changes                   | ✅ Initial text-file protection; native macOS verified               | [file-change-detection.md](archived/file-change-detection.md)                 |
-| Session Restore                         | ✅ Saved-file tabs/splits/pane state; native macOS restarts verified | [session-restore.md](archived/session-restore.md)                             |
-| Find Enhancements                       | ✅                                                                   | [find-enhancements.md](archived/find-enhancements.md)                         |
-| Docked Find and Replace                 | ✅ v0.7.0                                                            | [find-enhancements.md](archived/find-enhancements.md)                         |
-| Damage Tracking                         | ✅ Coarse regions + cursor lines                                     | [DAMAGE-TRACKING.md](archived/DAMAGE-TRACKING.md)                             |
-| Command Palette History, Pins & Ranking | ✅ Via OverlaySurface P4                                             | [command-palette-enhancements.md](archived/command-palette-enhancements.md)   |
-| Select Next Occurrence                  | ✅                                                                   | [select-next-occurrence.md](archived/select-next-occurrence.md)               |
-| Column Selection                        | ✅                                                                   | [column-selection.md](archived/column-selection.md)                           |
-| Soft Wrap                               | ✅ Implemented, unreleased                                           | [soft-wrap.md](archived/soft-wrap.md)                                         |
-| Settings v1 (presets + LSP)             | Historical; the Settings page was removed                           | [settings-page.md](archived/settings-page.md)                                 |
-| Pixel Scrolling                         | ✅ v0.7.0; native macOS verified                                     | [pixel-scrolling.md](archived/pixel-scrolling.md)                             |
-| Auto-Save                               | ✅ Implemented (2026-09-09), unreleased                              | [file-policy-and-folding-plan.md](archived/file-policy-and-folding-plan.md)   |
-| EditorConfig Integration                | ✅ Implemented (2026-09-09), unreleased                              | [file-policy-and-folding-plan.md](archived/file-policy-and-folding-plan.md)   |
-| Code Folding                            | ✅ Implemented (2026-09-09), unreleased                              | [file-policy-and-folding-plan.md](archived/file-policy-and-folding-plan.md)   |
-| Find Usages panel                       | ✅ v0.7.0                                                            | [lsp-integration.md](archived/lsp-integration.md)                             |
-| Settings Keymap Tab                     | Historical; the Settings page was removed                           | [settings-keymap.md](archived/settings-keymap.md)                             |
-| Shared Syntax Parsing                   | ✅ Verified host-tree parsing across highlight paths                 | [shared-syntax-parsing.md](archived/shared-syntax-parsing.md)                 |
-| Completion Refactoring                  | Historical; the completion subsystem was removed                    | [completion-refactoring-plan.md](archived/completion-refactoring-plan.md)     |
+| Feature                                    | Status                                                                                                                                      | Design Doc                                                                                                            |
+| ------------------------------------------ | ------------------------------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------------------------------------- |
+| Syntax Highlighting                        | ✅ MVP                                                                                                                                      | [syntax-highlighting.md](archived/syntax-highlighting.md)                                                             |
+| Workspace Management                       | ✅ P0-6                                                                                                                                     | [workspace-management.md](archived/workspace-management.md)                                                           |
+| CSV Viewer/Editor                          | ✅ P1-2                                                                                                                                     | [csv-editor.md](archived/csv-editor.md)                                                                               |
+| Recent Files                               | ✅ MVP                                                                                                                                      | [recent-files.md](archived/recent-files.md)                                                                           |
+| Markdown Preview (incl. offline Mermaid)   | ✅                                                                                                                                          | [markdown-preview.md](archived/markdown-preview.md)                                                                   |
+| Syntax-Aware Expand Selection              | ✅ Base phase                                                                                                                               | [syntax-aware-expand-selection.md](archived/syntax-aware-expand-selection.md)                                         |
+| Overlay Surface & Search Everywhere        | ✅ P1-5                                                                                                                                     | [overlay-surface.md](archived/overlay-surface.md)                                                                     |
+| Editor Decorations & Gutter Lanes          | ✅ P1-3                                                                                                                                     | [editor-decorations.md](archived/editor-decorations.md)                                                               |
+| LSP Integration                            | ✅ Diagnostics, definition, usages, rename, formatting (completion, hover, signature help, code actions and workspace symbols were removed) | [lsp-integration.md](archived/lsp-integration.md)                                                                     |
+| Context Menu                               | ✅                                                                                                                                          | [context-menu.md](archived/context-menu.md)                                                                           |
+| Embedded Terminal (tabs, selection, links) | ✅ MVP                                                                                                                                      | [embedded-terminal.md](archived/embedded-terminal.md)                                                                 |
+| File Dialogs                               | ✅ via `rfd`                                                                                                                                | [file-dialogs.md](archived/file-dialogs.md)                                                                           |
+| File Drag-and-Drop                         | ✅                                                                                                                                          | [handle-file-dropping.md](archived/handle-file-dropping.md)                                                           |
+| Image Viewer & Binary Placeholder          | ✅ v0.4.0                                                                                                                                   | [2026-02-27-image-viewer-and-binary-placeholder.md](archived/plans/2026-02-27-image-viewer-and-binary-placeholder.md) |
+| External File Changes                      | ✅ Initial text-file protection; native macOS verified                                                                                      | [file-change-detection.md](archived/file-change-detection.md)                                                         |
+| Session Restore                            | ✅ Saved-file tabs/splits/pane state; native macOS restarts verified                                                                        | [session-restore.md](archived/session-restore.md)                                                                     |
+| Find Enhancements                          | ✅                                                                                                                                          | [find-enhancements.md](archived/find-enhancements.md)                                                                 |
+| Docked Find and Replace                    | ✅ v0.7.0                                                                                                                                   | [find-enhancements.md](archived/find-enhancements.md)                                                                 |
+| Damage Tracking                            | ✅ Coarse regions + cursor lines                                                                                                            | [DAMAGE-TRACKING.md](archived/DAMAGE-TRACKING.md)                                                                     |
+| Command Palette History, Pins & Ranking    | ✅ Via OverlaySurface P4                                                                                                                    | [command-palette-enhancements.md](archived/command-palette-enhancements.md)                                           |
+| Select Next Occurrence                     | ✅                                                                                                                                          | [select-next-occurrence.md](archived/select-next-occurrence.md)                                                       |
+| Column Selection                           | ✅                                                                                                                                          | [column-selection.md](archived/column-selection.md)                                                                   |
+| Soft Wrap                                  | ✅ Implemented, unreleased                                                                                                                  | [soft-wrap.md](archived/soft-wrap.md)                                                                                 |
+| Settings v1 (presets + LSP)                | Historical; the Settings page was removed                                                                                                   | [settings-page.md](archived/settings-page.md)                                                                         |
+| Pixel Scrolling                            | ✅ v0.7.0; native macOS verified                                                                                                            | [pixel-scrolling.md](archived/pixel-scrolling.md)                                                                     |
+| Auto-Save                                  | ✅ Implemented (2026-09-09), unreleased                                                                                                     | [file-policy-and-folding-plan.md](archived/file-policy-and-folding-plan.md)                                           |
+| EditorConfig Integration                   | ✅ Implemented (2026-09-09), unreleased                                                                                                     | [file-policy-and-folding-plan.md](archived/file-policy-and-folding-plan.md)                                           |
+| Code Folding                               | ✅ Implemented (2026-09-09), unreleased                                                                                                     | [file-policy-and-folding-plan.md](archived/file-policy-and-folding-plan.md)                                           |
+| Find Usages panel                          | ✅ v0.7.0                                                                                                                                   | [lsp-integration.md](archived/lsp-integration.md)                                                                     |
+| Settings Keymap Tab                        | Historical; the Settings page was removed                                                                                                   | [settings-keymap.md](archived/settings-keymap.md)                                                                     |
+| Shared Syntax Parsing                      | ✅ Verified host-tree parsing across highlight paths                                                                                        | [shared-syntax-parsing.md](archived/shared-syntax-parsing.md)                                                         |
+| Completion Refactoring                     | Historical; the completion subsystem was removed                                                                                            | [completion-refactoring-plan.md](archived/completion-refactoring-plan.md)                                             |
 
 ### Active and Planned Features
 
-| Feature                                                       | Milestone                   | Design Doc                                                             |
-| ------------------------------------------------------------- | --------------------------- | ---------------------------------------------------------------------- |
-| Command History Follow-ups                                    | Deferred polish             | [command-history-followups.md](future/command-history-followups.md)    |
-| File Finder Enhancements (basic finder implemented)           | 1 - Navigation              | [enhanced-file-finder.md](future/enhanced-file-finder.md)              |
-| Go to Line Enhancements                                       | 1 - Navigation              | [goto-line-enhancements.md](future/goto-line-enhancements.md)          |
-| Replace Enhancements (selection scope implemented)            | 2 - Search & Editing        | [replace-enhancements.md](feature/replace-enhancements.md)             |
-| Line Operations Follow-ups (duplication implemented)          | 2 - Search & Editing        | [line-operations.md](future/line-operations.md)                        |
-| Whitespace Rendering                                          | 2 - Search & Editing        | [whitespace-rendering.md](future/whitespace-rendering.md)              |
-| Whitespace Management (conversion and cleanup)                | 2 - Search & Editing        | [whitespace-management.md](future/whitespace-management.md)            |
-| Indentation Guides (basic implemented; advanced scope planned) | 2 - Refinement             | [indent-guides.md](feature/indent-guides.md)                           |
-| Folding follow-ups (basic and syntax folding implemented via the coordinated plan; deferred ideas remain) | Deferred scope | [folding-advanced.md](feature/folding-advanced.md) |
-| Configurable Double-Tap Gestures                              | 3 - Keybinding Enhancements | [gesture-bindings.md](feature/gesture-bindings.md)                     |
-| Diff Gutter                                                   | 5 - Insight Tools           | [diff-gutter.md](feature/diff-gutter.md)                               |
-| Snippets                                                      | 6 - Productivity            | [snippets.md](future/snippets.md)                                     |
-| Macros                                                        | 7 - Productivity            | [macros.md](future/macros.md)                                         |
-| Keymap Enhancements (chords partly implemented)               | Future follow-ups           | [keymap-enhancements.md](future/keymap-enhancements.md)                |
-| Sema Scripting Integration                                    | Future extensibility        | [sema-scripting-integration.md](future/sema-scripting-integration.md) |
-| WASM / Web Target                                             | Feasibility proposal        | [wasm-web-target.md](future/wasm-web-target.md)                        |
-| Performance Panel                                             | Planned                     | [performance-panel.md](feature/performance-panel.md)                   |
-| Editor Visual Polish                                          | Plan only                   | [editor-visual-polish.md](feature/editor-visual-polish.md)              |
+| Feature                                                                                                   | Milestone                   | Design Doc                                                            |
+| --------------------------------------------------------------------------------------------------------- | --------------------------- | --------------------------------------------------------------------- |
+| Command History Follow-ups                                                                                | Deferred polish             | [command-history-followups.md](future/command-history-followups.md)   |
+| File Finder Enhancements (basic finder implemented)                                                       | 1 - Navigation              | [enhanced-file-finder.md](future/enhanced-file-finder.md)             |
+| Go to Line Enhancements                                                                                   | 1 - Navigation              | [goto-line-enhancements.md](future/goto-line-enhancements.md)         |
+| Replace Enhancements (selection scope implemented)                                                        | 2 - Search & Editing        | [replace-enhancements.md](feature/replace-enhancements.md)            |
+| Line Operations Follow-ups (duplication implemented)                                                      | 2 - Search & Editing        | [line-operations.md](future/line-operations.md)                       |
+| Whitespace Rendering                                                                                      | 2 - Search & Editing        | [whitespace-rendering.md](future/whitespace-rendering.md)             |
+| Whitespace Management (conversion and cleanup)                                                            | 2 - Search & Editing        | [whitespace-management.md](future/whitespace-management.md)           |
+| Indentation Guides (basic implemented; advanced scope planned)                                            | 2 - Refinement              | [indent-guides.md](feature/indent-guides.md)                          |
+| Folding follow-ups (basic and syntax folding implemented via the coordinated plan; deferred ideas remain) | Deferred scope              | [folding-advanced.md](feature/folding-advanced.md)                    |
+| Configurable Double-Tap Gestures                                                                          | 3 - Keybinding Enhancements | [gesture-bindings.md](feature/gesture-bindings.md)                    |
+| Diff Gutter                                                                                               | 5 - Insight Tools           | [diff-gutter.md](feature/diff-gutter.md)                              |
+| Snippets                                                                                                  | 6 - Productivity            | [snippets.md](future/snippets.md)                                     |
+| Macros                                                                                                    | 7 - Productivity            | [macros.md](future/macros.md)                                         |
+| Keymap Enhancements (chords partly implemented)                                                           | Future follow-ups           | [keymap-enhancements.md](future/keymap-enhancements.md)               |
+| Sema Scripting Integration                                                                                | Future extensibility        | [sema-scripting-integration.md](future/sema-scripting-integration.md) |
+| WASM / Web Target                                                                                         | Feasibility proposal        | [wasm-web-target.md](future/wasm-web-target.md)                       |
+| Performance Panel                                                                                         | Planned                     | [performance-panel.md](feature/performance-panel.md)                  |
+| Editor Visual Polish                                                                                      | Plan only                   | [editor-visual-polish.md](feature/editor-visual-polish.md)            |
 
 ---
 
