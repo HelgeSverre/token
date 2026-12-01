@@ -364,13 +364,7 @@ impl FileTree {
         }
 
         // Hidden files (except .gitignore and similar)
-        if name.starts_with('.')
-            && !matches!(name, ".gitignore" | ".gitattributes" | ".editorconfig")
-        {
-            return true;
-        }
-
-        false
+        name.starts_with('.') && !matches!(name, ".gitignore" | ".gitattributes" | ".editorconfig")
     }
 
     /// Sort nodes: directories first, then alphabetically (case-insensitive)

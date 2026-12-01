@@ -2805,24 +2805,27 @@ fn server_exit_empties_the_open_problems_panel() {
 /// binary. `env!("CARGO_BIN_EXE_<name>")` only works from files under
 /// `tests/`; this is a unit test inside the `token` binary crate, so
 /// the path is derived from the test binary's own location instead
-/// (`cargo test` still builds every `[[bin]]` target first).
+/// (`cargo test` still builds every `[[bin]]` target first). Cargo has
+/// kept test binaries in `target/<profile>/deps` and, since 1.100, in
+/// `target/<profile>/build/<pkg>/<hash>/out`, while `[[bin]]` targets land in
+/// `target/<profile>`: the nearest ancestor holding the server is the one.
 fn fake_lsp_server_path() -> PathBuf {
-    let mut path = std::env::current_exe().expect("current test exe");
-    path.pop(); // drop the test binary's own filename
-    if path.ends_with("deps") {
-        path.pop();
-    }
-    path.push(if cfg!(windows) {
+    let name = if cfg!(windows) {
         "fake-lsp-server.exe"
     } else {
         "fake-lsp-server"
-    });
-    assert!(
-        path.is_file(),
-        "fake-lsp-server not found at {} — `cargo test` should have built it as a [[bin]]",
-        path.display()
-    );
-    path
+    };
+    let exe = std::env::current_exe().expect("current test exe");
+    exe.ancestors()
+        .skip(1)
+        .map(|dir| dir.join(name))
+        .find(|path| path.is_file())
+        .unwrap_or_else(|| {
+            panic!(
+                "{name} not found above {} — `cargo test` should have built it as a [[bin]]",
+                exe.display()
+            )
+        })
 }
 
 /// Points `rust-analyzer` at the fake server for this test's config,
