@@ -374,20 +374,22 @@ fn file_matches(file: &mut File, expected: &Rope) -> io::Result<bool> {
         return Ok(false);
     }
     file.seek(SeekFrom::Start(0))?;
-    let mut buffer = [0; token::util::ByteSize::kibibytes(8).as_usize()];
-    let mut bytes = expected.bytes();
-    loop {
-        let count = file.read(&mut buffer)?;
-        if count == 0 {
-            return Ok(bytes.next().is_none());
-        }
-        if buffer[..count]
-            .iter()
-            .any(|&byte| bytes.next() != Some(byte))
-        {
-            return Ok(false);
+    // Compare a rope chunk at a time: slice equality instead of a per-byte
+    // iterator keeps re-checking a multi-gigabyte file on focus regain cheap.
+    let mut reader =
+        BufReader::with_capacity(token::util::ByteSize::kibibytes(256).as_usize(), file);
+    let mut scratch = Vec::new();
+    for chunk in expected.chunks() {
+        scratch.resize(chunk.len(), 0);
+        match reader.read_exact(&mut scratch) {
+            Ok(()) if scratch == chunk.as_bytes() => {}
+            Ok(()) => return Ok(false),
+            // The file shrank after its length was read.
+            Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => return Ok(false),
+            Err(error) => return Err(error),
         }
     }
+    Ok(true)
 }
 
 /// All validation, alias lookup, UTF-8 reading and image decoding runs on the

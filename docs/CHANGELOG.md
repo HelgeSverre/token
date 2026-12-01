@@ -58,6 +58,21 @@ unchanged.
   `keymap.yaml not applied: <error>`. At startup an invalid file falls back to
   defaults for that run and the status bar reports the error.
 
+### Performance
+
+- Open very large source and SQL files without parsing them whole. A document
+  over 8 MiB in a highlighted language is now highlighted around the viewport
+  and re-highlighted as you scroll, instead of building a syntax tree for the
+  entire file. A 147 MiB SQL dump went from about 45 s of background work and
+  8 GiB of memory to about 0.2 s and 0.2 GiB; a 4.4 GiB dump opens in about
+  4 s. Outline, syntax folds and syntax-aware selection are not available for
+  such documents.
+- Fix highlight extraction rescanning a line from its start for every token.
+  A 7.8 MiB file with megabyte-long lines took 25 s to highlight; it now takes
+  0.75 s.
+- Compare an open file with its copy on disk a chunk at a time, so regaining
+  focus with a multi-gigabyte file open no longer re-reads it byte by byte.
+
 ### Interface
 
 - Replace the debug F2 performance overlay with a Performance panel (debug
@@ -103,17 +118,6 @@ unchanged.
 - Add **File Tree: Toggle Gitignored Files** to the command palette (bindable
   as `ToggleGitignoredFiles`). Gitignored files are shown by default; the
   toggle hides entries matched by `.gitignore` files and `.git/info/exclude`.
-
-- Replace the language-server and formatter "Start from" template button grids
-  with dropdowns, align their edges with text fields, and tighten narrow-form
-  label spacing. Align the selected-row accent with its label and checkbox, and
-  give wrapped form choices enough vertical space so language choices no longer
-  overlap the following fields.
-
-- Open Settings dropdowns as a menu attached to the field: left-aligned options,
-  a check on the current value, one highlighted row for the keyboard cursor or
-  pointer, and mouse-wheel scrolling when the list is taller than the window.
-  The closed field shows a drawn chevron instead of a text glyph.
 
 - Improve muted status and inactive-tab labels in bundled dark themes so
   status and tab text meet a 4.5:1 palette contrast floor. Preserve custom theme
@@ -211,38 +215,19 @@ unchanged.
 - Remember the command palette query after dismissal or navigation, and select
   it when reopening Search Everywhere or its Files tab so typing replaces it.
 
-### Settings
-
-- Give Settings choices explicit checkbox, select, disclosure or button
-  presentation so changing their visible labels cannot change the control kind.
-
 ### Development
 
-- Expand the native UI gallery with a production Settings composition,
-  a populated Outline tree, grouped
-  Problems and Search Everywhere collections, and Settings record lists.
+- Expand the native UI gallery with a populated Outline tree and grouped
+  Problems and Search Everywhere collections.
 - Give every gallery specimen a padded, darker, dotted preview canvas; use representative
   five-entry data sets for list-like previews. Show scrollbar states inside
   representative content viewports and improve spacing between specimen rows.
-
-- Add optional clangd, HTML, CSS/SCSS, JSON, YAML, Marksman, Lua and Bash language
-  server presets, plus Prettier, rustfmt, gofmt, clang-format and shfmt formatter
-  presets with installation guidance and copyable commands. Existing defaults
-  remain unchanged. Multi-language formatter presets select an unconfigured
-  language when available; each saved record configures one language.
-
-- Offer editable language-server and formatter presets with installation guidance,
-  copyable commands, and an executable availability check in Settings.
-
-- Group preferences into focused sections, move status-bar preferences into
-  Appearance and file-saving/session preferences into Files & Session, and keep
-  All Settings in category order with one heading per category.
 
 ### Formatting
 
 - Default Python language services to ty and whole-document formatting to Ruff.
   Existing saved language-server configurations remain unchanged.
-- Configure per-language formatter commands in Settings → Formatting. Commands take
+- Configure per-language formatter commands under `formatters` in `config.yaml`. Commands take
   precedence over LSP for Format Document and format-on-save, including when LSP is
   disabled. Format Selection continues through LSP. Formatter failures preserve
   buffer content and save unformatted with a warning.
@@ -250,8 +235,8 @@ unchanged.
 ### Workspace
 
 - Automatically reveal the active file in File Explorer when navigating, without
-  moving keyboard focus or opening a hidden explorer. Disable this in Settings →
-  Files & Session → Reveal active file or with `explorer_auto_reveal: false`.
+  moving keyboard focus or opening a hidden explorer. Disable this with
+  `explorer_auto_reveal: false`.
 
 - Use right/down chevrons instead of plus/minus signs for File Explorer folders.
 - Opening a workspace shows File Explorer and refreshes the full window so the

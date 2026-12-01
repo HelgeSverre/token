@@ -36,6 +36,19 @@ just build-prof
 ./target/profiling/profile_render --frames 500 --splits 3 --lines 5000 --stats
 ```
 
+### Opening a large file
+
+`profile_open` times the phases of opening one text file without a window: the
+rope load, then either the whole-document parse, highlight, folds and outline,
+or (past the 8 MiB full-analysis budget) three viewport windows. It prints wall
+time and resident memory after each phase.
+
+```sh
+cargo run --release --bin profile_open -- path/to/dump.sql
+cargo run --release --bin profile_open -- --load-only path/to/dump.sql
+```
+
+
 If headless is fast but the live app is slow, the issue is in event handling, input, or windowing.
 
 ### Step 2: CPU Profiling
