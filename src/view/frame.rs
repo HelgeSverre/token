@@ -2063,7 +2063,8 @@ mod tests {
                 '\u{ea74}',
                 '\u{ea61}',
                 '\u{f1617}',
-                '▾',
+                '⌄',
+                '›',
             ] {
                 assert_ne!(font.lookup_glyph_index(ch), 0, "bundled icon {ch}");
                 let cell = Rect::new(10.0, 10.0, 14.0 * scale, 14.0 * scale);

@@ -71,8 +71,9 @@ unchanged.
 - Show Outline rows as source text: each symbol is its declaration up to the
   name (`pub fn run`, `impl Display for Token`, `## Usage`) in the code font
   with the document's syntax colours, replacing the kind badges. Nested
-  symbols get indent guides and collapsible ones the ▸/▾ markers used by the
-  other panels.
+  symbols get indent guides.
+- Use the file explorer's chevrons (› and ⌄) for every collapsible row:
+  Outline, Usages, Problems and the editor's fold gutter.
 - Add `outline_follow_caret` (off by default): when enabled, the symbol
   containing the caret is selected and scrolled into view while the Outline
   panel does not have keyboard focus.

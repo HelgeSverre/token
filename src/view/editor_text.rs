@@ -755,12 +755,19 @@ impl<'a> TextEditorRenderer<'a> {
                 .ctx
                 .gutter_right_x
                 .saturating_sub(self.ctx.gutter.fold_w as usize);
-            let glyph = if self.editor.folds.is_collapsed(line.doc_line) {
-                "▸"
-            } else {
-                "▾"
-            };
-            painter.draw(frame, x, line.y, glyph, line_color);
+            super::panels::draw_chevron(
+                frame,
+                painter,
+                crate::view::Rect::new(
+                    x as f32,
+                    line.y as f32,
+                    self.ctx.gutter.fold_w as f32,
+                    self.ctx.line_height as f32,
+                ),
+                self.model.metrics.scale_factor as f32,
+                !self.editor.folds.is_collapsed(line.doc_line),
+                line_color,
+            );
         }
     }
 

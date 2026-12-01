@@ -298,6 +298,7 @@ struct OutlineRenderContext<'a> {
     guide_color: u32,
     /// Offset from a level's left edge to its guide line.
     guide_inset: usize,
+    scale: f32,
     document: Option<&'a crate::model::Document>,
     outline_panel: &'a crate::model::OutlinePanelState,
 }
@@ -391,19 +392,17 @@ pub fn render_sidebar(
                 } else {
                     ctx.folder_icon_color
                 };
-                let icon_size = (8.0 * metrics.scale_factor as f32)
-                    .min(ctx.tree.indicator_width as f32)
-                    .min(ctx.row_height as f32);
-                painter.draw_icon(
+                draw_chevron(
                     frame,
+                    &mut painter,
                     Rect::new(
-                        icon_x as f32 + (ctx.tree.indicator_width as f32 - icon_size) / 2.0,
-                        row.row_y as f32 + (ctx.row_height as f32 - icon_size) / 2.0,
-                        icon_size,
-                        icon_size,
+                        icon_x as f32,
+                        row.row_y as f32,
+                        ctx.tree.indicator_width as f32,
+                        ctx.row_height as f32,
                     ),
-                    if expanded { '⌄' } else { '›' },
-                    if expanded { 'v' } else { '>' },
+                    metrics.scale_factor as f32,
+                    expanded,
                     icon_color,
                 );
             }
@@ -556,6 +555,32 @@ pub(crate) fn render_dock_chrome(
     }
 }
 
+/// The disclosure chevron used wherever a row or region expands and
+/// collapses: explorer folders, Outline, Usages, Problems and the fold gutter.
+/// Drawn centred in `cell` (the indicator slot for one row).
+pub(crate) fn draw_chevron(
+    frame: &mut Frame,
+    painter: &mut TextPainter,
+    cell: Rect,
+    scale: f32,
+    expanded: bool,
+    color: u32,
+) {
+    let size = (8.0 * scale).min(cell.width).min(cell.height);
+    painter.with_font(FontRole::Code).draw_icon(
+        frame,
+        Rect::new(
+            cell.x + (cell.width - size) / 2.0,
+            cell.y + (cell.height - size) / 2.0,
+            size,
+            size,
+        ),
+        if expanded { '⌄' } else { '›' },
+        if expanded { 'v' } else { '>' },
+        color,
+    );
+}
+
 /// Render the outline panel showing document symbols as a tree
 pub fn render_outline_panel(
     frame: &mut Frame,
@@ -607,7 +632,8 @@ pub fn render_outline_panel(
         selection_fg,
         icon_color: folder_icon_color,
         guide_color: theme.border.to_argb_u32(),
-        guide_inset: (painter.measure_width("▸") / 2.0) as usize,
+        guide_inset: tree.indicator_width / 2,
+        scale: model.metrics.scale_factor as f32,
         document,
         outline_panel: &model.outline_panel,
     };
@@ -638,17 +664,24 @@ pub fn render_outline_panel(
             }
 
             if node.is_collapsible() {
-                let indicator = if ctx.outline_panel.is_collapsed(node) {
-                    "▸"
-                } else {
-                    "▾"
-                };
                 let icon_color = if is_selected {
                     ctx.selection_fg
                 } else {
                     ctx.icon_color
                 };
-                painter.draw(frame, icon_x, text_y, indicator, icon_color);
+                draw_chevron(
+                    frame,
+                    painter,
+                    Rect::new(
+                        icon_x as f32,
+                        row.row_y as f32,
+                        ctx.tree.indicator_width as f32,
+                        ctx.row_height as f32,
+                    ),
+                    ctx.scale,
+                    !ctx.outline_panel.is_collapsed(node),
+                    icon_color,
+                );
             }
 
             // One guide per ancestor level, under that ancestor's chevron.
@@ -758,11 +791,17 @@ fn render_usages_panel(
         let depth = usize::from(matches!(row, UsagesRow::Location(_)));
         let pos = tree.node_position(depth, rect.y as usize);
         if let UsagesRow::File { collapsed, .. } = row {
-            painter.draw(
+            draw_chevron(
                 frame,
-                rect.x as usize + pos.icon_x,
-                pos.text_y,
-                if collapsed { "▸" } else { "▾" },
+                painter,
+                Rect::new(
+                    rect.x + pos.icon_x as f32,
+                    rect.y,
+                    tree.indicator_width as f32,
+                    rect.height,
+                ),
+                model.metrics.scale_factor as f32,
+                !collapsed,
                 color,
             );
         }
@@ -871,11 +910,17 @@ pub fn render_problems_panel(
                 let text_x = pos.text_x + base_x;
                 {
                     let mut icons = painter.with_font(FontRole::Code);
-                    icons.draw_icon(
+                    draw_chevron(
                         frame,
-                        icon_cell(icon_x, tree.indicator_width, 8.0 * scale),
-                        if *collapsed { '\u{25B8}' } else { '\u{25BE}' },
-                        if *collapsed { '>' } else { 'v' },
+                        &mut icons,
+                        Rect::new(
+                            icon_x as f32,
+                            row_y as f32,
+                            tree.indicator_width as f32,
+                            row_height as f32,
+                        ),
+                        scale,
+                        !*collapsed,
                         dim,
                     );
                     if let Some(ch) = crate::model::FileExtension::from_path(path)
