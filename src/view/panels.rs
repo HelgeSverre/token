@@ -296,6 +296,7 @@ struct OutlineRenderContext<'a> {
     selection_fg: u32,
     icon_color: u32,
     guide_color: u32,
+    keyword_color: u32,
     /// Offset from a level's left edge to its guide line.
     guide_inset: usize,
     scale: f32,
@@ -632,6 +633,7 @@ pub fn render_outline_panel(
         selection_fg,
         icon_color: folder_icon_color,
         guide_color: theme.border.to_argb_u32(),
+        keyword_color: model.theme.syntax.keyword.to_argb_u32(),
         guide_inset: tree.indicator_width / 2,
         scale: model.metrics.scale_factor as f32,
         document,
@@ -693,6 +695,14 @@ pub fn render_outline_panel(
                 );
             }
 
+            // A keyword inherited from a grouped declaration leads the row.
+            let context = node.label.as_ref().map_or("", |label| label.context);
+            let text_x = if context.is_empty() {
+                text_x
+            } else {
+                painter.draw(frame, text_x, text_y, context, ctx.keyword_color);
+                text_x + (painter.measure_width(context) + painter.measure_width(" ")) as usize
+            };
             let container_width = ctx.content_rect.x as usize + ctx.content_rect.width as usize;
             let available = ctx.tree.available_text_width(container_width, text_x) as f32;
             let fg = if is_selected {

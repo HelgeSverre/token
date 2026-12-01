@@ -554,6 +554,8 @@ struct FlatSymbol {
     /// Address of the `&str` the name was built from. When that slice
     /// borrows from the parsed source this locates the name exactly.
     name_addr: usize,
+    /// See `OutlineLabel::context`.
+    context: &'static str,
     start_byte: usize,
     end_byte: usize,
     range: OutlineRange,
@@ -596,6 +598,7 @@ fn flat_sym(kind: OutlineKind, name: &str, node: &Node) -> FlatSymbol {
         kind,
         name: name.to_string(),
         name_addr: name.as_ptr() as usize,
+        context: "",
         start_byte: node.start_byte(),
         end_byte: node.end_byte(),
         range: node_range(node),
@@ -623,6 +626,7 @@ fn label_headings(nodes: &mut [OutlineNode], lines: &LineIndex<'_>) {
             let text = text.trim_end();
             if !text.is_empty() && text.len() <= MAX_LABEL_BYTES {
                 node.label = Some(OutlineLabel {
+                    context: "",
                     text: text.to_owned(),
                     line: node.range.start_line,
                     col: before.chars().count(),
@@ -699,6 +703,7 @@ fn declaration_label(sym: &FlatSymbol, lines: &LineIndex<'_>) -> Option<OutlineL
         return None;
     }
     Some(OutlineLabel {
+        context: sym.context,
         text: text.to_owned(),
         line,
         col: line_text[..from].chars().count(),
@@ -1389,8 +1394,9 @@ fn classify_go_node<'tree>(
         "type_declaration" => {
             let specs = go_specs(&node);
             // `type S struct` reads from the keyword; members of a
-            // `type ( … )` group read on their own.
+            // `type ( … )` group carry it as context instead.
             let alone = specs.len() == 1 && !go_is_grouped(&node);
+            let first = symbols.len();
             for spec in &specs {
                 let kind = match spec.child_by_field_name("type").map(|ty| ty.kind()) {
                     Some("struct_type") => OutlineKind::Struct,
@@ -1404,13 +1410,27 @@ fn classify_go_node<'tree>(
                     source,
                 );
             }
+            if !alone {
+                symbols[first..].iter_mut().for_each(|s| s.context = "type");
+            }
         }
         "const_declaration" | "var_declaration" if scope.place != Place::Body => {
             let specs = go_specs(&node);
             let alone = specs.len() == 1 && !go_is_grouped(&node);
+            let first = symbols.len();
             for spec in &specs {
                 let declared = go_names(spec, OutlineKind::Constant, source);
                 push_declared(symbols, if alone { &node } else { spec }, &declared);
+            }
+            if !alone {
+                let keyword = if node.kind() == "const_declaration" {
+                    "const"
+                } else {
+                    "var"
+                };
+                symbols[first..]
+                    .iter_mut()
+                    .for_each(|s| s.context = keyword);
             }
         }
         "field_declaration" => {
@@ -2600,6 +2620,7 @@ pub(super) mod tests {
                 kind: OutlineKind::Struct,
                 name: "MyStruct".to_string(),
                 name_addr: 0,
+                context: "",
                 start_byte: 0,
                 end_byte: 100,
                 range: OutlineRange {
@@ -2613,6 +2634,7 @@ pub(super) mod tests {
                 kind: OutlineKind::Field,
                 name: "field_a".to_string(),
                 name_addr: 0,
+                context: "",
                 start_byte: 20,
                 end_byte: 40,
                 range: OutlineRange {
@@ -2626,6 +2648,7 @@ pub(super) mod tests {
                 kind: OutlineKind::Function,
                 name: "standalone".to_string(),
                 name_addr: 0,
+                context: "",
                 start_byte: 110,
                 end_byte: 200,
                 range: OutlineRange {
@@ -2843,7 +2866,13 @@ pub(super) mod tests {
         let outline = extract_outline(&tree, source, language, 1);
         fn walk(nodes: &[OutlineNode], depth: usize, out: &mut String) {
             for node in nodes {
-                let text = node.label.as_ref().map_or(&node.name, |label| &label.text);
+                let text = node.label.as_ref().map_or(node.name.clone(), |label| {
+                    if label.context.is_empty() {
+                        label.text.clone()
+                    } else {
+                        format!("{} {}", label.context, label.text)
+                    }
+                });
                 out.push_str(&format!("{}{:?} {}\n", "  ".repeat(depth), node.kind, text));
                 walk(&node.children, depth + 1, out);
             }
@@ -3635,17 +3664,17 @@ Interface type T
 Interface type Named
 Struct type G
   Field v
-Struct X
+Struct type X
   Field f
-Interface Y
+Interface type Y
   Method Z
 Constant const C
-Constant A1
-Constant B1
+Constant const A1
+Constant const B1
 Constant var V
-Constant v1
-Constant v2
-Constant v3
+Constant var v1
+Constant var v2
+Constant var v3
 Function func F
   Struct type LT
     Field q

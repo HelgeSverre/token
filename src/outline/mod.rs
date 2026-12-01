@@ -45,6 +45,9 @@ pub struct OutlineRange {
 /// line so the document's syntax colours can be laid over it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct OutlineLabel {
+    /// Keyword inherited from an enclosing grouped declaration (`const` for
+    /// a member of Go's `const ( … )`), shown before `text`. Empty otherwise.
+    pub context: &'static str,
     pub text: String,
     /// 0-based line the text was taken from.
     pub line: usize,
