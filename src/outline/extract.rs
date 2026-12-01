@@ -120,8 +120,23 @@ pub(crate) struct OutlineRule {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum OutlineName {
+    /// The child in this grammar field.
     Field(&'static str),
+    /// The first descendant (depth-first, the node itself included) of this kind.
     DescendantKind(&'static str),
+    /// The first direct child of this kind.
+    Child(&'static str),
+    /// The first named child.
+    FirstNamed,
+    /// Each step resolved from the node the previous step found.
+    Path(&'static [OutlineName]),
+    /// The node's own first line (selectors, `FROM` lines), minus a trailing
+    /// opening brace.
+    Line,
+    /// Lisp-style forms: the node's first named child must spell one of these
+    /// heads; the name is the next named child, or that child's first named
+    /// child when it is itself a list (`(define (name args) ...)`).
+    Form(&'static [&'static str]),
 }
 
 pub(crate) struct RuleOutline {
@@ -138,12 +153,6 @@ impl OutlineBehavior for RuleOutline {
     fn extract(&self, root: Node<'_>, source: &str) -> Vec<OutlineNode> {
         build_tree_by_containment(extract_rule_symbols(root, source, self.rules), source)
     }
-}
-
-macro_rules! rule_outline {
-    ($name:ident, [$($rule:expr),+ $(,)?]) => {
-        pub(crate) static $name: RuleOutline = RuleOutline::new(&[$($rule),+]);
-    };
 }
 
 macro_rules! rule_outline_behavior {
@@ -281,165 +290,21 @@ rule_outline_behavior!(
     ]
 );
 
-rule_outline!(
-    KOTLIN_RULE_OUTLINE,
-    [
-        OutlineRule {
-            node_kind: "class_declaration",
-            symbol_kind: OutlineKind::Class,
-            name: OutlineName::Field("name")
-        },
-        OutlineRule {
-            node_kind: "function_declaration",
-            symbol_kind: OutlineKind::Function,
-            name: OutlineName::Field("name")
-        },
-    ]
-);
-rule_outline!(
-    DART_RULE_OUTLINE,
-    [
-        OutlineRule {
-            node_kind: "class_declaration",
-            symbol_kind: OutlineKind::Class,
-            name: OutlineName::Field("name")
-        },
-        OutlineRule {
-            node_kind: "function_signature",
-            symbol_kind: OutlineKind::Function,
-            name: OutlineName::DescendantKind("identifier")
-        },
-    ]
-);
-rule_outline!(
-    VHDL_RULE_OUTLINE,
-    [OutlineRule {
-        node_kind: "entity_declaration",
-        symbol_kind: OutlineKind::Class,
-        name: OutlineName::Field("entity")
-    },]
-);
-rule_outline!(
-    PROTOBUF_RULE_OUTLINE,
-    [
-        OutlineRule {
-            node_kind: "message",
-            symbol_kind: OutlineKind::Struct,
-            name: OutlineName::DescendantKind("message_name")
-        },
-        OutlineRule {
-            node_kind: "enum",
-            symbol_kind: OutlineKind::Enum,
-            name: OutlineName::DescendantKind("enum_name")
-        },
-        OutlineRule {
-            node_kind: "service",
-            symbol_kind: OutlineKind::Interface,
-            name: OutlineName::DescendantKind("service_name")
-        },
-        OutlineRule {
-            node_kind: "rpc",
-            symbol_kind: OutlineKind::Method,
-            name: OutlineName::DescendantKind("rpc_name")
-        },
-    ]
-);
-rule_outline!(
-    PKL_RULE_OUTLINE,
-    [
-        OutlineRule {
-            node_kind: "clazz",
-            symbol_kind: OutlineKind::Class,
-            name: OutlineName::DescendantKind("identifier")
-        },
-        OutlineRule {
-            node_kind: "classMethod",
-            symbol_kind: OutlineKind::Method,
-            name: OutlineName::DescendantKind("identifier")
-        },
-        OutlineRule {
-            node_kind: "typeAlias",
-            symbol_kind: OutlineKind::Struct,
-            name: OutlineName::DescendantKind("identifier")
-        },
-    ]
-);
-rule_outline!(
-    WIT_RULE_OUTLINE,
-    [OutlineRule {
-        node_kind: "interface_item",
-        symbol_kind: OutlineKind::Interface,
-        name: OutlineName::Field("name")
-    },]
-);
-rule_outline!(
-    NIM_RULE_OUTLINE,
-    [
-        OutlineRule {
-            node_kind: "proc_declaration",
-            symbol_kind: OutlineKind::Function,
-            name: OutlineName::Field("name")
-        },
-        OutlineRule {
-            node_kind: "method_declaration",
-            symbol_kind: OutlineKind::Method,
-            name: OutlineName::Field("name")
-        },
-    ]
-);
-rule_outline!(
-    WGSL_RULE_OUTLINE,
-    [OutlineRule {
-        node_kind: "function_declaration",
-        symbol_kind: OutlineKind::Function,
-        name: OutlineName::Field("name")
-    },]
-);
-rule_outline!(
-    V_RULE_OUTLINE,
-    [
-        OutlineRule {
-            node_kind: "function_declaration",
-            symbol_kind: OutlineKind::Function,
-            name: OutlineName::Field("name")
-        },
-        OutlineRule {
-            node_kind: "interface_declaration",
-            symbol_kind: OutlineKind::Interface,
-            name: OutlineName::Field("name")
-        },
-    ]
-);
-rule_outline!(
-    PONY_RULE_OUTLINE,
-    [
-        OutlineRule {
-            node_kind: "class",
-            symbol_kind: OutlineKind::Class,
-            name: OutlineName::DescendantKind("identifier")
-        },
-        OutlineRule {
-            node_kind: "interface",
-            symbol_kind: OutlineKind::Interface,
-            name: OutlineName::DescendantKind("identifier")
-        },
-        OutlineRule {
-            node_kind: "method",
-            symbol_kind: OutlineKind::Method,
-            name: OutlineName::DescendantKind("identifier")
-        },
-    ]
-);
-
 fn extract_rule_symbols(root: Node, source: &str, rules: &[OutlineRule]) -> Vec<FlatSymbol> {
     let mut symbols = Vec::new();
     walk_and_collect(root, source, &mut symbols, &|node, source, symbols| {
         for rule in rules.iter().filter(|rule| rule.node_kind == node.kind()) {
-            let Some(name_node) = outline_name_node(node, rule.name) else {
+            let Some(name_node) = outline_name_node(node, rule.name, source) else {
                 continue;
             };
-            let Some(name) = node_name(&name_node, source).map(str::trim) else {
+            let Some(name) = node_name(&name_node, source) else {
                 continue;
+            };
+            let name = if rule.name == OutlineName::Line {
+                let line = name.lines().next().unwrap_or("");
+                line.trim_end().trim_end_matches('{').trim()
+            } else {
+                name.trim()
             };
             if !name.is_empty() {
                 symbols.push(flat_sym(rule.symbol_kind, name, &node));
@@ -450,12 +315,56 @@ fn extract_rule_symbols(root: Node, source: &str, rules: &[OutlineRule]) -> Vec<
     symbols
 }
 
-fn outline_name_node(node: Node<'_>, name: OutlineName) -> Option<Node<'_>> {
+fn outline_name_node<'tree>(
+    node: Node<'tree>,
+    name: OutlineName,
+    source: &str,
+) -> Option<Node<'tree>> {
     match name {
         OutlineName::Field(field) => node.child_by_field_name(field),
         OutlineName::DescendantKind(node_kind) => descendant_of_kind(node, node_kind),
+        OutlineName::Child(node_kind) => {
+            let mut cursor = node.walk();
+            let child = node
+                .children(&mut cursor)
+                .find(|child| child.kind() == node_kind);
+            child
+        }
+        OutlineName::FirstNamed => node.named_child(0),
+        OutlineName::Path(steps) => steps
+            .iter()
+            .try_fold(node, |node, step| outline_name_node(node, *step, source)),
+        OutlineName::Line => Some(node),
+        OutlineName::Form(heads) => {
+            let mut cursor = node.walk();
+            let mut forms = node
+                .named_children(&mut cursor)
+                .filter(|child| !child.is_extra());
+            let head = forms.next()?.utf8_text(source.as_bytes()).ok()?;
+            if !heads.contains(&head) {
+                return None;
+            }
+            let target = forms.next()?;
+            let mut inner = target.walk();
+            let first = target
+                .named_children(&mut inner)
+                .find(|child| !child.is_extra());
+            Some(first.unwrap_or(target))
+        }
     }
 }
+
+/// Placeholder extractor for a language whose outline is not written yet.
+#[allow(dead_code)]
+fn no_symbols(_root: Node<'_>, _source: &str) -> Vec<FlatSymbol> {
+    Vec::new()
+}
+
+mod functional;
+mod markup;
+mod scripting;
+mod systems;
+pub(crate) use {functional::*, markup::*, scripting::*, systems::*};
 
 fn descendant_of_kind<'tree>(node: Node<'tree>, node_kind: &str) -> Option<Node<'tree>> {
     if node.kind() == node_kind {
@@ -1742,7 +1651,7 @@ fn vue_element_tag_name(node: Node, source: &str) -> Option<String> {
 }
 
 #[cfg(test)]
-mod tests {
+pub(super) mod tests {
     use super::*;
 
     #[test]
@@ -2081,4 +1990,97 @@ mod tests {
             [("# Title".to_owned(), 0, 0), ("## Usage".to_owned(), 4, 0)]
         );
     }
+
+    /// Outline of `source` as indented `Kind label` lines, for table tests.
+    pub(super) fn outline_text(language: LanguageId, source: &str) -> String {
+        let definition = crate::syntax::registry::language(language);
+        let mut parser = tree_sitter::Parser::new();
+        parser
+            .set_language(&(definition.parser.as_ref().expect("parser").grammar)())
+            .unwrap();
+        let tree = parser.parse(source, None).unwrap();
+        let outline = extract_outline(&tree, source, language, 1);
+        fn walk(nodes: &[OutlineNode], depth: usize, out: &mut String) {
+            for node in nodes {
+                let text = node.label.as_ref().map_or(&node.name, |label| &label.text);
+                out.push_str(&format!("{}{:?} {}\n", "  ".repeat(depth), node.kind, text));
+                walk(&node.children, depth + 1, out);
+            }
+        }
+        let mut out = String::new();
+        walk(&outline.roots, 0, &mut out);
+        out
+    }
+
+    // TEMP-HARNESS-BEGIN
+    #[test]
+    #[ignore]
+    fn dump_outline_samples() {
+        let dir = std::env::var("OUTLINE_SAMPLES").unwrap();
+        for language in LanguageId::all() {
+            let name = format!("{language:?}");
+            let Ok(source) = std::fs::read_to_string(format!("{dir}/{name}.sample")) else {
+                continue;
+            };
+            let Some(def) = crate::syntax::registry::language(language).parser.as_ref() else {
+                continue;
+            };
+            let mut parser = tree_sitter::Parser::new();
+            parser.set_language(&(def.grammar)()).unwrap();
+            let tree = parser.parse(&source, None).unwrap();
+            let mut out = String::new();
+            let outline = extract_outline(&tree, &source, language, 1);
+            fn walk(nodes: &[OutlineNode], depth: usize, out: &mut String) {
+                for n in nodes {
+                    out.push_str(&format!(
+                        "{}{:?} | {} | {:?}\n",
+                        "  ".repeat(depth),
+                        n.kind,
+                        n.name,
+                        n.label.as_ref().map(|l| l.text.as_str())
+                    ));
+                    walk(&n.children, depth + 1, out);
+                }
+            }
+            out.push_str("--- outline\n");
+            walk(&outline.roots, 0, &mut out);
+            out.push_str("--- tree\n");
+            fn tree_walk(
+                node: Node,
+                field: Option<&str>,
+                depth: usize,
+                src: &str,
+                out: &mut String,
+            ) {
+                if depth > 7 {
+                    return;
+                }
+                let text = node.utf8_text(src.as_bytes()).unwrap_or("");
+                let first = text.lines().next().unwrap_or("");
+                let short: String = first.chars().take(40).collect();
+                out.push_str(&format!(
+                    "{}{}{} `{}`\n",
+                    "  ".repeat(depth),
+                    field.map(|f| format!("{f}: ")).unwrap_or_default(),
+                    node.kind(),
+                    short
+                ));
+                let mut cursor = node.walk();
+                if cursor.goto_first_child() {
+                    loop {
+                        let child = cursor.node();
+                        if child.is_named() {
+                            tree_walk(child, cursor.field_name(), depth + 1, src, out);
+                        }
+                        if !cursor.goto_next_sibling() {
+                            break;
+                        }
+                    }
+                }
+            }
+            tree_walk(tree.root_node(), None, 0, &source, &mut out);
+            std::fs::write(format!("{dir}/{name}.out"), out).unwrap();
+        }
+    }
+    // TEMP-HARNESS-END
 }

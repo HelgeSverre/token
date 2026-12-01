@@ -18,13 +18,20 @@ use super::selection::{
     STYLESHEET_SELECTION, XML_SELECTION, YAML_SELECTION,
 };
 use crate::outline::extract::{
-    OutlineBehavior, APPLESCRIPT_OUTLINE, BLADE_OUTLINE, COMPONENT_OUTLINE, CPP_OUTLINE,
-    CSHARP_OUTLINE, C_OUTLINE, DART_RULE_OUTLINE, ELIXIR_OUTLINE, GLEAM_OUTLINE, GO_OUTLINE,
-    HTML_OUTLINE, JAVASCRIPT_OUTLINE, JAVA_OUTLINE, KOTLIN_RULE_OUTLINE, LUA_OUTLINE,
-    MARKDOWN_OUTLINE, NIM_RULE_OUTLINE, NO_OUTLINE, PHP_OUTLINE, PKL_RULE_OUTLINE,
-    PONY_RULE_OUTLINE, PROTOBUF_RULE_OUTLINE, PYTHON_OUTLINE, RUBY_OUTLINE, RUST_OUTLINE,
-    R_OUTLINE, SEMA_OUTLINE, SOLIDITY_OUTLINE, SWIFT_OUTLINE, VHDL_RULE_OUTLINE, V_RULE_OUTLINE,
-    WGSL_RULE_OUTLINE, WIT_RULE_OUTLINE, YAML_OUTLINE,
+    OutlineBehavior, ADA_OUTLINE, APPLESCRIPT_OUTLINE, ASSEMBLY_OUTLINE, ASTRO_OUTLINE,
+    AWK_OUTLINE, BASH_OUTLINE, BLADE_OUTLINE, CLOJURE_OUTLINE, CMAKE_OUTLINE, COMMON_LISP_OUTLINE,
+    COMPONENT_OUTLINE, CPP_OUTLINE, CSHARP_OUTLINE, CSS_OUTLINE, CUE_OUTLINE, C_OUTLINE,
+    DART_OUTLINE, DHALL_OUTLINE, DOCKERFILE_OUTLINE, D_OUTLINE, ELIXIR_OUTLINE, ERLANG_OUTLINE,
+    FENNEL_OUTLINE, FISH_OUTLINE, FORTH_OUTLINE, GLEAM_OUTLINE, GLSL_OUTLINE, GO_OUTLINE,
+    GRAPHQL_OUTLINE, HASKELL_OUTLINE, HCL_OUTLINE, HTML_OUTLINE, HURL_OUTLINE, INI_OUTLINE,
+    JANET_OUTLINE, JAVASCRIPT_OUTLINE, JAVA_OUTLINE, JSON_OUTLINE, JULIA_OUTLINE, JUST_OUTLINE,
+    KDL_OUTLINE, KOTLIN_OUTLINE, LUA_OUTLINE, MAKE_OUTLINE, MARKDOWN_OUTLINE, NIM_OUTLINE,
+    NIX_OUTLINE, NO_OUTLINE, NUSHELL_OUTLINE, OBJECTIVE_C_OUTLINE, OCAML_INTERFACE_OUTLINE,
+    OCAML_OUTLINE, ODIN_OUTLINE, PEST_OUTLINE, PHP_OUTLINE, PKL_OUTLINE, PONY_OUTLINE,
+    PROTOBUF_OUTLINE, PYTHON_OUTLINE, ROC_OUTLINE, RUBY_OUTLINE, RUST_OUTLINE, R_OUTLINE,
+    SCHEME_OUTLINE, SCSS_OUTLINE, SEMA_OUTLINE, SOLIDITY_OUTLINE, SQL_OUTLINE, STANDARD_ML_OUTLINE,
+    SWIFT_OUTLINE, TCL_OUTLINE, TERA_OUTLINE, TOML_OUTLINE, TYPST_OUTLINE, VHDL_OUTLINE, V_OUTLINE,
+    WGSL_OUTLINE, WIT_OUTLINE, XML_OUTLINE, YAML_OUTLINE, ZIG_OUTLINE,
 };
 
 pub(crate) type GrammarFactory = fn() -> Language;
@@ -235,7 +242,7 @@ language!(
     tree_sitter_css::LANGUAGE.into(),
     static_query!(p::CSS_HIGHLIGHTS),
     STYLESHEET_SELECTION,
-    NO_OUTLINE,
+    CSS_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -305,7 +312,7 @@ language!(
     tree_sitter_json::LANGUAGE.into(),
     static_query!(p::JSON_HIGHLIGHTS),
     CODE_SELECTION,
-    NO_OUTLINE,
+    JSON_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -319,7 +326,7 @@ language!(
     tree_sitter_toml_ng::LANGUAGE.into(),
     static_query!(p::TOML_HIGHLIGHTS),
     CODE_SELECTION,
-    NO_OUTLINE,
+    TOML_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -417,7 +424,7 @@ language!(
     tree_sitter_bash::LANGUAGE.into(),
     static_query!(p::BASH_HIGHLIGHTS),
     CODE_SELECTION,
-    NO_OUTLINE,
+    BASH_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -431,7 +438,7 @@ language!(
     tree_sitter_racket::LANGUAGE.into(),
     static_query!(p::SCHEME_HIGHLIGHTS),
     CODE_SELECTION,
-    NO_OUTLINE,
+    SCHEME_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -445,7 +452,7 @@ language!(
     tree_sitter_ini::LANGUAGE.into(),
     static_query!(p::INI_HIGHLIGHTS),
     INI_SELECTION,
-    NO_OUTLINE,
+    INI_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -459,7 +466,7 @@ language!(
     tree_sitter_xml::LANGUAGE_XML.into(),
     static_query!(p::XML_HIGHLIGHTS),
     XML_SELECTION,
-    NO_OUTLINE,
+    XML_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -529,7 +536,7 @@ language!(
     tree_sitter_just::LANGUAGE.into(),
     static_query!(p::JUST_HIGHLIGHTS),
     CODE_SELECTION,
-    NO_OUTLINE,
+    JUST_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -669,7 +676,7 @@ language!(
     tree_sitter_kotlin_ng::LANGUAGE.into(),
     static_query!(p::KOTLIN_HIGHLIGHTS),
     CODE_SELECTION,
-    &KOTLIN_RULE_OUTLINE,
+    KOTLIN_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -683,7 +690,7 @@ language!(
     tree_sitter_dart::LANGUAGE.into(),
     static_query!(p::DART_HIGHLIGHTS),
     CODE_SELECTION,
-    &DART_RULE_OUTLINE,
+    DART_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -697,7 +704,7 @@ language!(
     tree_sitter_julia::LANGUAGE.into(),
     static_query!(p::JULIA_HIGHLIGHTS),
     CODE_SELECTION,
-    NO_OUTLINE,
+    JULIA_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -711,7 +718,7 @@ language!(
     tree_sitter_haskell::LANGUAGE.into(),
     static_query!(p::HASKELL_HIGHLIGHTS),
     CODE_SELECTION,
-    NO_OUTLINE,
+    HASKELL_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -725,7 +732,7 @@ language!(
     tree_sitter_ocaml::LANGUAGE_OCAML.into(),
     static_query!(p::OCAML_HIGHLIGHTS),
     CODE_SELECTION,
-    NO_OUTLINE,
+    OCAML_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -739,7 +746,7 @@ language!(
     tree_sitter_ocaml::LANGUAGE_OCAML_INTERFACE.into(),
     static_query!(p::OCAML_INTERFACE_HIGHLIGHTS),
     CODE_SELECTION,
-    NO_OUTLINE,
+    OCAML_INTERFACE_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -753,7 +760,7 @@ language!(
     tree_sitter_d::LANGUAGE.into(),
     static_query!(p::D_HIGHLIGHTS),
     CODE_SELECTION,
-    NO_OUTLINE,
+    D_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -767,7 +774,7 @@ language!(
     tree_sitter_objc::LANGUAGE.into(),
     static_query!(p::OBJC_HIGHLIGHTS),
     CODE_SELECTION,
-    NO_OUTLINE,
+    OBJECTIVE_C_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -781,7 +788,7 @@ language!(
     tree_sitter_vhdl::LANGUAGE.into(),
     static_query!(p::VHDL_HIGHLIGHTS),
     CODE_SELECTION,
-    &VHDL_RULE_OUTLINE,
+    VHDL_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -795,7 +802,7 @@ language!(
     tree_sitter_odin::LANGUAGE.into(),
     static_query!(p::ODIN_HIGHLIGHTS),
     CODE_SELECTION,
-    NO_OUTLINE,
+    ODIN_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -809,7 +816,7 @@ language!(
     tree_sitter_fish::language(),
     static_query!(p::FISH_HIGHLIGHTS),
     CODE_SELECTION,
-    NO_OUTLINE,
+    FISH_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -823,7 +830,7 @@ language!(
     tree_sitter_asm::LANGUAGE.into(),
     static_query!(p::ASM_HIGHLIGHTS),
     CODE_SELECTION,
-    NO_OUTLINE,
+    ASSEMBLY_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -837,7 +844,7 @@ language!(
     tree_sitter_scss::language(),
     static_query!(p::SCSS_HIGHLIGHTS),
     STYLESHEET_SELECTION,
-    NO_OUTLINE,
+    SCSS_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -851,7 +858,7 @@ language!(
     tree_sitter_cmake::LANGUAGE.into(),
     static_query!(p::CMAKE_HIGHLIGHTS),
     CODE_SELECTION,
-    NO_OUTLINE,
+    CMAKE_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -865,7 +872,7 @@ language!(
     tree_sitter_make::LANGUAGE.into(),
     static_query!(p::MAKE_HIGHLIGHTS),
     CODE_SELECTION,
-    NO_OUTLINE,
+    MAKE_OUTLINE,
     MAKE_INJECTIONS
 );
 language!(
@@ -879,7 +886,7 @@ language!(
     tree_sitter_commonlisp::LANGUAGE_COMMONLISP.into(),
     static_query!(p::COMMONLISP_HIGHLIGHTS),
     CODE_SELECTION,
-    NO_OUTLINE,
+    COMMON_LISP_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -893,7 +900,7 @@ language!(
     tree_sitter_zig::LANGUAGE.into(),
     static_query!(p::ZIG_HIGHLIGHTS),
     CODE_SELECTION,
-    NO_OUTLINE,
+    ZIG_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -907,7 +914,7 @@ language!(
     tree_sitter_glsl::LANGUAGE_GLSL.into(),
     static_query!(p::GLSL_HIGHLIGHTS),
     CODE_SELECTION,
-    NO_OUTLINE,
+    GLSL_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -921,7 +928,7 @@ language!(
     tree_sitter_graphql::LANGUAGE.into(),
     static_query!(p::GRAPHQL_HIGHLIGHTS),
     CODE_SELECTION,
-    NO_OUTLINE,
+    GRAPHQL_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -935,7 +942,7 @@ language!(
     tree_sitter_hcl::LANGUAGE.into(),
     static_query!(p::HCL_HIGHLIGHTS),
     CODE_SELECTION,
-    NO_OUTLINE,
+    HCL_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -949,7 +956,7 @@ language!(
     tree_sitter_nix::LANGUAGE.into(),
     static_query!(p::NIX_HIGHLIGHTS),
     CODE_SELECTION,
-    NO_OUTLINE,
+    NIX_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -963,7 +970,7 @@ language!(
     tree_sitter_ada::LANGUAGE.into(),
     static_query!(p::ADA_HIGHLIGHTS),
     CODE_SELECTION,
-    NO_OUTLINE,
+    ADA_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -977,7 +984,7 @@ language!(
     tree_sitter_erlang::LANGUAGE.into(),
     static_query!(p::ERLANG_HIGHLIGHTS),
     CODE_SELECTION,
-    NO_OUTLINE,
+    ERLANG_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -991,7 +998,7 @@ language!(
     tree_sitter_clojure::LANGUAGE.into(),
     static_query!(p::CLOJURE_HIGHLIGHTS),
     CODE_SELECTION,
-    NO_OUTLINE,
+    CLOJURE_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -1005,7 +1012,7 @@ language!(
     tree_sitter_nu::LANGUAGE.into(),
     static_query!(p::NU_HIGHLIGHTS),
     CODE_SELECTION,
-    NO_OUTLINE,
+    NUSHELL_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -1033,7 +1040,7 @@ language!(
     tree_sitter_tcl::LANGUAGE.into(),
     static_query!(p::TCL_HIGHLIGHTS),
     CODE_SELECTION,
-    NO_OUTLINE,
+    TCL_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -1047,7 +1054,7 @@ language!(
     tree_sitter_roc::LANGUAGE.into(),
     static_query!(p::ROC_HIGHLIGHTS),
     CODE_SELECTION,
-    NO_OUTLINE,
+    ROC_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -1061,7 +1068,7 @@ language!(
     tree_sitter_janet::language(),
     static_query!(p::JANET_HIGHLIGHTS),
     CODE_SELECTION,
-    NO_OUTLINE,
+    JANET_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -1075,7 +1082,7 @@ language!(
     tree_sitter_forth::LANGUAGE.into(),
     static_query!(p::FORTH_HIGHLIGHTS),
     CODE_SELECTION,
-    NO_OUTLINE,
+    FORTH_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -1089,7 +1096,7 @@ language!(
     tree_sitter_proto::LANGUAGE.into(),
     static_query!(p::PROTO_HIGHLIGHTS),
     CODE_SELECTION,
-    &PROTOBUF_RULE_OUTLINE,
+    PROTOBUF_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -1103,7 +1110,7 @@ language!(
     tree_sitter_dhall::LANGUAGE.into(),
     static_query!(p::DHALL_HIGHLIGHTS),
     CODE_SELECTION,
-    NO_OUTLINE,
+    DHALL_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -1117,7 +1124,7 @@ language!(
     tree_sitter_pkl::LANGUAGE.into(),
     static_query!(p::PKL_HIGHLIGHTS),
     CODE_SELECTION,
-    &PKL_RULE_OUTLINE,
+    PKL_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -1131,7 +1138,7 @@ language!(
     tree_sitter_hurl::LANGUAGE.into(),
     static_query!(p::HURL_HIGHLIGHTS),
     CODE_SELECTION,
-    NO_OUTLINE,
+    HURL_OUTLINE,
     HURL_INJECTIONS
 );
 language!(
@@ -1145,7 +1152,7 @@ language!(
     tree_sitter_wit::LANGUAGE.into(),
     static_query!(p::WIT_HIGHLIGHTS),
     CODE_SELECTION,
-    &WIT_RULE_OUTLINE,
+    WIT_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -1159,7 +1166,7 @@ language!(
     tree_sitter_sml::LANGUAGE.into(),
     static_query!(p::SML_HIGHLIGHTS),
     CODE_SELECTION,
-    NO_OUTLINE,
+    STANDARD_ML_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -1173,7 +1180,7 @@ language!(
     tree_sitter_nim::language(),
     static_query!(p::NIM_HIGHLIGHTS),
     CODE_SELECTION,
-    &NIM_RULE_OUTLINE,
+    NIM_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -1187,7 +1194,7 @@ language!(
     tree_sitter_astro_next::LANGUAGE.into(),
     static_query!(p::ASTRO_HIGHLIGHTS),
     HTML_SELECTION,
-    NO_OUTLINE,
+    ASTRO_OUTLINE,
     ASTRO_INJECTIONS
 );
 language!(
@@ -1201,7 +1208,7 @@ language!(
     arborium_awk::language().into(),
     static_query!(p::AWK_HIGHLIGHTS),
     CODE_SELECTION,
-    NO_OUTLINE,
+    AWK_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -1215,7 +1222,7 @@ language!(
     arborium_kdl::language().into(),
     static_query!(p::KDL_HIGHLIGHTS),
     CODE_SELECTION,
-    NO_OUTLINE,
+    KDL_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -1229,7 +1236,7 @@ language!(
     tree_sitter_tera::LANGUAGE.into(),
     static_query!(p::TERA_HIGHLIGHTS),
     CODE_SELECTION,
-    NO_OUTLINE,
+    TERA_OUTLINE,
     TERA_INJECTIONS
 );
 language!(
@@ -1243,7 +1250,7 @@ language!(
     codebook_tree_sitter_typst::LANGUAGE.into(),
     static_query!(p::TYPST_HIGHLIGHTS),
     CODE_SELECTION,
-    NO_OUTLINE,
+    TYPST_OUTLINE,
     TYPST_INJECTIONS
 );
 language!(
@@ -1257,7 +1264,7 @@ language!(
     tree_sitter_containerfile::LANGUAGE.into(),
     static_query!(p::DOCKERFILE_HIGHLIGHTS),
     CODE_SELECTION,
-    NO_OUTLINE,
+    DOCKERFILE_OUTLINE,
     DOCKER_INJECTIONS
 );
 language!(
@@ -1271,7 +1278,7 @@ language!(
     tree_sitter_wgsl_bevy::LANGUAGE.into(),
     static_query!(p::WGSL_HIGHLIGHTS),
     CODE_SELECTION,
-    &WGSL_RULE_OUTLINE,
+    WGSL_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -1285,7 +1292,7 @@ language!(
     tree_sitter_sequel::LANGUAGE.into(),
     static_query!(p::SQL_HIGHLIGHTS),
     CODE_SELECTION,
-    NO_OUTLINE,
+    SQL_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -1299,7 +1306,7 @@ language!(
     tree_sitter_v::LANGUAGE.into(),
     static_query!(p::V_HIGHLIGHTS),
     CODE_SELECTION,
-    &V_RULE_OUTLINE,
+    V_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -1313,7 +1320,7 @@ language!(
     crate::syntax::compat::cue_language(),
     static_query!(p::CUE_HIGHLIGHTS),
     CODE_SELECTION,
-    NO_OUTLINE,
+    CUE_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -1327,7 +1334,7 @@ language!(
     crate::syntax::compat::fennel_language(),
     static_query!(p::FENNEL_HIGHLIGHTS),
     CODE_SELECTION,
-    NO_OUTLINE,
+    FENNEL_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -1341,7 +1348,7 @@ language!(
     crate::syntax::compat::pest_language(),
     static_query!(p::PEST_HIGHLIGHTS),
     CODE_SELECTION,
-    NO_OUTLINE,
+    PEST_OUTLINE,
     NO_INJECTIONS
 );
 language!(
@@ -1355,7 +1362,7 @@ language!(
     crate::syntax::compat::pony_language(),
     static_query!(p::PONY_HIGHLIGHTS),
     CODE_SELECTION,
-    &PONY_RULE_OUTLINE,
+    PONY_OUTLINE,
     NO_INJECTIONS
 );
 
