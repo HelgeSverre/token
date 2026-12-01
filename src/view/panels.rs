@@ -632,9 +632,9 @@ pub fn render_outline_panel(
 
             if node.is_collapsible() {
                 let indicator = if ctx.outline_panel.is_collapsed(node) {
-                    "+"
+                    "▸"
                 } else {
-                    "-"
+                    "▾"
                 };
                 let icon_color = if is_selected {
                     ctx.selection_fg

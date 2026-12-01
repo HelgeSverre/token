@@ -71,7 +71,51 @@ fn reveal_outline_selection(model: &mut AppModel) {
     }
 }
 
-/// Handle outline panel messages
+/// Flattened visible row of the innermost symbol whose range contains `line`.
+/// A collapsed ancestor stands in for the symbols hidden inside it.
+fn row_containing_line(
+    nodes: &[OutlineNode],
+    panel: &crate::model::OutlinePanelState,
+    line: usize,
+) -> Option<usize> {
+    let mut index = 0;
+    for node in nodes {
+        let expanded = node.is_collapsible() && !panel.is_collapsed(node);
+        if (node.range.start_line..=node.range.end_line).contains(&line) {
+            let inner = expanded
+                .then(|| row_containing_line(&node.children, panel, line))
+                .flatten();
+            return Some(index + inner.map_or(0, |inner| inner + 1));
+        }
+        index += 1;
+        if expanded {
+            index += count_visible_items(&node.children, panel);
+        }
+    }
+    None
+}
+
+/// While the Outline panel is open but does not own the keyboard, its
+/// selection follows the editor caret and stays scrolled into view. Keyboard
+/// navigation inside the panel is left alone.
+pub(super) fn follow_caret(model: &mut AppModel) -> Option<Cmd> {
+    let position = model
+        .dock_layout
+        .active_panel_position(crate::panel::PanelId::OUTLINE)?;
+    if model.ui.focus == crate::model::FocusTarget::Dock(position) {
+        return None;
+    }
+    let line = model.editor_area.focused_editor()?.active_cursor().line;
+    let outline = model.editor_area.focused_document()?.outline.as_ref()?;
+    let row = row_containing_line(&outline.roots, &model.outline_panel, line);
+    if model.outline_panel.selected_index == row {
+        return None;
+    }
+    model.outline_panel.selected_index = row;
+    reveal_outline_selection(model);
+    Some(Cmd::redraw_panel(crate::panel::PanelId::OUTLINE))
+}
+
 /// Schedule an outline extraction for the focused document when the outline
 /// panel is open and its cached outline is missing or stale. Returns `None`
 /// when nothing needs doing.
@@ -373,6 +417,89 @@ mod refresh_tests {
                 })
                 .collect(),
         });
+    }
+
+    fn node(kind: OutlineKind, name: &str, lines: (usize, usize)) -> OutlineNode {
+        OutlineNode {
+            kind,
+            name: name.to_owned(),
+            range: OutlineRange {
+                start_line: lines.0,
+                start_col: 0,
+                end_line: lines.1,
+                end_col: 1,
+            },
+            children: Vec::new(),
+        }
+    }
+
+    /// `impl A { fn f; fn g }` on lines 0-10 and `fn b` on lines 12-14.
+    fn model_with_nested_outline() -> AppModel {
+        let mut model = model_with_open_outline_panel();
+        model.document_mut().buffer = "line\n".repeat(20).into();
+        let revision = model.document().revision;
+        let mut parent = node(OutlineKind::Impl, "A", (0, 10));
+        parent.children = vec![
+            node(OutlineKind::Method, "f", (2, 4)),
+            node(OutlineKind::Method, "g", (6, 8)),
+        ];
+        model.document_mut().outline = Some(OutlineData {
+            revision,
+            roots: vec![parent, node(OutlineKind::Function, "b", (12, 14))],
+        });
+        model
+    }
+
+    fn move_caret(model: &mut AppModel, line: usize) -> Option<Cmd> {
+        crate::update::update(
+            model,
+            crate::messages::Msg::Editor(crate::messages::EditorMsg::SetCursorPosition {
+                line,
+                column: 0,
+            }),
+        )
+    }
+
+    #[test]
+    fn selection_follows_the_caret_to_the_innermost_visible_symbol() {
+        let mut model = model_with_nested_outline();
+        move_caret(&mut model, 7);
+        assert_eq!(model.outline_panel.selected_index, Some(2), "method g");
+        move_caret(&mut model, 9);
+        assert_eq!(model.outline_panel.selected_index, Some(0), "impl A itself");
+        move_caret(&mut model, 13);
+        assert_eq!(model.outline_panel.selected_index, Some(3), "fn b");
+        move_caret(&mut model, 11);
+        assert_eq!(model.outline_panel.selected_index, None, "between symbols");
+
+        // A collapsed parent stands in for its hidden children, and the rows
+        // after it move up accordingly.
+        let parent = model.document().outline.as_ref().unwrap().roots[0].clone();
+        model.outline_panel.toggle_collapsed(&parent);
+        move_caret(&mut model, 7);
+        assert_eq!(model.outline_panel.selected_index, Some(0));
+        move_caret(&mut model, 13);
+        assert_eq!(model.outline_panel.selected_index, Some(1));
+    }
+
+    #[test]
+    fn caret_following_scrolls_the_symbol_into_view_and_leaves_a_focused_outline_alone() {
+        let mut model = model_with_open_outline_panel();
+        model.document_mut().buffer = "line\n".repeat(200).into();
+        populate_outline(&mut model, 200);
+        move_caret(&mut model, 150);
+        assert_eq!(model.outline_panel.selected_index, Some(150));
+        let visible = outline_visible_capacity(&model);
+        let scroll = model.outline_panel.scroll_offset;
+        assert!((scroll..scroll + visible).contains(&150));
+
+        // Keyboard navigation inside the panel owns the selection.
+        model.ui.focus_dock(crate::panel::DockPosition::Right);
+        crate::update::update(
+            &mut model,
+            crate::messages::Msg::Outline(OutlineMsg::SelectPrevious),
+        );
+        assert_eq!(model.outline_panel.selected_index, Some(149));
     }
 
     #[test]

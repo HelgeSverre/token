@@ -63,10 +63,14 @@ unchanged.
 - Replace the debug F2 performance overlay with a Performance panel (debug
   builds only). It opens docked on the right and can float inside the window,
   be dragged and resized, closed, reopened, and returned to its dock slot, and
-  the layout is restored with the session. Its scrollable body shows frame and
-  stage history with latest and mean timings, an untracked remainder, a stage
-  composition bar, and glyph-cache statistics. Floating panels stay above
-  cursor-line redraws.
+  the layout is restored with the session. Its compact body shows one summary
+  line (latest, mean and p95 frame time), then one row per render stage with
+  its history, latest and mean time, and the glyph-cache rate. Floating panels
+  stay above cursor-line redraws.
+
+- Make the Outline panel follow the caret: the symbol containing the caret is
+  selected and scrolled into view while the panel does not have keyboard
+  focus. Collapsible symbols use the same ▸/▾ markers as the other panels.
 
 - Fix docks overflowing the status bar and window in short or narrow windows.
   A dock now gives up space once the editor is fully collapsed, and a bottom dock
