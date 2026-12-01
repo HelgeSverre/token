@@ -63,7 +63,10 @@ pub struct WebviewManager {
     /// under the configuration directory. Without it WebView2 creates
     /// `token.exe.WebView2` next to the executable, which escapes portable
     /// mode and fails when the install location is read-only.
-    web_context: wry::WebContext,
+    ///
+    /// Created with the first webview, not with the manager: on Linux a
+    /// context needs GTK to be initialized, which headless runs never do.
+    web_context: Option<wry::WebContext>,
 }
 
 impl WebviewManager {
@@ -84,9 +87,7 @@ impl WebviewManager {
             navigation_tx,
             navigation_rx,
             generation: 0,
-            web_context: wry::WebContext::new(
-                token::config_paths::config_dir().map(|dir| dir.join("webview")),
-            ),
+            web_context: None,
         }
     }
 
@@ -263,8 +264,11 @@ impl WebviewManager {
         let new_window_state = Arc::clone(&self.protocol_state);
         let new_window_tx = self.navigation_tx.clone();
         let new_window_wake = self.wake.clone();
+        let web_context = self.web_context.get_or_insert_with(|| {
+            wry::WebContext::new(token::config_paths::config_dir().map(|dir| dir.join("webview")))
+        });
         let result =
-            WebViewBuilder::new_with_web_context(&mut self.web_context)
+            WebViewBuilder::new_with_web_context(web_context)
                 .with_asynchronous_custom_protocol(
                     "token".to_string(),
                     move |_webview_id, request, responder| {
