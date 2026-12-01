@@ -4,7 +4,7 @@ All notable changes to Token are documented in this file.
 
 ---
 
-## Unreleased
+## v0.7.0 - 2026-12-01
 
 ### Removed
 

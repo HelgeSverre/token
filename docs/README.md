@@ -62,10 +62,9 @@ and the Settings HTML prototype were archived on 2026-12-01 in
 [archived/ui-component-reference/](archived/ui-component-reference/README.md).
 They describe the September 2026 codebase, before the Settings page and the
 completion and AI interface were removed. The maintained reference for shipped
-UI is the [native gallery](dev/ui-gallery.md). The 0.7.0 release checklist is
-archived at
-[archived/release-0.7.0-readiness.md](archived/release-0.7.0-readiness.md);
-0.7.0 was never tagged.
+UI is the [native gallery](dev/ui-gallery.md). The checklist written for an earlier,
+unpublished 0.7.0 candidate is archived at
+[archived/release-0.7.0-readiness.md](archived/release-0.7.0-readiness.md).
 
 ## Feature Design Documents
 
