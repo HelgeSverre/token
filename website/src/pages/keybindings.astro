@@ -1,6 +1,6 @@
 ---
 import SiteLayout from '../layouts/SiteLayout.astro';
-import { keybindings } from '../data/keybindings';
+import { conditions, keybindings, mouseGestures, unboundCommands } from '../data/keybindings';
 
 const keySymbolNames: Record<string, string> = {
   '⌘': 'Command',
@@ -24,9 +24,15 @@ const keybindingTitle = (keys: string) => keys
   .replace(/\s*\+\s*$/, '')
   .trim();
 
-const allItems = keybindings.flatMap((cat) =>
-  cat.items.map((item) => ({ ...item, category: cat.label, categoryIcon: cat.icon }))
+const boundItems = keybindings.flatMap((cat) =>
+  cat.items.map((item) => ({ ...item, category: cat.label }))
 );
+// The table also lists what has no key: bindable commands and mouse gestures.
+const allItems = [
+  ...boundItems,
+  ...mouseGestures.map((item) => ({ ...item, key: '', command: '', category: 'Mouse', when: undefined, notes: 'Not a keymap entry' })),
+  ...unboundCommands.map((item) => ({ ...item, category: 'No default key', when: undefined, notes: 'Bindable in keymap.yaml' })),
+];
 ---
 
 <SiteLayout title="Keybindings – Token" description="Keyboard shortcut reference for Token editor">
@@ -35,7 +41,7 @@ const allItems = keybindings.flatMap((cat) =>
     <div class="kb-toolbar">
       <div class="kb-toolbar-left">
         <span class="kb-toolbar-title">keybindings.csv</span>
-        <span class="kb-toolbar-count">{allItems.length} bindings</span>
+        <span class="kb-toolbar-count">{boundItems.length} default bindings</span>
       </div>
       <div class="kb-toolbar-right">
         <div class="kb-search-wrap">
@@ -73,14 +79,15 @@ const allItems = keybindings.flatMap((cat) =>
             <tr class="kb-row" data-index={i}>
               <td class="kb-td kb-td-row">{i + 1}</td>
               <td class="kb-td kb-td-cat">
-                <span class="kb-cat-icon">{item.categoryIcon}</span>
                 <span>{item.category}</span>
               </td>
               <td class="kb-td kb-td-action">{item.action}</td>
               <td class="kb-td kb-td-keys">
-                <span class="kb-keys-inline" title={keybindingTitle(item.keys)}>{item.keys}</span>
+                {item.keys
+                  ? <span class="kb-keys-inline" title={item.key || keybindingTitle(item.keys)}>{item.keys}</span>
+                  : <span class="kb-empty">—</span>}
               </td>
-              <td class="kb-td kb-td-command"><code>{item.command}</code></td>
+              <td class="kb-td kb-td-command">{item.command ? <code>{item.command}</code> : <span class="kb-empty">—</span>}</td>
               <td class="kb-td kb-td-when">
                 {item.when ? item.when.map((w: string) => (
                   <span class="kb-badge">{w}</span>
@@ -107,11 +114,7 @@ const allItems = keybindings.flatMap((cat) =>
               <div class="kb-yaml-entry" data-action={item.action} data-keys={item.keys} data-command={item.command}>
                 <div class="kb-yaml-line">
                   <span class="kb-ln"></span>
-                  <span class="kb-syn-punctuation">-</span> <span class="kb-syn-key">action</span><span class="kb-syn-punctuation">:</span> <span class="kb-syn-string">"{item.action}"</span>
-                </div>
-                <div class="kb-yaml-line">
-                  <span class="kb-ln"></span>
-                  <span>&nbsp;&nbsp;</span><span class="kb-syn-key">keys</span><span class="kb-syn-punctuation">:</span> <span class="kb-syn-string">"{item.keys}"</span>
+                  <span class="kb-syn-punctuation">-</span> <span class="kb-syn-key">key</span><span class="kb-syn-punctuation">:</span> <span class="kb-syn-string">"{item.key}"</span><span class="kb-syn-comment">&nbsp;&nbsp;# {item.action}</span>
                 </div>
                 <div class="kb-yaml-line">
                   <span class="kb-ln"></span>
@@ -120,13 +123,13 @@ const allItems = keybindings.flatMap((cat) =>
                 {item.when && (
                   <div class="kb-yaml-line">
                     <span class="kb-ln"></span>
-                    <span>&nbsp;&nbsp;</span><span class="kb-syn-key">when</span><span class="kb-syn-punctuation">:</span> <span class="kb-syn-punctuation">[</span><span class="kb-syn-string">{item.when.map((w: string, i: number) => `"${w}"${i < item.when!.length - 1 ? ', ' : ''}`).join('')}</span><span class="kb-syn-punctuation">]</span>
+                    <span>&nbsp;&nbsp;</span><span class="kb-syn-key">when</span><span class="kb-syn-punctuation">:</span> <span class="kb-syn-punctuation">[</span><span class="kb-syn-string">{item.when.map((w: string) => `"${w}"`).join(', ')}</span><span class="kb-syn-punctuation">]</span>
                   </div>
                 )}
-                {item.notes && (
+                {item.platform && (
                   <div class="kb-yaml-line">
                     <span class="kb-ln"></span>
-                    <span>&nbsp;&nbsp;</span><span class="kb-syn-key">notes</span><span class="kb-syn-punctuation">:</span> <span class="kb-syn-comment"># {item.notes}</span>
+                    <span>&nbsp;&nbsp;</span><span class="kb-syn-key">platform</span><span class="kb-syn-punctuation">:</span> <span class="kb-syn-value">{item.platform}</span>
                   </div>
                 )}
                 <div class="kb-yaml-line kb-yaml-blank"><span class="kb-ln"></span></div>
@@ -139,13 +142,55 @@ const allItems = keybindings.flatMap((cat) =>
 
     <footer class="kb-statusbar">
       <span class="kb-status-left" id="kb-status-left">
-        {allItems.length} keybindings · {keybindings.length} categories
+        {boundItems.length} default bindings · {keybindings.length} categories
       </span>
       <span class="kb-status-right" id="kb-status-right">
         Table View
       </span>
     </footer>
     </div>
+
+    <section class="kb-ref" id="customize">
+      <h2 class="kb-ref-title">Changing a binding</h2>
+      <p class="kb-ref-lead">Run <strong>Open Keymap</strong> from the command palette. The file holds only your changes, merged over the defaults above; saving it applies them. The YAML view on this page uses the same format.</p>
+      <div class="kb-ref-grid">
+        <div class="kb-ref-block">
+          <h3>Modifiers</h3>
+          <table class="kb-ref-table">
+            <tbody>
+              <tr><td><code>cmd</code></td><td>Command on macOS, Ctrl on Windows and Linux</td></tr>
+              <tr><td><code>ctrl</code></td><td>Control</td></tr>
+              <tr><td><code>alt</code></td><td>Option on macOS, Alt elsewhere</td></tr>
+              <tr><td><code>shift</code></td><td>Shift</td></tr>
+              <tr><td><code>meta</code></td><td>Command on macOS, Win on Windows</td></tr>
+            </tbody>
+          </table>
+          <p class="kb-ref-note">The key symbols on this page are the macOS ones: <kbd>⌘</kbd> is written <code>cmd</code>, so it is Ctrl on Windows and Linux.</p>
+        </div>
+        <div class="kb-ref-block">
+          <h3>Entry fields</h3>
+          <table class="kb-ref-table">
+            <tbody>
+              <tr><td><code>key</code></td><td>One keystroke such as <code>"cmd+shift+s"</code>, or a chord with a space between strokes: <code>"ctrl+k ctrl+c"</code></td></tr>
+              <tr><td><code>command</code></td><td>A command name from the table. <code>Unbound</code> removes the default binding for that key</td></tr>
+              <tr><td><code>when</code></td><td>Optional list of conditions; all must hold</td></tr>
+              <tr><td><code>platform</code></td><td>Optional: <code>macos</code>, <code>windows</code> or <code>linux</code></td></tr>
+            </tbody>
+          </table>
+          <p class="kb-ref-note">A top-level <code>base: conventional</code> moves File Finder to <code>cmd+p</code>, the command palette to <code>cmd+shift+p</code> and Select Next Occurrence to <code>cmd+d</code>.</p>
+        </div>
+        <div class="kb-ref-block">
+          <h3>Conditions for <code>when</code></h3>
+          <table class="kb-ref-table">
+            <tbody>
+              {conditions.map((condition) => (
+                <tr><td><code>{condition.name}</code></td><td>{condition.doc.replace(/^Binding only active /, '').replace(/^when /, 'When ').replace(/^with /, 'With ').replace(/^while /, 'While ')}</td></tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      </div>
+    </section>
   </div>
 </SiteLayout>
 
@@ -176,7 +221,7 @@ const allItems = keybindings.flatMap((cat) =>
       tableView.style.display = view === 'table' ? '' : 'none';
       yamlView.style.display = view === 'yaml' ? '' : 'none';
       statusRight.textContent = view === 'table' ? 'Table View' : 'YAML View';
-      document.querySelector('.kb-toolbar-title')!.textContent = view === 'table' ? 'keybindings.csv' : 'keybindings.yaml';
+      document.querySelector('.kb-toolbar-title')!.textContent = view === 'table' ? 'keybindings.csv' : 'keymap.yaml';
       applyFilter(searchInput.value);
     });
   });
@@ -227,10 +272,13 @@ const allItems = keybindings.flatMap((cat) =>
       });
     }
 
-    if (!q) visibleCount = allItems.length;
+    const total = currentView === 'table'
+      ? tbody.querySelectorAll('.kb-row').length
+      : yamlContent.querySelectorAll('.kb-yaml-entry').length;
+    const noun = currentView === 'table' ? 'rows' : 'default bindings';
     statusLeft.textContent = q
-      ? `${visibleCount} of ${allItems.length} keybindings · "${q}"`
-      : `${allItems.length} keybindings · ${data.length} categories`;
+      ? `${visibleCount} of ${total} ${noun} · "${q}"`
+      : `${allItems.length} default bindings · ${data.length} categories`;
   }
 
   applyFilter('');
@@ -259,15 +307,14 @@ const allItems = keybindings.flatMap((cat) =>
   .kb-th { position: sticky; top: 0; z-index: 2; background: var(--bg-raised); color: var(--fg-muted); font-weight: 600; font-size: 10px; text-transform: uppercase; letter-spacing: 0.08em; text-align: left; padding: var(--space-2) var(--space-3); border-bottom: 1px solid var(--border-strong); white-space: nowrap; user-select: none; }
   .kb-th-row { width: 44px; text-align: right; }
   .kb-th-cat { width: 120px; }
-  .kb-th-action { width: 180px; }
-  .kb-th-keys { width: 110px; }
-  .kb-th-command { width: 200px; }
-  .kb-th-when { width: 160px; }
+  .kb-th-action { width: 290px; }
+  .kb-th-keys { width: 150px; }
+  .kb-th-command { width: 310px; }
+  .kb-th-when { width: 240px; }
   .kb-th-notes { min-width: 140px; }
   .kb-td { padding: var(--space-1) var(--space-3); border-bottom: 1px solid var(--border-subtle); vertical-align: middle; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: var(--fg); height: 32px; }
   .kb-td-row { text-align: right; color: var(--fg-muted); opacity: 0.5; font-size: 11px; user-select: none; }
   .kb-td-cat { color: var(--fg-dim); display: flex; align-items: center; gap: var(--space-1); }
-  .kb-cat-icon { font-size: 11px; }
   .kb-td-action { color: var(--fg-bright); font-weight: 500; }
   .kb-td-keys { color: var(--syn-function); font-weight: 600; letter-spacing: 0.04em; }
   .kb-keys-inline { background: var(--bg-deep); border: 1px solid var(--border); border-radius: var(--r-sm); padding: 1px 6px; font-family: system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif; font-size: 11px; font-weight: 600; letter-spacing: 0.12em; box-shadow: 0 1px 0 var(--border); }
@@ -291,6 +338,20 @@ const allItems = keybindings.flatMap((cat) =>
   .kb-syn-value { color: var(--syn-type); }
   .kb-syn-comment { color: var(--syn-comment); font-style: italic; }
   .kb-yaml-comment { margin-top: var(--space-2); }
+  .kb-ref { margin-top: 40px; }
+  .kb-ref-title { font-size: var(--text-lg, 18px); color: var(--fg-bright); margin: 0 0 8px; }
+  .kb-ref-lead { color: var(--fg-dim); max-width: 760px; line-height: 1.6; margin: 0 0 24px; }
+  .kb-ref-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 20px; }
+  .kb-ref-block { border: 1px solid var(--border); border-radius: var(--r-lg); background: var(--bg-deep); padding: 16px 18px; min-width: 0; }
+  .kb-ref-block h3 { font-size: 11px; text-transform: uppercase; letter-spacing: 0.08em; color: var(--fg-muted); margin: 0 0 10px; font-family: var(--font-mono); }
+  .kb-ref-block h3 code { text-transform: none; letter-spacing: 0; }
+  .kb-ref-table { width: 100%; border-collapse: collapse; font-size: var(--text-xs); }
+  .kb-ref-table td { padding: 5px 0; vertical-align: top; color: var(--fg-dim); line-height: 1.5; border-bottom: 1px solid var(--border-subtle); }
+  .kb-ref-table tr:last-child td { border-bottom: none; }
+  .kb-ref-table td:first-child { white-space: nowrap; padding-right: 14px; }
+  .kb-ref code { font-family: var(--font-mono); color: var(--syn-type); font-size: 11px; }
+  .kb-ref-note { font-size: 11px; color: var(--fg-muted); line-height: 1.5; margin: 12px 0 0; }
+  @media (max-width: 1024px) { .kb-ref-grid { grid-template-columns: 1fr; } }
   .kb-statusbar { display: flex; align-items: center; justify-content: space-between; padding: 0 var(--space-4); height: 28px; min-height: 28px; background: var(--status-bg); border-top: 1px solid var(--border); font-family: var(--font-mono); font-size: 11px; color: var(--fg-muted); user-select: none; flex-shrink: 0; }
   @media (max-width: 1024px) { .kb-th-when, .kb-td-when, .kb-th-notes, .kb-td-notes { display: none; } }
   @media (max-width: 768px) { .kb-page { padding: 70px 16px 24px; } .kb-frame { height: calc(100vh - 120px); } .kb-toolbar { flex-wrap: wrap; height: auto; padding: var(--space-2) var(--space-3); gap: var(--space-2); } .kb-search { width: 100%; } .kb-toolbar-right { width: 100%; } .kb-search-wrap { flex: 1; } .kb-th-cat, .kb-td-cat, .kb-th-command, .kb-td-command { display: none; } .kb-table { table-layout: auto; } }

@@ -4,7 +4,7 @@
   "version": "1.0.0",
   "scripts": {
     "dev": "bun --bun astro dev",
-    "prebuild": "bun scripts/generate-themes.mjs",
+    "prebuild": "bun scripts/generate-themes.mjs && bun scripts/gen-keybindings.ts",
     "build": "bun --bun astro build",
     "preview": "bun --bun astro preview"
   },

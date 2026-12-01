@@ -1,6 +1,16 @@
+// The Keybindings page's data. Bindings, bindable commands and conditions come
+// from keybindings.generated.json, which scripts/gen-keybindings.ts builds from
+// the editor's keymap.yaml and sources. Only presentation lives here: which
+// category a keymap section is shown under, and key symbols.
+
+import generated from "./keybindings.generated.json";
+
 export interface Keybinding {
   action: string;
+  /** Display form, e.g. "⌘⇧S". Empty for a command with no default key. */
   keys: string;
+  /** The exact `key` string from keymap.yaml, e.g. "cmd+shift+s". */
+  key: string;
   command: string;
   when?: string[];
   platform?: string;
@@ -10,96 +20,178 @@ export interface Keybinding {
 export interface KeybindingCategory {
   id: string;
   label: string;
-  icon: string;
   items: Keybinding[];
 }
 
-export const keybindings: KeybindingCategory[] = [
-  {
-    id: "files",
-    label: "Files",
-    icon: "📁",
-    items: [
-      { action: "Save", keys: "⌘S", command: "SaveFile" },
-      { action: "Save As", keys: "⌘⇧S", command: "SaveFileAs" },
-      { action: "Open File", keys: "⌘O", command: "OpenFile" },
-      { action: "Go to File", keys: "⌘⇧O", command: "FuzzyFileFinder" },
-      { action: "New Tab", keys: "⌘⇧N", command: "NewTab" },
-      { action: "Close Tab", keys: "⌘W", command: "CloseTab" },
-    ],
-  },
-  {
-    id: "editing",
-    label: "Editing",
-    icon: "✏️",
-    items: [
-      { action: "Undo", keys: "⌘Z", command: "Undo" },
-      { action: "Redo", keys: "⌘⇧Z", command: "Redo" },
-      { action: "Copy", keys: "⌘C", command: "Copy" },
-      { action: "Cut", keys: "⌘X", command: "Cut" },
-      { action: "Paste", keys: "⌘V", command: "Paste" },
-      { action: "Select All", keys: "⌘A", command: "SelectAll" },
-      { action: "Duplicate", keys: "⌘D", command: "Duplicate" },
-      { action: "Delete Line", keys: "⌘⌫", command: "DeleteLine" },
-      { action: "Move Lines Up", keys: "⌥⇧↑", command: "MoveLinesUp" },
-      { action: "Move Lines Down", keys: "⌥⇧↓", command: "MoveLinesDown" },
-      { action: "Delete Word Backward", keys: "⌥⌫", command: "DeleteWordBackward" },
-      { action: "Delete Word Forward", keys: "⌥⌦", command: "DeleteWordForward" },
-      { action: "Indent", keys: "⇥", command: "IndentLines", when: ["has_selection"] },
-      { action: "Unindent", keys: "⇧⇥", command: "UnindentLines" },
-      { action: "Insert Newline", keys: "↩", command: "InsertNewline" },
-    ],
-  },
-  {
-    id: "selection",
-    label: "Selection",
-    icon: "🔤",
-    items: [
-      { action: "Add Cursor", keys: "⌥+Click", command: "AddCursor", notes: "Click while holding Option to add a cursor" },
-      { action: "Select Next Occurrence", keys: "⌘J", command: "SelectNextOccurrence" },
-      { action: "Unselect Last", keys: "⌘⇧J", command: "UnselectOccurrence" },
-      { action: "Expand Selection", keys: "⌥↑", command: "ExpandSelection" },
-      { action: "Shrink Selection", keys: "⌥↓", command: "ShrinkSelection" },
-      { action: "Collapse to Single Cursor", keys: "⎋", command: "CollapseToSingleCursor", when: ["has_multiple_cursors"] },
-      { action: "Clear Selection", keys: "⎋", command: "ClearSelection", when: ["has_selection", "single_cursor"] },
-    ],
-  },
-  {
-    id: "navigation",
-    label: "Navigation",
-    icon: "🧭",
-    items: [
-      { action: "Command Palette", keys: "⌘⇧A", command: "ToggleCommandPalette" },
-      { action: "Go to Line", keys: "⌘L", command: "ToggleGotoLine" },
-      { action: "Find / Replace", keys: "⌘F", command: "ToggleFindReplace" },
-      { action: "Word Left", keys: "⌥←", command: "MoveCursorWordLeft" },
-      { action: "Word Right", keys: "⌥→", command: "MoveCursorWordRight" },
-      { action: "Line Start", keys: "Home", command: "MoveCursorLineStart" },
-      { action: "Line End", keys: "End", command: "MoveCursorLineEnd" },
-      { action: "Document Start", keys: "⌃Home", command: "MoveCursorDocumentStart" },
-      { action: "Document End", keys: "⌃End", command: "MoveCursorDocumentEnd" },
-      { action: "Page Up", keys: "Page Up", command: "PageUp" },
-      { action: "Page Down", keys: "Page Down", command: "PageDown" },
-    ],
-  },
-  {
-    id: "workspace",
-    label: "Workspace",
-    icon: "🪟",
-    items: [
-      { action: "Toggle File Explorer", keys: "⌘1", command: "ToggleFileExplorer" },
-      { action: "Reveal in Sidebar", keys: "⌘⇧R", command: "RevealInSidebar" },
-      { action: "Split Horizontal", keys: "⌘⇧⌥H", command: "SplitHorizontal" },
-      { action: "Split Vertical", keys: "⌘⇧⌥V", command: "SplitVertical" },
-      { action: "Next Tab", keys: "⌘⌥→", command: "NextTab" },
-      { action: "Prev Tab", keys: "⌘⌥←", command: "PrevTab" },
-      { action: "Focus Next Group", keys: "⌃⇥", command: "FocusNextGroup" },
-      { action: "Focus Group 1", keys: "⌘⇧1", command: "FocusGroup1" },
-      { action: "Focus Group 2", keys: "⌘⇧2", command: "FocusGroup2" },
-      { action: "Focus Group 3", keys: "⌘⇧3", command: "FocusGroup3" },
-      { action: "Focus Group 4", keys: "⌘⇧4", command: "FocusGroup4" },
-      { action: "Toggle Terminal", keys: "⌘2", command: "ToggleTerminal" },
-      { action: "Toggle Outline", keys: "⌘7", command: "ToggleOutline" },
-    ],
-  },
+interface GeneratedBinding {
+  key: string;
+  command: string;
+  when?: string[];
+  platform?: string;
+}
+
+/** keymap.yaml section -> category on the page. Unlisted sections keep their own name. */
+const SECTION_CATEGORY: Record<string, string> = {
+  General: "Files",
+  "File Operations": "Files",
+  "Undo/Redo": "Editing",
+  Clipboard: "Editing",
+  Editing: "Editing",
+  Selection: "Selection",
+  "Selection Navigation": "Selection",
+  "Expand/Shrink Selection": "Selection",
+  Escape: "Selection",
+  "Basic Navigation": "Cursor",
+  "Modals/Dialogs": "Search",
+  "Panels/Docks": "Panels",
+  Workspace: "Panels",
+  "Context menu": "Panels",
+  "Layout: Splits": "Layout",
+  "Layout: Tabs": "Layout",
+  "Layout: Focus Groups": "Layout",
+  "Markdown Preview": "View",
+  "Image Viewer": "View",
+  "Go to Definition + Jump History": "Code",
+  "Rename and formatting": "Code",
+  "Show Usages / Find Usages": "Code",
+};
+
+const CATEGORY_ORDER = [
+  "Files",
+  "Editing",
+  "Selection",
+  "Cursor",
+  "Search",
+  "Code",
+  "Layout",
+  "Panels",
+  "View",
+];
+
+const KEY_SYMBOLS: Record<string, string> = {
+  cmd: "⌘",
+  meta: "⌘",
+  ctrl: "⌃",
+  alt: "⌥",
+  shift: "⇧",
+  enter: "↩",
+  escape: "⎋",
+  tab: "⇥",
+  backspace: "⌫",
+  delete: "⌦",
+  space: "Space",
+  up: "↑",
+  down: "↓",
+  left: "←",
+  right: "→",
+  home: "Home",
+  end: "End",
+  pageup: "Page Up",
+  pagedown: "Page Down",
+  insert: "Insert",
+  plus: "+",
+  numpad_add: "Num +",
+  numpad_subtract: "Num −",
+};
+
+const MODIFIER_ORDER = ["ctrl", "alt", "shift", "cmd", "meta"];
+
+/** "cmd+shift+s" -> "⌘⇧S"; chord strokes are separated by a space. */
+export function displayKeys(key: string): string {
+  return key
+    .split(" ")
+    .map((stroke) => {
+      const parts = stroke.split("+");
+      const name = parts.pop() ?? "";
+      const modifiers = parts
+        .sort((a, b) => MODIFIER_ORDER.indexOf(a) - MODIFIER_ORDER.indexOf(b))
+        .map((part) => KEY_SYMBOLS[part] ?? part)
+        .join("");
+      const numpad = name.match(/^numpad(\d)$/);
+      const label = numpad
+        ? `Num ${numpad[1]}`
+        : (KEY_SYMBOLS[name] ?? (name.length === 1 ? name.toUpperCase() : name.toUpperCase()));
+      // Word-like key names need a gap after the modifier symbols.
+      return modifiers && label.length > 1 && !/^F\d+$/.test(label) ? `${modifiers} ${label}` : modifiers + label;
+    })
+    .join(" ");
+}
+
+const labels = generated.labels as Record<string, string>;
+
+/** Names for commands whose identifier does not describe what the key does. */
+const ACTION_OVERRIDES: Record<string, string> = {
+  EscapeSmartClear: "Collapse Cursors, Then Clear Selection",
+  CollapseToSingleCursor: "Collapse to Single Cursor",
+};
+
+/** The command palette's name where it has one, else the command name spelled out. */
+function actionName(command: string): string {
+  if (command in ACTION_OVERRIDES) return ACTION_OVERRIDES[command];
+  const label = labels[command];
+  if (label) return label.replace(/\.\.\.$/, "");
+  return command
+    .replace(/^MoveCursor/, "Move ")
+    .replace(/WithSelection$/, ", Extending Selection")
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/\s+,/g, ",")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
+function toItem(binding: GeneratedBinding): Keybinding {
+  return {
+    action: actionName(binding.command),
+    keys: displayKeys(binding.key),
+    key: binding.key,
+    command: binding.command,
+    when: binding.when,
+    platform: binding.platform,
+    notes: binding.platform === "macos" ? "macOS only" : undefined,
+  };
+}
+
+const slug = (label: string) => label.toLowerCase().replace(/[^a-z0-9]+/g, "-");
+
+const grouped = new Map<string, Keybinding[]>();
+for (const section of generated.sections as { label: string; items: GeneratedBinding[] }[]) {
+  for (const binding of section.items) {
+    // The macOS-only Cmd+Arrow aliases belong with the commands they alias.
+    const category = section.label.startsWith("macOS-specific")
+      ? binding.command.endsWith("WithSelection")
+        ? "Selection"
+        : "Cursor"
+      : (SECTION_CATEGORY[section.label] ?? section.label);
+    const items = grouped.get(category) ?? [];
+    items.push(toItem(binding));
+    grouped.set(category, items);
+  }
+}
+
+const ordered = [
+  ...CATEGORY_ORDER.filter((label) => grouped.has(label)),
+  ...[...grouped.keys()].filter((label) => !CATEGORY_ORDER.includes(label)),
+];
+
+/** Every default binding, in keymap.yaml order within each category. */
+export const keybindings: KeybindingCategory[] = ordered.map((label) => ({
+  id: slug(label),
+  label,
+  items: grouped.get(label) ?? [],
+}));
+
+/** Bindable commands that ship without a key. */
+export const unboundCommands: Keybinding[] = (generated.unbound as string[]).map((command) => ({
+  action: actionName(command),
+  keys: "",
+  key: "",
+  command,
+}));
+
+/** Every condition a binding's `when` list accepts. */
+export const conditions = generated.conditions as { name: string; doc: string }[];
+
+/** Mouse gestures are not keymap entries; they are listed for completeness. */
+export const mouseGestures = [
+  { action: "Add or Remove a Cursor", keys: "⌥ Click" },
 ];

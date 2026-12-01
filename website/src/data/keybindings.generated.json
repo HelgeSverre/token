@@ -1,0 +1,686 @@
+{
+  "sections": [
+    {
+      "label": "General",
+      "items": [
+        {
+          "key": "cmd+,",
+          "command": "OpenSettings"
+        }
+      ]
+    },
+    {
+      "label": "File Operations",
+      "items": [
+        {
+          "key": "cmd+s",
+          "command": "SaveFile"
+        },
+        {
+          "key": "cmd+shift+s",
+          "command": "SaveFileAs"
+        },
+        {
+          "key": "cmd+o",
+          "command": "OpenFile"
+        },
+        {
+          "key": "cmd+shift+o",
+          "command": "FuzzyFileFinder"
+        },
+        {
+          "key": "cmd+shift+n",
+          "command": "NewTab"
+        },
+        {
+          "key": "cmd+w",
+          "command": "CloseTab"
+        }
+      ]
+    },
+    {
+      "label": "Undo/Redo",
+      "items": [
+        {
+          "key": "cmd+z",
+          "command": "Undo"
+        },
+        {
+          "key": "cmd+shift+z",
+          "command": "Redo"
+        },
+        {
+          "key": "cmd+y",
+          "command": "Redo"
+        }
+      ]
+    },
+    {
+      "label": "Clipboard",
+      "items": [
+        {
+          "key": "cmd+c",
+          "command": "Copy"
+        },
+        {
+          "key": "cmd+x",
+          "command": "Cut"
+        },
+        {
+          "key": "cmd+v",
+          "command": "Paste"
+        }
+      ]
+    },
+    {
+      "label": "Selection",
+      "items": [
+        {
+          "key": "cmd+a",
+          "command": "SelectAll"
+        },
+        {
+          "key": "cmd+d",
+          "command": "Duplicate"
+        },
+        {
+          "key": "cmd+j",
+          "command": "SelectNextOccurrence"
+        },
+        {
+          "key": "cmd+shift+j",
+          "command": "UnselectOccurrence"
+        }
+      ]
+    },
+    {
+      "label": "Modals/Dialogs",
+      "items": [
+        {
+          "key": "cmd+e",
+          "command": "OpenRecentFiles"
+        },
+        {
+          "key": "cmd+shift+a",
+          "command": "ToggleCommandPalette"
+        },
+        {
+          "key": "cmd+l",
+          "command": "ToggleGotoLine"
+        },
+        {
+          "key": "cmd+f",
+          "command": "ToggleFindReplace"
+        },
+        {
+          "key": "cmd+r",
+          "command": "OpenReplace"
+        },
+        {
+          "key": "alt+z",
+          "command": "ToggleSoftWrap"
+        }
+      ]
+    },
+    {
+      "label": "Panels/Docks",
+      "items": [
+        {
+          "key": "cmd+1",
+          "command": "ToggleFileExplorer"
+        },
+        {
+          "key": "cmd+2",
+          "command": "ToggleTerminal"
+        },
+        {
+          "key": "cmd+4",
+          "command": "ToggleProblems"
+        },
+        {
+          "key": "cmd+7",
+          "command": "ToggleOutline"
+        }
+      ]
+    },
+    {
+      "label": "Workspace",
+      "items": [
+        {
+          "key": "cmd+shift+r",
+          "command": "RevealInSidebar"
+        }
+      ]
+    },
+    {
+      "label": "Layout: Splits",
+      "items": [
+        {
+          "key": "cmd+shift+alt+h",
+          "command": "SplitHorizontal"
+        },
+        {
+          "key": "cmd+shift+alt+v",
+          "command": "SplitVertical"
+        }
+      ]
+    },
+    {
+      "label": "Layout: Tabs",
+      "items": [
+        {
+          "key": "cmd+alt+right",
+          "command": "NextTab"
+        },
+        {
+          "key": "cmd+alt+left",
+          "command": "PrevTab"
+        }
+      ]
+    },
+    {
+      "label": "Layout: Focus Groups",
+      "items": [
+        {
+          "key": "ctrl+tab",
+          "command": "FocusNextGroup"
+        },
+        {
+          "key": "ctrl+shift+tab",
+          "command": "FocusPrevGroup"
+        },
+        {
+          "key": "cmd+shift+1",
+          "command": "FocusGroup1"
+        },
+        {
+          "key": "cmd+shift+2",
+          "command": "FocusGroup2"
+        },
+        {
+          "key": "cmd+shift+3",
+          "command": "FocusGroup3"
+        },
+        {
+          "key": "cmd+shift+4",
+          "command": "FocusGroup4"
+        },
+        {
+          "key": "numpad1",
+          "command": "FocusGroup1"
+        },
+        {
+          "key": "numpad2",
+          "command": "FocusGroup2"
+        },
+        {
+          "key": "numpad3",
+          "command": "FocusGroup3"
+        },
+        {
+          "key": "numpad4",
+          "command": "FocusGroup4"
+        },
+        {
+          "key": "numpad_add",
+          "command": "SplitVertical"
+        },
+        {
+          "key": "numpad_subtract",
+          "command": "SplitHorizontal"
+        }
+      ]
+    },
+    {
+      "label": "Basic Navigation",
+      "items": [
+        {
+          "key": "up",
+          "command": "MoveCursorUp"
+        },
+        {
+          "key": "down",
+          "command": "MoveCursorDown"
+        },
+        {
+          "key": "left",
+          "command": "MoveCursorLeft"
+        },
+        {
+          "key": "right",
+          "command": "MoveCursorRight"
+        },
+        {
+          "key": "home",
+          "command": "MoveCursorLineStart"
+        },
+        {
+          "key": "end",
+          "command": "MoveCursorLineEnd"
+        },
+        {
+          "key": "pageup",
+          "command": "PageUp"
+        },
+        {
+          "key": "pagedown",
+          "command": "PageDown"
+        },
+        {
+          "key": "alt+left",
+          "command": "MoveCursorWordLeft"
+        },
+        {
+          "key": "alt+right",
+          "command": "MoveCursorWordRight"
+        },
+        {
+          "key": "ctrl+home",
+          "command": "MoveCursorDocumentStart"
+        },
+        {
+          "key": "ctrl+end",
+          "command": "MoveCursorDocumentEnd"
+        }
+      ]
+    },
+    {
+      "label": "Selection Navigation",
+      "items": [
+        {
+          "key": "shift+up",
+          "command": "MoveCursorUpWithSelection"
+        },
+        {
+          "key": "shift+down",
+          "command": "MoveCursorDownWithSelection"
+        },
+        {
+          "key": "shift+left",
+          "command": "MoveCursorLeftWithSelection"
+        },
+        {
+          "key": "shift+right",
+          "command": "MoveCursorRightWithSelection"
+        },
+        {
+          "key": "shift+home",
+          "command": "MoveCursorLineStartWithSelection"
+        },
+        {
+          "key": "shift+end",
+          "command": "MoveCursorLineEndWithSelection"
+        },
+        {
+          "key": "shift+pageup",
+          "command": "PageUpWithSelection"
+        },
+        {
+          "key": "shift+pagedown",
+          "command": "PageDownWithSelection"
+        },
+        {
+          "key": "alt+shift+left",
+          "command": "MoveCursorWordLeftWithSelection"
+        },
+        {
+          "key": "alt+shift+right",
+          "command": "MoveCursorWordRightWithSelection"
+        },
+        {
+          "key": "ctrl+shift+home",
+          "command": "MoveCursorDocumentStartWithSelection"
+        },
+        {
+          "key": "ctrl+shift+end",
+          "command": "MoveCursorDocumentEndWithSelection"
+        }
+      ]
+    },
+    {
+      "label": "Editing",
+      "items": [
+        {
+          "key": "enter",
+          "command": "InsertNewline"
+        },
+        {
+          "key": "backspace",
+          "command": "DeleteBackward"
+        },
+        {
+          "key": "delete",
+          "command": "DeleteForward"
+        },
+        {
+          "key": "alt+backspace",
+          "command": "DeleteWordBackward"
+        },
+        {
+          "key": "alt+delete",
+          "command": "DeleteWordForward"
+        },
+        {
+          "key": "cmd+backspace",
+          "command": "DeleteLine"
+        },
+        {
+          "key": "alt+shift+up",
+          "command": "MoveLinesUp"
+        },
+        {
+          "key": "alt+shift+down",
+          "command": "MoveLinesDown"
+        },
+        {
+          "key": "tab",
+          "command": "IndentLines",
+          "when": [
+            "has_selection"
+          ]
+        },
+        {
+          "key": "tab",
+          "command": "InsertTab",
+          "when": [
+            "no_selection"
+          ]
+        },
+        {
+          "key": "shift+tab",
+          "command": "UnindentLines"
+        }
+      ]
+    },
+    {
+      "label": "Expand/Shrink Selection",
+      "items": [
+        {
+          "key": "alt+up",
+          "command": "ExpandSelection"
+        },
+        {
+          "key": "alt+down",
+          "command": "ShrinkSelection"
+        }
+      ]
+    },
+    {
+      "label": "Escape",
+      "items": [
+        {
+          "key": "escape",
+          "command": "CollapseToSingleCursor",
+          "when": [
+            "has_multiple_cursors"
+          ]
+        },
+        {
+          "key": "escape",
+          "command": "ClearSelection",
+          "when": [
+            "has_selection",
+            "single_cursor"
+          ]
+        },
+        {
+          "key": "escape",
+          "command": "EscapeSmartClear"
+        }
+      ]
+    },
+    {
+      "label": "macOS-specific: Cmd+Arrow for line navigation",
+      "items": [
+        {
+          "key": "meta+left",
+          "command": "MoveCursorLineStart",
+          "platform": "macos"
+        },
+        {
+          "key": "meta+right",
+          "command": "MoveCursorLineEnd",
+          "platform": "macos"
+        },
+        {
+          "key": "meta+shift+left",
+          "command": "MoveCursorLineStartWithSelection",
+          "platform": "macos"
+        },
+        {
+          "key": "meta+shift+right",
+          "command": "MoveCursorLineEndWithSelection",
+          "platform": "macos"
+        }
+      ]
+    },
+    {
+      "label": "Markdown Preview",
+      "items": [
+        {
+          "key": "cmd+shift+v",
+          "command": "MarkdownTogglePreview"
+        }
+      ]
+    },
+    {
+      "label": "Go to Definition + Jump History",
+      "items": [
+        {
+          "key": "cmd+b",
+          "command": "GotoDefinition"
+        },
+        {
+          "key": "cmd+[",
+          "command": "NavigateBack"
+        },
+        {
+          "key": "cmd+]",
+          "command": "NavigateForward"
+        },
+        {
+          "key": "f2",
+          "command": "NextDiagnostic"
+        },
+        {
+          "key": "shift+f2",
+          "command": "PrevDiagnostic"
+        }
+      ]
+    },
+    {
+      "label": "Rename and formatting",
+      "items": [
+        {
+          "key": "shift+f6",
+          "command": "RenameSymbol"
+        },
+        {
+          "key": "cmd+alt+l",
+          "command": "FormatDocument"
+        }
+      ]
+    },
+    {
+      "label": "Show Usages / Find Usages",
+      "items": [
+        {
+          "key": "alt+f7",
+          "command": "FindUsages"
+        },
+        {
+          "key": "cmd+alt+f7",
+          "command": "ShowUsages"
+        }
+      ]
+    },
+    {
+      "label": "Context menu",
+      "items": [
+        {
+          "key": "shift+f10",
+          "command": "ShowContextMenu"
+        }
+      ]
+    },
+    {
+      "label": "Image Viewer",
+      "items": [
+        {
+          "key": "cmd+=",
+          "command": "ImageZoomIn"
+        },
+        {
+          "key": "cmd+-",
+          "command": "ImageZoomOut"
+        },
+        {
+          "key": "cmd+0",
+          "command": "ImageFitToWindow"
+        },
+        {
+          "key": "cmd+shift+0",
+          "command": "ImageActualSize"
+        }
+      ]
+    }
+  ],
+  "labels": {
+    "NewTab": "New File",
+    "OpenFile": "Open File...",
+    "FuzzyFileFinder": "Go to File...",
+    "SaveFile": "Save File",
+    "SaveFileAs": "Save File As...",
+    "Undo": "Undo",
+    "Redo": "Redo",
+    "Cut": "Cut",
+    "Copy": "Copy",
+    "Paste": "Paste",
+    "SelectAll": "Select All",
+    "ToggleGotoLine": "Go to Line...",
+    "GotoDefinition": "Go to Definition",
+    "NavigateBack": "Navigate Back",
+    "NavigateForward": "Navigate Forward",
+    "RenameSymbol": "Rename Symbol",
+    "FormatDocument": "Format Document",
+    "FormatSelection": "Format Selection",
+    "FindUsages": "Find Usages",
+    "ShowUsages": "Show Usages",
+    "NextDiagnostic": "Next Diagnostic",
+    "PrevDiagnostic": "Previous Diagnostic",
+    "ShowContextMenu": "Show Context Menu",
+    "SplitHorizontal": "Split Editor Right",
+    "SplitVertical": "Split Editor Down",
+    "NextTab": "Next Tab",
+    "PrevTab": "Previous Tab",
+    "CloseTab": "Close Tab",
+    "ToggleFindReplace": "Find",
+    "OpenReplace": "Replace",
+    "ToggleCommandPalette": "Show Command Palette",
+    "OpenSettings": "Open Settings",
+    "CsvToggle": "Toggle CSV View",
+    "ToggleSoftWrap": "Toggle Soft Wrap",
+    "ToggleFold": "Toggle Fold",
+    "CollapseFold": "Collapse Fold",
+    "ExpandFold": "Expand Fold",
+    "CollapseAllFolds": "Collapse All Folds",
+    "ExpandAllFolds": "Expand All Folds",
+    "MarkdownTogglePreview": "Markdown: Toggle Preview",
+    "OpenLogFile": "Open Log File",
+    "ToggleFileExplorer": "View: Toggle File Explorer",
+    "ToggleGitignoredFiles": "File Tree: Toggle Gitignored Files",
+    "ToggleTerminal": "View: Toggle Terminal",
+    "ToggleOutline": "View: Toggle Outline",
+    "NewTerminal": "Terminal: New Tab",
+    "CloseTerminal": "Terminal: Close Tab",
+    "NextTerminal": "Terminal: Next Tab",
+    "PreviousTerminal": "Terminal: Previous Tab",
+    "ToggleProblems": "View: Toggle Problems",
+    "ToggleUsages": "View: Toggle Usages",
+    "CloseFocusedDock": "View: Close Panel",
+    "RevealInSidebar": "Reveal in File Explorer",
+    "OpenRecentFiles": "Open Recent Files",
+    "RestartLanguageServer": "Restart Language Server",
+    "Quit": "Quit"
+  },
+  "unbound": [
+    "SelectWord",
+    "SelectLine",
+    "AddCursorAbove",
+    "AddCursorBelow",
+    "NewFile",
+    "Quit",
+    "ToggleFold",
+    "CollapseFold",
+    "ExpandFold",
+    "CollapseAllFolds",
+    "ExpandAllFolds",
+    "FileTreeSelectPrevious",
+    "FileTreeSelectNext",
+    "FileTreeOpenOrToggle",
+    "FileTreeRefresh",
+    "ToggleGitignoredFiles",
+    "NewTerminal",
+    "CloseTerminal",
+    "NextTerminal",
+    "PreviousTerminal",
+    "ToggleUsages",
+    "CloseFocusedDock",
+    "OpenLogFile",
+    "MarkdownOpenPreviewToSide",
+    "CsvToggle",
+    "CsvMoveUp",
+    "CsvMoveDown",
+    "CsvMoveLeft",
+    "CsvMoveRight",
+    "CsvNextCell",
+    "CsvPrevCell",
+    "CsvFirstCell",
+    "CsvLastCell",
+    "CsvRowStart",
+    "CsvRowEnd",
+    "CsvPageUp",
+    "CsvPageDown",
+    "CsvExit",
+    "RestartLanguageServer",
+    "FormatSelection"
+  ],
+  "conditions": [
+    {
+      "name": "has_selection",
+      "doc": "Binding only active when text is selected"
+    },
+    {
+      "name": "no_selection",
+      "doc": "Binding only active when no text is selected"
+    },
+    {
+      "name": "has_multiple_cursors",
+      "doc": "Binding only active with multiple cursors"
+    },
+    {
+      "name": "single_cursor",
+      "doc": "Binding only active with single cursor"
+    },
+    {
+      "name": "modal_active",
+      "doc": "Binding only active when a modal is open"
+    },
+    {
+      "name": "modal_inactive",
+      "doc": "Binding only active when no modal is open"
+    },
+    {
+      "name": "editor_focused",
+      "doc": "Binding only active when editor has focus"
+    },
+    {
+      "name": "sidebar_focused",
+      "doc": "Binding only active when sidebar has focus"
+    },
+    {
+      "name": "overlay_routes_keys",
+      "doc": "Binding only active while a cursor-anchored popup is open and routing keys"
+    }
+  ]
+}
