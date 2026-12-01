@@ -5,10 +5,9 @@ import '../styles/global.css';
 interface Props {
   title: string;
   description?: string;
-  noindex?: boolean;
 }
 
-const { title, description = 'A fast, native code editor built in Rust.', noindex = false } = Astro.props;
+const { title, description = 'A fast, native code editor built in Rust.' } = Astro.props;
 ---
 
 <!doctype html>
@@ -18,7 +17,6 @@ const { title, description = 'A fast, native code editor built in Rust.', noinde
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="description" content={description} />
     <meta name="generator" content={Astro.generator} />
-    {noindex && <meta name="robots" content="noindex" />}
 
     <link rel="icon" type="image/png" href="/icon.png" />
 
@@ -68,7 +66,6 @@ const { title, description = 'A fast, native code editor built in Rust.', noinde
           <a href="/showcase">Showcase</a>
           <a href="/keybindings">Keys</a>
           <a href="/themes">Themes</a>
-          <a href="/built-with-ai">AI</a>
           <a href="https://x.com/HelgeSverre" target="_blank" rel="noopener noreferrer">@HelgeSverre</a>
         </div>
       </div>

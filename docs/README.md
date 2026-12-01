@@ -53,7 +53,6 @@ Language integration guide: [Adding Tree-sitter languages](feature/adding-langua
 | [lsp-tools-overview.md](dev/lsp-tools-overview.md)               | Survey of LSP servers and formatters, with Token's current defaults   |
 | [ui-gallery.md](dev/ui-gallery.md)                               | Native UI gallery (`just ui-gallery`) for component specimens         |
 | [agent-archive.md](dev/agent-archive.md)                         | Private agent-session archive tooling                                 |
-| [agent-viewer.md](dev/agent-viewer.md)                           | Website agent session viewer (`/agent`)                               |
 | [agent-transcript-research.md](dev/agent-transcript-research.md) | Agent transcript viewer research (2026-09-16)                         |
 
 ### UI Component Reference (archived)

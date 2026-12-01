@@ -559,10 +559,6 @@ automation and MCP interface for external tools are unchanged.
 
 ### Website
 
-- Add an agent session browser at `/agent`: the 171 archived development
-  sessions are listed chronologically with filters for agent, turn count, tools
-  used, dates and files touched, and each opens as a rendered transcript. The
-  Built with AI page links to it instead of the Markdown exports on GitHub.
 - Build and run the website with Bun (`bun install`, `bun run build`); Markdown
   formatting recipes use `bunx prettier`.
 

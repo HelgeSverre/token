@@ -6,8 +6,7 @@
     "dev": "bun --bun astro dev",
     "prebuild": "bun scripts/generate-themes.mjs",
     "build": "bun --bun astro build",
-    "preview": "bun --bun astro preview",
-    "dev:archive": "bun scripts/dev-agent-archive.mjs"
+    "preview": "bun --bun astro preview"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.7.6",
