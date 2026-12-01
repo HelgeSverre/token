@@ -88,7 +88,6 @@ pub enum HoverRegion {
 pub enum ModalId {
     UnsavedChanges,
     FileConflict,
-    Settings,
     /// Command palette (Shift+Cmd+A)
     CommandPalette,
     /// Go to line dialog (Cmd+L)
@@ -861,15 +860,12 @@ impl FileFinderState {
     }
 }
 
-/// Union of all modal states. At most one exists at a time, so the Settings
-/// page's larger state is stored inline rather than boxed.
+/// Union of all modal states
 #[derive(Debug, Clone)]
-#[allow(clippy::large_enum_variant)]
 pub enum ModalState {
     UnsavedChanges(super::UnsavedChangesState),
     FileConflict(super::FileConflictState),
-    Settings(crate::settings::SettingsState),
-    CommandPalette(CommandPaletteState),
+    CommandPalette(Box<CommandPaletteState>),
     GotoLine(GotoLineState),
     ThemePicker(ThemePickerState),
     FileFinder(FileFinderState),
@@ -885,7 +881,6 @@ impl ModalState {
         match self {
             ModalState::UnsavedChanges(_) => ModalId::UnsavedChanges,
             ModalState::FileConflict(_) => ModalId::FileConflict,
-            ModalState::Settings(_) => ModalId::Settings,
             ModalState::CommandPalette(_) => ModalId::CommandPalette,
             ModalState::GotoLine(_) => ModalId::GotoLine,
             ModalState::ThemePicker(_) => ModalId::ThemePicker,
@@ -1110,7 +1105,6 @@ pub struct TabDragState {
 /// The surface whose viewport a scrollbar controls.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ScrollbarTarget {
-    SettingsRecords,
     Editor(crate::model::editor_area::EditorId),
     Modal(ModalId),
 }
@@ -1232,8 +1226,6 @@ pub struct UiState {
     /// Last command palette state (persisted for quick re-execution)
     pub last_command_palette: Option<CommandPaletteState>,
     pub(crate) explorer_auto_reveal: Option<super::workspace::AutoRevealTarget>,
-    /// A Settings draft temporarily left to inspect the application log.
-    pub(crate) suspended_settings: Option<crate::settings::SettingsState>,
     /// Last find/replace state (persisted for quick re-use)
     pub last_find_replace: Option<FindReplaceState>,
     /// File drag-and-drop state
@@ -1269,10 +1261,6 @@ pub struct UiState {
     /// (overlay-surface.md Pointer: hover wash). Cleared whenever the mouse
     /// isn't over a row.
     pub modal_hover_row: Option<usize>,
-    /// Exact form control under the pointer: (flat row, choice index).
-    pub modal_hover_choice: Option<(usize, usize)>,
-    pub settings_hover_action: Option<crate::messages::SettingsCollectionAction>,
-    pub modal_close_hovered: bool,
     /// Cursor-anchored popup (usages or context menu), if one is open.
     /// Distinct from `active_modal` — see `CursorOverlayState`.
     pub cursor_overlay: Option<CursorOverlayState>,
@@ -1304,7 +1292,6 @@ impl UiState {
             find_selection_drag: None,
             last_command_palette: None,
             explorer_auto_reveal: None,
-            suspended_settings: None,
             last_find_replace: None,
             drop_state: DropState::default(),
             splitter_drag: None,
@@ -1320,9 +1307,6 @@ impl UiState {
             status_message_is_diagnostic: false,
             previous_cursor_lines: Vec::new(),
             modal_hover_row: None,
-            modal_hover_choice: None,
-            settings_hover_action: None,
-            modal_close_hovered: false,
             cursor_overlay: None,
             reference_list: None,
             context_menu: None,
@@ -1360,9 +1344,6 @@ impl UiState {
         self.active_modal = Some(state);
         self.focus = FocusTarget::Modal;
         self.modal_hover_row = None;
-        self.modal_hover_choice = None;
-        self.settings_hover_action = None;
-        self.modal_close_hovered = false;
     }
 
     /// Close the active modal (returns focus to Editor)
@@ -1373,16 +1354,13 @@ impl UiState {
         self.active_modal = None;
         self.focus = FocusTarget::Editor;
         self.modal_hover_row = None;
-        self.modal_hover_choice = None;
-        self.settings_hover_action = None;
-        self.modal_close_hovered = false;
     }
 
     /// Preserve search state on every dismissal, including modal replacement.
     fn remember_palette(&mut self) {
         if matches!(self.active_modal, Some(ModalState::CommandPalette(_))) {
             if let Some(ModalState::CommandPalette(state)) = self.active_modal.take() {
-                self.last_command_palette = Some(state);
+                self.last_command_palette = Some(*state);
             }
         }
     }

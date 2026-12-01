@@ -17,10 +17,6 @@ pub(super) enum FileJob {
     Policy(token::editorconfig::PolicyRequest),
     Watch(Vec<PathBuf>),
     Observe(FileRequest),
-    Keymap {
-        session: Arc<()>,
-        save: Option<Box<token::keymap::preferences::KeymapSave>>,
-    },
     Open(FileOpenRequest),
     Write {
         target: FileRequest,
@@ -170,15 +166,6 @@ impl FileJob {
                 );
                 Msg::App(AppMsg::FileObserved { target, observed })
             }
-            Self::Keymap { session, save } => Msg::Ui(token::messages::UiMsg::Settings(
-                token::messages::SettingsMsg::KeymapResult {
-                    session,
-                    saved: save.is_some(),
-                    result: super::keymap_settings::prepare(config_dir, save.as_deref())
-                        .map(Box::new)
-                        .map_err(|e| e.to_string()),
-                },
-            )),
             Self::Policy(request) => {
                 let policy = super::editorconfig::resolve(&request.path);
                 Msg::App(AppMsg::FilePolicyResolved {
@@ -246,13 +233,6 @@ impl FileJob {
                     identity: None,
                 },
             }),
-            Self::Keymap { session, save } => Msg::Ui(token::messages::UiMsg::Settings(
-                token::messages::SettingsMsg::KeymapResult {
-                    session,
-                    saved: save.is_some(),
-                    result: Err(error),
-                },
-            )),
             Self::Open(request) => Msg::Layout(LayoutMsg::FilePrepared {
                 request,
                 result: Err(error),

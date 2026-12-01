@@ -9,6 +9,7 @@
 
 pub mod client;
 pub mod position;
+pub mod presets;
 pub mod sync;
 pub mod transport;
 pub mod uri;
@@ -59,22 +60,14 @@ pub enum ServerState {
     ShuttingDown,
 }
 
-pub use crate::tooling::presets::{
+pub use presets::{
     LspTemplate as LspServerDef, GOPLS, PHPANTOM, RUST_ANALYZER, SEMA, TY,
     TYPESCRIPT_LANGUAGE_SERVER,
 };
 
-/// Compatibility lookup for bundled LSP templates, never a runtime fallback.
-pub fn server_def_by_id(id: &str) -> Option<&'static LspServerDef> {
-    match &crate::tooling::preset(id)?.template {
-        crate::tooling::Template::Lsp(template) => Some(template),
-        crate::tooling::Template::Formatter(_) => None,
-    }
-}
-
-/// Default seeds only. Available presets live in `tooling` independently.
+/// Default seeds for a new configuration.
 pub fn all_server_defs() -> &'static [&'static LspServerDef] {
-    crate::tooling::presets::DEFAULT_LSP_TEMPLATES
+    presets::DEFAULT_LSP_TEMPLATES
 }
 
 /// Stable ordering for the configured catalog, without privileged preset entries.
@@ -97,8 +90,8 @@ pub fn configured_languages<'a>(
 }
 
 /// One authoritative routing decision for startup, completion, status and menus.
-/// All enabled records participate equally. Ties in hand-written config are
-/// deterministic (ID order); Settings rejects competing enabled assignments.
+/// All enabled records participate equally. Ties are deterministic (ID
+/// order).
 pub fn server_id_for_language(
     language: LanguageId,
     config: &crate::config::LspConfig,
@@ -134,11 +127,6 @@ pub fn association_conflict<'a>(
         })
         .map(|(id, _)| id.as_str())
         .min()
-}
-
-/// Suggested language assignments for a preset. Runtime uses the saved catalog.
-pub fn languages_for_server(id: &str) -> &'static [LanguageId] {
-    server_def_by_id(id).map_or(&[], |preset| preset.languages)
 }
 
 /// Looks up the default server definition for a language. `None` means
@@ -355,28 +343,16 @@ servers:
     }
 
     #[test]
-    fn all_server_defs_matches_the_registry() {
-        assert_eq!(
-            all_server_defs().len(),
-            crate::tooling::presets::DEFAULT_LSP_TEMPLATES.len()
-        );
-        assert!(all_server_defs()
-            .iter()
-            .any(|def| def.id == "rust-analyzer"));
-    }
-
-    #[test]
-    fn languages_for_server_covers_every_registered_def() {
+    fn every_default_server_def_owns_its_languages() {
         for def in all_server_defs() {
             assert!(
-                !languages_for_server(def.id).is_empty(),
+                !def.languages.is_empty(),
                 "{} has no languages mapped",
                 def.id
             );
-            for &language in languages_for_server(def.id) {
+            for &language in def.languages {
                 assert_eq!(lsp_server_def(language).unwrap().id, def.id);
             }
         }
-        assert!(languages_for_server("not-a-real-server").is_empty());
     }
 }

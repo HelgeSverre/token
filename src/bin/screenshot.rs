@@ -253,27 +253,6 @@ fn default_sidebar_visible() -> bool {
 #[derive(Deserialize, Debug)]
 struct ModalConfig {
     id: ModalId,
-    /// Open a registered server's Settings draft without running any effects.
-    #[serde(default)]
-    server: Option<String>,
-    /// Open the custom language-server creation form in Settings.
-    #[serde(default)]
-    new_server: bool,
-    /// Open the custom formatter form after selecting Formatting.
-    #[serde(default)]
-    new_formatter: bool,
-    /// Select a bundled preset by stable ID in an Add form.
-    #[serde(default)]
-    tool_preset: Option<String>,
-    /// Display the Start from dropdown.
-    #[serde(default)]
-    preset_dropdown: bool,
-    /// Settings category label from the shared metadata (for example, LSP).
-    #[serde(default)]
-    category: Option<String>,
-    /// Settings-only physical-pixel scroll delta, after selection setup.
-    #[serde(default)]
-    scroll_pixels: isize,
     #[serde(default)]
     input: Option<String>,
     #[serde(default)]
@@ -300,7 +279,6 @@ fn default_true() -> bool {
 #[serde(rename_all = "snake_case")]
 enum ModalId {
     FileConflict,
-    Settings,
     CommandPalette,
     GotoLine,
     FindReplace,
@@ -842,113 +820,6 @@ fn apply_modal(model: &mut AppModel, config: &ModalConfig) -> Result<()> {
                 selected_index: config.selected_index.unwrap_or(0).min(3),
             })
         }
-        ModalId::Settings => {
-            use token::messages::{ModalMsg, Msg, UiMsg};
-            token::update::update(
-                model,
-                Msg::Ui(UiMsg::ToggleModal(token::model::ModalId::Settings)),
-            );
-            if let Some(category) = &config.category {
-                let index = token::settings::CategoryId::from_name(category)
-                    .map(token::settings::CategoryId::index)
-                    .with_context(|| format!("unknown Settings category {category}"))?;
-                update(model, Msg::Ui(UiMsg::Modal(ModalMsg::ActivateTab(index))));
-            }
-            if let Some(input) = &config.input {
-                token::update::update(
-                    model,
-                    Msg::Ui(UiMsg::Modal(ModalMsg::SetInput(input.clone()))),
-                );
-            }
-            if config.new_server {
-                update(
-                    model,
-                    Msg::Ui(UiMsg::Settings(
-                        token::messages::SettingsMsg::CollectionAction(
-                            token::messages::SettingsCollectionAction::Add,
-                        ),
-                    )),
-                );
-            } else if let Some(server) = &config.server {
-                anyhow::ensure!(
-                    !config.new_server,
-                    "choose only one of server or new_server"
-                );
-                let label = format!("{server} executable");
-                let Some(ModalState::Settings(state)) = &model.ui.active_modal else {
-                    unreachable!()
-                };
-                let row = state
-                    .filtered_rows()
-                    .position(|(name, _)| name == label)
-                    .with_context(|| format!("{label} not in filtered Settings rows"))?;
-                update(
-                    model,
-                    Msg::Ui(UiMsg::Modal(ModalMsg::ChooseSetting { row, choice: 0 })),
-                );
-                if let Some(row) = config.selected_index {
-                    update(model, Msg::Ui(UiMsg::Modal(ModalMsg::ActivateRow(row))));
-                }
-            } else {
-                for _ in 0..config.selected_index.unwrap_or(0).min(100) {
-                    token::update::update(model, Msg::Ui(UiMsg::Modal(ModalMsg::SelectNext)));
-                }
-            }
-            if config.new_formatter {
-                update(
-                    model,
-                    Msg::Ui(UiMsg::Settings(
-                        token::messages::SettingsMsg::CollectionAction(
-                            token::messages::SettingsCollectionAction::Add,
-                        ),
-                    )),
-                );
-            }
-            if config.tool_preset.is_some() || config.preset_dropdown {
-                let Some(ModalState::Settings(state)) = &model.ui.active_modal else {
-                    unreachable!()
-                };
-                let row = state
-                    .filtered_rows()
-                    .position(|(name, _)| name == "Start from")
-                    .context("tool preset requires an Add server or formatter form")?;
-                if let Some(id) = &config.tool_preset {
-                    let kind = if config.new_formatter {
-                        token::tooling::PresetKind::Formatter
-                    } else {
-                        token::tooling::PresetKind::Lsp
-                    };
-                    let choice = token::tooling::presets_for(kind, None)
-                        .iter()
-                        .position(|preset| preset.id == id)
-                        .with_context(|| format!("unknown tool preset {id}"))?
-                        + 1;
-                    update(
-                        model,
-                        Msg::Ui(UiMsg::Modal(ModalMsg::ChooseSetting { row, choice })),
-                    );
-                }
-                if config.preset_dropdown {
-                    // Leave text editing and reveal the selected row through normal navigation.
-                    update(model, Msg::Ui(UiMsg::Modal(ModalMsg::ActivateRow(row))));
-                    update(model, Msg::Ui(UiMsg::Modal(ModalMsg::SelectNext)));
-                    update(model, Msg::Ui(UiMsg::Modal(ModalMsg::SelectPrevious)));
-                    update(
-                        model,
-                        Msg::Ui(UiMsg::Settings(
-                            token::messages::SettingsMsg::CollectionAction(
-                                token::messages::SettingsCollectionAction::ToggleSelect(row),
-                            ),
-                        )),
-                    );
-                }
-            }
-            token::update::update(
-                model,
-                Msg::Ui(UiMsg::Modal(ModalMsg::Scroll(config.scroll_pixels))),
-            );
-            return Ok(());
-        }
         ModalId::CommandPalette => {
             let mut state = CommandPaletteState::default();
             if let Some(ref input) = config.input {
@@ -961,7 +832,7 @@ fn apply_modal(model: &mut AppModel, config: &ModalConfig) -> Result<()> {
             if let Some(idx) = config.selected_index {
                 state.selected_index = idx;
             }
-            ModalState::CommandPalette(state)
+            ModalState::CommandPalette(Box::new(state))
         }
         ModalId::GotoLine => {
             let mut state = GotoLineState::default();
@@ -1716,7 +1587,7 @@ mod tests {
     /// Catch fixtures that parse successfully but silently omit their feature.
     #[test]
     fn screenshot_feature_fixtures_populate_native_state() -> Result<()> {
-        for name in ["diagnostics", "folding", "terminal", "language-servers"] {
+        for name in ["diagnostics", "folding", "terminal"] {
             let scenario = load_scenario(&PathBuf::from(format!(
                 "screenshots/scenarios/showcase-{name}.yaml"
             )))?;
@@ -1752,16 +1623,6 @@ mod tests {
                             .as_deref(),
                         Some("Hello from Token!")
                     );
-                }
-                "language-servers" => {
-                    let Some(ModalState::Settings(state)) = &model.ui.active_modal else {
-                        panic!("Settings page");
-                    };
-                    assert_eq!(state.category, token::settings::CategoryId::LanguageServers);
-                    assert!(state.filtered_rows().any(|(label, _)| label == "gopls"));
-                    assert!(state
-                        .filtered_rows()
-                        .any(|(label, _)| label == "Executable"));
                 }
                 _ => unreachable!(),
             }

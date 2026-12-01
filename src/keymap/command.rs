@@ -507,7 +507,9 @@ impl Command {
             Quit => vec![Msg::App(AppMsg::Quit)],
 
             // Modals
-            OpenSettings => vec![Msg::Ui(UiMsg::ToggleModal(ModalId::Settings))],
+            OpenSettings => vec![Msg::App(AppMsg::OpenConfigResource(
+                crate::commands::ConfigResource::EditorSettings,
+            ))],
             ToggleCommandPalette => {
                 vec![Msg::Ui(UiMsg::ToggleModal(ModalId::CommandPalette))]
             }

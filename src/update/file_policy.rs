@@ -317,7 +317,7 @@ pub(super) fn show_details(model: &mut AppModel) -> Option<Cmd> {
     } else {
         text.push_str("User defaults apply. No project rules are loaded.\n");
     }
-    text.push_str("\nThis is a snapshot. Change defaults in Settings → Editor or edit the source .editorconfig.\n");
+    text.push_str("\nThis is a snapshot. Change defaults under `text:` in config.yaml or edit the source .editorconfig.\n");
     let command = super::layout::update_layout(model, crate::messages::LayoutMsg::NewTab);
     let doc = model.document_mut();
     let id = doc.id;

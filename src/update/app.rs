@@ -156,30 +156,28 @@ fn update_app_inner(model: &mut AppModel, msg: AppMsg) -> Option<Cmd> {
             }
             None
         }
-        AppMsg::ConfigurationLoaded {
-            config,
-            theme,
-            result,
-        } => {
-            use crate::config::ReloadResult;
-
-            model.config = *config;
-            model.theme = *theme;
-
-            let msg = match result {
-                ReloadResult::Loaded => "Configuration reloaded",
-                ReloadResult::FileNotFound => "Config file not found, using defaults",
-                ReloadResult::ParseError(ref e) => {
-                    tracing::warn!("Config parse error: {}", e);
-                    "Config file invalid, using defaults"
+        AppMsg::ConfigurationLoaded { config, keymap } => {
+            let mut problems = Vec::new();
+            match config {
+                Ok((config, theme)) => {
+                    model.config = *config;
+                    model.theme = *theme;
                 }
-                ReloadResult::ReadError(ref e) => {
-                    tracing::warn!("Config read error: {}", e);
-                    "Could not read config file, using defaults"
-                }
-                ReloadResult::NoConfigDir => "No config directory, using defaults",
-            };
-            model.ui.set_status(msg);
+                Err(error) => problems.push(format!("config.yaml not applied: {error}")),
+            }
+            match keymap {
+                Ok(bindings) => model.ui.keymap = crate::keymap::Keymap::with_bindings(bindings),
+                Err(error) => problems.push(format!("keymap.yaml not applied: {error}")),
+            }
+            if problems.is_empty() {
+                model.ui.set_status("Configuration reloaded");
+            } else {
+                // Keep the previous values and leave the reason readable.
+                model.ui.set_status_for(
+                    crate::model::status_bar::truncate_status_message(&problems.join(" · ")),
+                    std::time::Duration::from_secs(10),
+                );
+            }
             // A theme/config reload can change colors across the whole
             // window, not just the status bar, so it needs a full redraw to
             // actually appear before the next unrelated event triggers one.
@@ -1367,5 +1365,54 @@ mod tests {
         );
 
         assert!(cmd.is_none(), "success should produce no command");
+    }
+
+    #[test]
+    fn a_failed_reload_keeps_the_current_configuration_and_names_the_error() {
+        let mut model = AppModel::new(800, 600, 1.0);
+        model.config.theme = "nord".into();
+        model.config.cursor_blink_ms = 300;
+        let bindings = model.ui.keymap.bindings().len();
+        update_app(
+            &mut model,
+            AppMsg::ConfigurationLoaded {
+                config: Err("cursor_blink_ms: invalid type at line 3".into()),
+                keymap: Err("Invalid command: Nope".into()),
+            },
+        );
+        assert_eq!(model.config.theme, "nord");
+        assert_eq!(model.config.cursor_blink_ms, 300);
+        assert_eq!(model.ui.keymap.bindings().len(), bindings);
+        let status = &model.ui.transient_message.as_ref().unwrap().text;
+        assert!(
+            status.contains("config.yaml not applied: cursor_blink_ms"),
+            "{status}"
+        );
+        assert!(
+            status.contains("keymap.yaml not applied: Invalid command: Nope"),
+            "{status}"
+        );
+    }
+
+    #[test]
+    fn a_successful_reload_replaces_configuration_and_keymap() {
+        let mut model = AppModel::new(800, 600, 1.0);
+        let config = crate::config::EditorConfig {
+            cursor_blink_ms: 300,
+            ..Default::default()
+        };
+        update_app(
+            &mut model,
+            AppMsg::ConfigurationLoaded {
+                config: Ok((Box::new(config), Box::new(crate::theme::Theme::default()))),
+                keymap: Ok(Vec::new()),
+            },
+        );
+        assert_eq!(model.config.cursor_blink_ms, 300);
+        assert!(model.ui.keymap.bindings().is_empty());
+        assert_eq!(
+            model.ui.transient_message.as_ref().unwrap().text,
+            "Configuration reloaded"
+        );
     }
 }

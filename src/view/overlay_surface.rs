@@ -9,29 +9,6 @@
 //! `layout()` is the single source of truth shared by rendering and
 //! hit-testing.
 
-#[path = "settings_page.rs"]
-mod settings_page;
-pub use settings_page::visible_count as settings_visible_count;
-
-pub(crate) fn settings_field_options(
-    spec: &OverlaySpec,
-    layout: &OverlayLayout,
-    row_index: usize,
-) -> Option<super::TextFieldOptions> {
-    let Body::List { sections, .. } = &spec.body else {
-        return None;
-    };
-    let rows = flatten_rows(sections);
-    layout.settings_items.iter().find_map(|(display, rect)| {
-        let DisplayRow::Row(row, index) = rows.get(*display)? else {
-            return None;
-        };
-        (index.0 == row_index)
-            .then(|| settings_page::field_options(row, *rect, layout.scale_factor))
-            .flatten()
-    })
-}
-
 use super::frame::{FontRole, Frame, RoundedRectMaskCache, TextPainter};
 use super::geometry::WidgetRect;
 use super::helpers::EllipsisSide;
@@ -195,75 +172,7 @@ pub fn header_pad_x(scale_factor: f64) -> usize {
 /// one implementation; re-exported here for existing consumers.)
 pub use crate::layout::anchor::WidthRule;
 
-/// The open Settings form dropdown's panel, visible rows and option count.
-pub fn settings_select_popup_extent(
-    spec: &OverlaySpec,
-    layout: &OverlayLayout,
-) -> Option<(crate::view::geometry::WidgetRect, usize, usize)> {
-    settings_page::select_popup_extent(spec, layout)
-}
-
-/// The state mark beside a Settings record. Each state has its own shape, so
-/// the marks stay distinguishable without relying on color.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum RecordMark {
-    /// Filled dot: the process is up.
-    Running,
-    /// Ring: configured and waiting for a matching file.
-    Idle,
-    /// Square: cannot run (not installed, or it failed).
-    Attention,
-    /// Dash: switched off.
-    Off,
-}
-
-pub struct SettingsRecord<'a> {
-    pub id: &'a str,
-    pub detail: String,
-    pub enabled: bool,
-    /// Live state for records that have one (language servers).
-    pub status: Option<(RecordMark, &'static str)>,
-}
-
-/// One cell of a form's health strip: a caption, its current value and an
-/// optional state mark.
-pub struct HealthCell<'a> {
-    pub label: &'static str,
-    pub value: std::borrow::Cow<'a, str>,
-    pub mark: Option<RecordMark>,
-}
-
-pub struct SettingsCollection<'a> {
-    /// At-a-glance state of the open entry, drawn beneath the form's title.
-    pub health: Vec<HealthCell<'a>>,
-    pub enable_label: Option<&'static str>,
-    pub select_cursor: usize,
-    pub select_scroll: usize,
-    pub hovered: Option<crate::messages::SettingsCollectionAction>,
-    pub title: &'static str,
-    pub description: &'static str,
-    pub records: Vec<SettingsRecord<'a>>,
-    pub selected: Option<&'a str>,
-    pub scroll: usize,
-    pub advanced: bool,
-    pub enabled: bool,
-    pub open_select: Option<usize>,
-}
-
-// One spec is built per frame and never stored in bulk, so the Settings
-// variant's size costs nothing worth an allocation.
-#[allow(clippy::large_enum_variant)]
-pub enum Anchor<'a> {
-    /// Preferences page with category navigation and optional subpage breadcrumb.
-    Settings {
-        width: WidthRule,
-        subpage: bool,
-        hovered_choice: Option<(usize, usize)>,
-        actions_row: Option<usize>,
-        /// Rows whose value differs from its default, with the default choice.
-        changed: &'a [(usize, usize)],
-        collection: Option<SettingsCollection<'a>>,
-    },
+pub enum Anchor {
     /// Centered X; Y follows the Chrome table's `min(h/4, Y)` class. Dims
     /// the backdrop at `dim_alpha`.
     Centered { width: WidthRule, dim_alpha: u8 },
@@ -290,13 +199,12 @@ pub enum Anchor<'a> {
     },
 }
 
-impl Anchor<'_> {
+impl Anchor {
     fn width(&self) -> &WidthRule {
         match self {
             Anchor::Centered { width, .. }
             | Anchor::Cursor { width, .. }
-            | Anchor::Menu { width, .. }
-            | Anchor::Settings { width, .. } => width,
+            | Anchor::Menu { width, .. } => width,
         }
     }
 }
@@ -352,36 +260,8 @@ pub enum RowIcon {
     Glyph { ch: char, color: u32 },
 }
 
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ChoicePresentation {
-    Buttons,
-    /// A shell command shown verbatim, with one button that copies it.
-    Command,
-    Checkbox,
-    Disclosure,
-    Select,
-}
-
 pub enum Accessory<'a> {
-    SettingInput {
-        content: &'a crate::editable::EditableState<crate::editable::StringBuffer>,
-        focused: bool,
-        browse: bool,
-        line_height: usize,
-        char_width: f32,
-    },
-    /// A configuration value that remains visible in compact forms.
-    SettingValue {
-        text: &'a str,
-        action: Option<&'a str>,
-    },
     None,
-    /// Explicit preset choices. `None` active preserves off-preset config values.
-    Choices {
-        labels: &'a [&'a str],
-        active: Option<usize>,
-        presentation: ChoicePresentation,
-    },
     DimText(&'a str),
     Check,
     /// Keycap chips for a keybinding: outer = chord steps, inner = the
@@ -518,7 +398,7 @@ pub enum Body<'a> {
     List {
         sections: &'a [Section<'a>],
         selected: FlatIndex,
-        /// Selectable-row offset for lists; physical pixels for Settings forms.
+        /// Selectable-row offset.
         scroll: usize,
         max_visible: usize,
     },
@@ -547,7 +427,7 @@ impl<'a> Body<'a> {
 }
 
 pub struct OverlaySpec<'a> {
-    pub anchor: Anchor<'a>,
+    pub anchor: Anchor,
     /// Search Everywhere only — `None` for every other context.
     pub tabs: Option<TabBar<'a>>,
     /// `None` for `Fields`/`Message` contexts, which have no header row —
@@ -780,10 +660,7 @@ pub struct FieldLayout {
 /// chrome, header, list rows, fields, zones, footer, and scrollbar thumb.
 /// Rendering and hit-testing consume this same snapshot.
 pub struct OverlayLayout {
-    scale_factor: f64,
     snapshot: LayoutSnapshot,
-    /// Solved choice-chip rectangles, shared by painting and hit testing.
-    choices: Vec<(FlatIndex, Vec<WidgetRect>)>,
     pub panel: WidgetRect,
     /// `None` unless `spec.tabs` is `Some` (Search Everywhere only).
     pub tab_bar: Option<WidgetRect>,
@@ -796,16 +673,6 @@ pub struct OverlayLayout {
     /// One rect per visible display row (headers included), in list order.
     /// Empty for non-`List` bodies.
     pub rows: Vec<WidgetRect>,
-    /// Pixel-scrolled form body; painting and hit testing share its clipped range.
-    pub settings_viewport: Option<crate::layout::RowListView>,
-    pub settings_records_viewport: Option<crate::layout::RowListView>,
-    pub settings_records_scrollbar: Option<ScrollbarGeometry>,
-    /// Visible form rows retain signed origins for partially scrolled text areas.
-    pub(crate) settings_items: Vec<(usize, Rect)>,
-    pub(crate) settings_positions: Vec<std::ops::Range<usize>>,
-    /// Window the layout was solved for, so nested popups anchor in the same
-    /// space as their owner.
-    pub(crate) window: (usize, usize),
     /// One entry per `Body::Fields` field, in order. Empty otherwise.
     pub fields: Vec<FieldLayout>,
     /// The text rect of a `Body::Message` body.
@@ -820,7 +687,7 @@ pub struct OverlayLayout {
 fn float_decl(anchor: &Anchor) -> FloatDecl {
     let width = *anchor.width();
     let float_anchor = match anchor {
-        Anchor::Centered { .. } | Anchor::Settings { .. } => FloatAnchor::WindowCentered,
+        Anchor::Centered { .. } => FloatAnchor::WindowCentered,
         Anchor::Cursor {
             x,
             y,
@@ -1165,42 +1032,20 @@ pub fn layout_measured(
         ))
     });
 
-    let mut choices = Vec::new();
-    if let Some((start, _, _, _)) = list_info {
-        for (entry, rect) in display_rows.iter().skip(start).zip(&rows) {
-            if let DisplayRow::Row(row, index) = entry {
-                if let Accessory::Choices { labels, .. } = &row.accessory {
-                    choices.push((*index, choice_rects(*rect, labels.len(), scale_factor)));
-                }
-            }
-        }
-    }
-    let mut result = OverlayLayout {
-        scale_factor,
+    OverlayLayout {
         snapshot,
-        choices,
         panel,
         tab_bar,
         tab_rects,
         header,
         row_height: row_h,
         rows,
-        settings_viewport: None,
-        settings_records_viewport: None,
-        settings_records_scrollbar: None,
-        settings_items: Vec::new(),
-        settings_positions: Vec::new(),
-        window: (window_width, window_height),
         fields,
         message,
         footer,
         scrollbar,
         message_plan,
-    };
-    if matches!(spec.anchor, Anchor::Settings { .. }) {
-        settings_page::layout(spec, &mut result, window_width, window_height, scale_factor);
     }
-    result
 }
 
 /// Where a point landed within a rendered `OverlaySpec`/`OverlayLayout` —
@@ -1210,22 +1055,11 @@ pub fn layout_measured(
 /// actually painted).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum OverlayHit {
-    SettingsRecordsScrollbar,
-    SettingsAction(crate::messages::SettingsCollectionAction),
-    Close,
-    Input {
-        row: FlatIndex,
-        position: crate::editable::Position,
-    },
     Scrollbar,
     /// Outside the panel entirely (dismiss on click).
     Outside,
     /// A selectable row (`Body::List` only).
     Row(FlatIndex),
-    Choice {
-        row: FlatIndex,
-        choice: usize,
-    },
     /// An available tab (`Unavailable` tabs are unclickable — the click
     /// lands as `Inside` instead, per Visual Language > TabCount states).
     Tab(usize),
@@ -1236,33 +1070,12 @@ pub enum OverlayHit {
 
 /// Hit-test a point (physical px) against a laid-out `OverlaySpec`.
 pub fn hit_test(spec: &OverlaySpec, layout: &OverlayLayout, x: usize, y: usize) -> OverlayHit {
-    if matches!(&spec.anchor, Anchor::Settings {collection: Some(collection), ..} if collection.open_select.is_some())
-    {
-        return settings_page::hit_test(spec, layout, x, y);
-    }
-    if layout
-        .settings_records_scrollbar
-        .as_ref()
-        .is_some_and(|bar| bar.needed && bar.hits_track(x as f32, y as f32))
-    {
-        return OverlayHit::SettingsRecordsScrollbar;
-    }
     if layout
         .scrollbar
         .as_ref()
         .is_some_and(|bar| bar.needed && bar.hits_track(x as f32, y as f32))
     {
         return OverlayHit::Scrollbar;
-    }
-    if matches!(spec.anchor, Anchor::Settings { .. }) {
-        return settings_page::hit_test(spec, layout, x, y);
-    }
-    for (row, choices) in &layout.choices {
-        for (choice, rect) in choices.iter().enumerate() {
-            if x >= rect.x && x < rect.x + rect.w && y >= rect.y && y < rect.y + rect.h {
-                return OverlayHit::Choice { row: *row, choice };
-            }
-        }
     }
     match layout.snapshot.hit(x as f32, y as f32) {
         Some(UiKey::OverlayTab(index)) => {
@@ -1355,10 +1168,7 @@ struct Palette {
     keycap_bg: u32,
     keycap_border: u32,
     keycap_fg: u32,
-    panel_secondary: u32,
-    severity_warning: u32,
     severity_error_text: u32,
-    severity_warning_text: u32,
 }
 
 impl Palette {
@@ -1380,10 +1190,7 @@ impl Palette {
             keycap_bg: theme.keycap_bg.to_argb_u32(),
             keycap_border: theme.keycap_border.to_argb_u32(),
             keycap_fg: theme.keycap_fg.to_argb_u32(),
-            panel_secondary: theme.panel_secondary.to_argb_u32(),
-            severity_warning: theme.severity_warning.to_argb_u32(),
             severity_error_text: theme.severity_error_text.to_argb_u32(),
-            severity_warning_text: theme.severity_warning_text.to_argb_u32(),
         }
     }
 }
@@ -1503,22 +1310,8 @@ pub(crate) fn render_with_underlay(
         )));
     }
     let colors = Palette::from_theme(theme);
-    if matches!(spec.anchor, Anchor::Settings { .. }) {
-        settings_page::render(
-            frame,
-            painter,
-            mask_cache,
-            &colors,
-            theme,
-            spec,
-            &layout,
-            scale_factor,
-            cursor_visible,
-        );
-        return;
-    }
     let radius = match &spec.anchor {
-        Anchor::Centered { .. } | Anchor::Settings { .. } => scaled(dims::RADIUS, scale_factor),
+        Anchor::Centered { .. } => scaled(dims::RADIUS, scale_factor),
         Anchor::Cursor { .. } | Anchor::Menu { .. } => scaled(dims::RADIUS_CURSOR, scale_factor),
     };
 
@@ -1719,7 +1512,7 @@ fn render_header(
     let size = size_px(SIZE_INPUT, scale_factor);
     let pad_x = scaled(dims::HEADER_PAD_X, scale_factor);
     let Some(r) = layout.header else { return };
-    // Editable headers (search, Settings, pickers) share the code font with
+    // Editable headers (search, pickers) share the code font with
     // every other text input. Non-editable headings retain UI typography.
     let mut painter = painter.with_font(if header.caret.is_none() {
         FontRole::Ui
@@ -1967,22 +1760,11 @@ fn render_list(
                 x += icon_w;
 
                 // Reserve the accessory's measured width so it never truncates.
-                let choice_rects = layout
-                    .choices
-                    .iter()
-                    .find(|(id, _)| id == flat_index)
-                    .map(|(_, rects)| rects.as_slice())
-                    .unwrap_or_default();
-                let accessory_w = choice_rects.first().map_or_else(
-                    || {
-                        if let Accessory::Keycaps(steps) = &row.accessory {
-                            keycaps_width(painter, steps, keycap_scale)
-                        } else {
-                            accessory_width(painter, &row.accessory, meta_size, scale_factor)
-                        }
-                    },
-                    |first| (rect.x + rect.w).saturating_sub(inset + text_pad + first.x),
-                );
+                let accessory_w = if let Accessory::Keycaps(steps) = &row.accessory {
+                    keycaps_width(painter, steps, keycap_scale)
+                } else {
+                    accessory_width(painter, &row.accessory, meta_size, scale_factor)
+                };
                 let label_right = (rect.x + rect.w.saturating_sub(inset + text_pad + accessory_w))
                     .saturating_sub(if accessory_w > 0 { text_pad } else { 0 });
                 let available = label_right.saturating_sub(x);
@@ -2059,69 +1841,7 @@ fn render_list(
                             .saturating_sub(painter.line_height_for_size(meta_size)))
                             / 2;
                     match &row.accessory {
-                        Accessory::Choices { labels, active, .. } => {
-                            for (index, (label, chip)) in
-                                labels.iter().zip(choice_rects).enumerate()
-                            {
-                                if chip.w == 0 || chip.h == 0 {
-                                    continue;
-                                }
-                                let selected = *active == Some(index);
-                                frame.fill_rounded_rect(
-                                    chip.x,
-                                    chip.y,
-                                    chip.w,
-                                    chip.h,
-                                    scaled(4.0, scale_factor),
-                                    if selected {
-                                        colors.accent
-                                    } else {
-                                        colors.keycap_border
-                                    },
-                                    mask_cache,
-                                );
-                                if !selected && chip.w > 2 && chip.h > 2 {
-                                    frame.fill_rounded_rect(
-                                        chip.x + 1,
-                                        chip.y + 1,
-                                        chip.w - 2,
-                                        chip.h - 2,
-                                        scaled(4.0, scale_factor).saturating_sub(1),
-                                        colors.keycap_bg,
-                                        mask_cache,
-                                    );
-                                }
-                                let pad = scaled(4.0, scale_factor).min(chip.w / 2);
-                                let label = painter.truncate_sized(
-                                    label,
-                                    meta_size,
-                                    chip.w.saturating_sub(pad * 2) as f32,
-                                    EllipsisSide::End,
-                                );
-                                if painter.measure_sized(&label, meta_size, 0.0)
-                                    <= chip.w.saturating_sub(pad * 2) as f32
-                                    && painter.line_height_for_size(meta_size) <= chip.h
-                                {
-                                    painter.draw_sized(
-                                        frame,
-                                        chip.x + pad,
-                                        chip.y
-                                            + (chip.h - painter.line_height_for_size(meta_size))
-                                                / 2,
-                                        &label,
-                                        meta_size,
-                                        0.0,
-                                        if selected {
-                                            colors.text_bright
-                                        } else {
-                                            colors.keycap_fg
-                                        },
-                                    );
-                                }
-                            }
-                        }
-                        Accessory::SettingInput { .. } => {}
-                        Accessory::DimText(text) | Accessory::SettingValue { text, .. } => {
+                        Accessory::DimText(text) => {
                             painter.draw_sized(
                                 frame,
                                 acc_x,
@@ -2251,29 +1971,6 @@ fn render_list_scrollbar(frame: &mut Frame, layout: &OverlayLayout, colors: &Pal
     }
 }
 
-/// Equal-width chips shrink within the accessory budget on narrow windows.
-/// Labels may truncate, but every choice keeps its own exact hit target.
-fn choice_rects(row: WidgetRect, count: usize, scale: f64) -> Vec<WidgetRect> {
-    if count == 0 {
-        return Vec::new();
-    }
-    let pad = scaled(dims::ROW_INSET + dims::ROW_TEXT_PAD_X, scale).min(row.w / 2);
-    let budget = row.w.saturating_sub(pad * 2) * 2 / 3;
-    let gap = scaled(dims::CHIP_GAP, scale).min(budget / count);
-    let width = scaled(72.0, scale).min(budget.saturating_sub(gap * (count - 1)) / count);
-    let height = scaled(22.0, scale).min(row.h);
-    let total = width * count + gap * (count - 1);
-    let start = row.x + row.w.saturating_sub(pad + total);
-    (0..count)
-        .map(|i| WidgetRect {
-            x: start + i * (width + gap),
-            y: row.y + (row.h - height) / 2,
-            w: width,
-            h: height,
-        })
-        .collect()
-}
-
 fn list_icon_width(sections: &[Section<'_>], scale_factor: f64) -> usize {
     if sections
         .iter()
@@ -2337,13 +2034,8 @@ fn accessory_width(
     scale_factor: f64,
 ) -> usize {
     match accessory {
-        // Choice widths are solved with the row, not independently measured.
-        Accessory::Choices { .. } => 0,
         Accessory::None => 0,
-        Accessory::SettingInput { .. } => 0,
-        Accessory::DimText(text) | Accessory::SettingValue { text, .. } => {
-            painter.measure_sized(text, meta_size, 0.0).ceil() as usize
-        }
+        Accessory::DimText(text) => painter.measure_sized(text, meta_size, 0.0).ceil() as usize,
         Accessory::Check => painter.measure_sized("\u{2713}", meta_size, 0.0).ceil() as usize,
         Accessory::Keycaps(steps) => keycaps_width(painter, steps, scale_factor),
         Accessory::Swatches { colors, active } => {
@@ -3254,7 +2946,7 @@ mod tests {
     }
 
     #[test]
-    fn settings_section_heading_and_selection_share_window_bounds() {
+    fn section_heading_and_selection_share_window_bounds() {
         let rows: Vec<Row> = (0..12)
             .map(|_| Row {
                 icon: RowIcon::None,
@@ -3565,61 +3257,6 @@ mod tests {
         let spec = list_spec(&sections);
         let l = layout(&spec, 1000, 800, 1.0);
         assert_eq!(hit_test(&spec, &l, 0, 0), OverlayHit::Outside);
-    }
-
-    #[test]
-    fn settings_choice_geometry_matches_hits_with_headers_scroll_and_scale() {
-        let rows: Vec<Row> = (0..16)
-            .map(|_| Row {
-                icon: RowIcon::None,
-                label: "Setting",
-                match_indices: &[],
-                detail: None,
-                accessory: Accessory::Choices {
-                    labels: &["Off", "Slow", "Normal", "Fast"],
-                    active: None,
-                    presentation: ChoicePresentation::Buttons,
-                },
-            })
-            .collect();
-        let sections = [Section {
-            title: Some("Editor"),
-            rows: &rows,
-        }];
-        for scale in [1.0, 1.5, 2.0] {
-            for width in [180, 500, 1200] {
-                let mut spec = list_spec(&sections);
-                spec.body = Body::List {
-                    sections: &sections,
-                    selected: FlatIndex(8),
-                    scroll: 6,
-                    max_visible: 10,
-                };
-                let layout = layout(&spec, width, 900, scale);
-                assert!(!layout.choices.is_empty());
-                for (flat, chips) in &layout.choices {
-                    assert!(flat.0 >= 6);
-                    assert_eq!(chips.len(), 4);
-                    for (index, chip) in chips.iter().enumerate() {
-                        assert!(
-                            chip.x >= layout.panel.x
-                                && chip.x + chip.w <= layout.panel.x + layout.panel.w
-                        );
-                        assert!(chip.w > 0 && chip.h > 0);
-                        assert_eq!(
-                            hit_test(&spec, &layout, chip.x + chip.w / 2, chip.y + chip.h / 2),
-                            OverlayHit::Choice {
-                                row: *flat,
-                                choice: index
-                            }
-                        );
-                    }
-                    for pair in chips.windows(2) {
-                        assert!(pair[0].x + pair[0].w <= pair[1].x);
-                    }
-                }
-            }
-        }
     }
 
     #[test]

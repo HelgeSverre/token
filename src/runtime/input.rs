@@ -72,60 +72,6 @@ impl OptionKeyGesture {
     }
 }
 
-/// Capture precedes every shortcut dispatcher, including debug shortcuts.
-pub(super) fn handle_settings_capture_key(
-    model: &mut AppModel,
-    key: &Key,
-    physical_key: winit::keyboard::PhysicalKey,
-    modifiers: KeyModifiers,
-) -> Option<Cmd> {
-    if !matches!(&model.ui.active_modal, Some(ModalState::Settings(state)) if state.keymap.capture.is_some())
-    {
-        return None;
-    }
-    // An IME commit is text, not a single shortcut key.
-    if matches!(key, Key::Character(text) if text.chars().count() != 1) {
-        return Some(Cmd::Redraw);
-    }
-    token::keymap::keystroke_from_winit(
-        key,
-        physical_key,
-        modifiers.ctrl,
-        modifiers.shift,
-        modifiers.alt,
-        modifiers.logo,
-    )
-    .and_then(|stroke| {
-        #[cfg(target_os = "macos")]
-        if let Some(reason) = super::macos_menu::reserved_capture_key(stroke) {
-            return update(
-                model,
-                Msg::Ui(UiMsg::Settings(
-                    token::messages::SettingsMsg::CaptureRejected(reason),
-                )),
-            );
-        }
-        #[cfg(debug_assertions)]
-        if matches!(stroke.key, token::keymap::KeyCode::F(2 | 7 | 8 | 9)) {
-            return update(
-                model,
-                Msg::Ui(UiMsg::Settings(
-                    token::messages::SettingsMsg::CaptureRejected(
-                        "This function key is reserved by debug tools; choose another key".into(),
-                    ),
-                )),
-            );
-        }
-        update(
-            model,
-            Msg::Ui(UiMsg::Settings(token::messages::SettingsMsg::CaptureKey(
-                stroke,
-            ))),
-        )
-    })
-    .or(Some(Cmd::Redraw))
-}
-
 /// Handle keyboard input for special cases not covered by keymap.
 ///
 /// Called as a fallback for modals, CSV cells, Option double-tap gestures,
@@ -137,9 +83,6 @@ pub fn handle_key(
     modifiers: KeyModifiers,
     option_double_tapped: bool,
 ) -> Option<Cmd> {
-    if let Some(cmd) = handle_settings_capture_key(model, &key, physical_key, modifiers) {
-        return Some(cmd);
-    }
     let KeyModifiers {
         ctrl,
         shift,
@@ -749,36 +692,6 @@ fn handle_modal_key(
         shift, alt, logo, ..
     } = modifiers;
 
-    if matches!(&model.ui.active_modal, Some(ModalState::Settings(state)) if state.editing_field())
-    {
-        let primary = if cfg!(target_os = "macos") {
-            logo
-        } else {
-            modifiers.ctrl
-        };
-        let message = match &key {
-            Key::Named(NamedKey::ArrowUp) if !alt && !primary => {
-                Some(token::messages::SettingsMsg::MoveFieldCursor {
-                    down: false,
-                    extend: shift,
-                })
-            }
-            Key::Named(NamedKey::ArrowDown) if !alt && !primary => {
-                Some(token::messages::SettingsMsg::MoveFieldCursor {
-                    down: true,
-                    extend: shift,
-                })
-            }
-            Key::Character(text) if primary && text.eq_ignore_ascii_case("z") => {
-                Some(token::messages::SettingsMsg::UndoField { redo: shift })
-            }
-            _ => None,
-        };
-        if let Some(message) = message {
-            return update(model, Msg::Ui(UiMsg::Settings(message)));
-        }
-    }
-
     match key {
         // Escape: close modal
         Key::Named(NamedKey::Escape) => update(model, Msg::Ui(UiMsg::Modal(ModalMsg::Close))),
@@ -797,20 +710,14 @@ fn handle_modal_key(
         // otherwise (a no-op elsewhere, same guard
         // `ModalMsg::ToggleFindReplaceField`'s handler already has).
         Key::Named(NamedKey::Tab) if !shift => {
-            if matches!(
-                model.ui.active_modal,
-                Some(ModalState::CommandPalette(_) | ModalState::Settings(_))
-            ) {
+            if matches!(model.ui.active_modal, Some(ModalState::CommandPalette(_))) {
                 update(model, Msg::Ui(UiMsg::Modal(ModalMsg::NextTab)))
             } else {
                 Some(Cmd::Redraw)
             }
         }
         Key::Named(NamedKey::Tab) if shift => {
-            if matches!(
-                model.ui.active_modal,
-                Some(ModalState::CommandPalette(_) | ModalState::Settings(_))
-            ) {
+            if matches!(model.ui.active_modal, Some(ModalState::CommandPalette(_))) {
                 update(model, Msg::Ui(UiMsg::Modal(ModalMsg::PrevTab)))
             } else {
                 Some(Cmd::Redraw)
@@ -1198,81 +1105,6 @@ fn get_binary_placeholder_path(model: &AppModel) -> Option<std::path::PathBuf> {
 #[cfg(test)]
 mod tests {
     #[test]
-    fn settings_form_keyboard_edits_multiline_draft_without_touching_document() {
-        let mut model = AppModel::new(1000, 800, 1.0);
-        let before = model.document().buffer.to_string();
-        update(
-            &mut model,
-            Msg::Ui(UiMsg::ToggleModal(token::model::ModalId::Settings)),
-        );
-        update(
-            &mut model,
-            Msg::Ui(UiMsg::Modal(ModalMsg::SetInput(
-                "rust-analyzer executable".into(),
-            ))),
-        );
-        update(
-            &mut model,
-            Msg::Ui(UiMsg::Modal(ModalMsg::ChooseSetting { row: 0, choice: 0 })),
-        );
-        let arguments_row = match &model.ui.active_modal {
-            Some(ModalState::Settings(state)) => state
-                .filtered_rows()
-                .position(|(name, _)| name == "Arguments (JSON / YAML list)")
-                .expect("the server form exposes its multiline arguments field"),
-            _ => panic!("expected Settings"),
-        };
-        update(
-            &mut model,
-            Msg::Ui(UiMsg::Modal(ModalMsg::ActivateRow(arguments_row))),
-        );
-        update(
-            &mut model,
-            Msg::Ui(UiMsg::Modal(ModalMsg::SetInput("one\nthree".into()))),
-        );
-        let plain = KeyModifiers::default();
-        let primary = KeyModifiers {
-            logo: cfg!(target_os = "macos"),
-            ctrl: !cfg!(target_os = "macos"),
-            ..plain
-        };
-        let mut press = |key, modifiers, expected: &str| {
-            handle_key(
-                &mut model,
-                key,
-                PhysicalKey::Code(KeyCode::KeyA),
-                modifiers,
-                false,
-            );
-            assert!(
-                matches!(&model.ui.active_modal, Some(ModalState::Settings(state)) if state.input() == expected && state.selected_index() == arguments_row)
-            );
-            assert_eq!(model.document().buffer.to_string(), before);
-        };
-        press(Key::Named(NamedKey::ArrowUp), plain, "one\nthree");
-        press(Key::Character("!".into()), plain, "one!\nthree");
-        press(Key::Character("z".into()), primary, "one\nthree");
-        press(
-            Key::Character("z".into()),
-            KeyModifiers {
-                shift: true,
-                ..primary
-            },
-            "one!\nthree",
-        );
-        press(Key::Named(NamedKey::Enter), plain, "one!\n\nthree");
-        press(
-            Key::Named(NamedKey::ArrowDown),
-            KeyModifiers {
-                shift: true,
-                ..plain
-            },
-            "one!\n\nthree",
-        );
-        press(Key::Named(NamedKey::Backspace), plain, "one!\nthree");
-    }
-
-    #[test]
     fn shortcut_keys_do_not_turn_alt_chords_into_double_taps() {
         let mut gesture = super::OptionKeyGesture::default();
         gesture.on_press();
@@ -1287,82 +1119,6 @@ mod tests {
         assert!(gesture.double_tapped);
         gesture.on_release();
         assert!(!gesture.double_tapped);
-    }
-
-    #[test]
-    fn settings_keymap_capture_consumes_shortcuts_and_ime_text_without_editing() {
-        use token::keymap::preferences::KeymapSnapshot;
-        use token::settings::keymap::Capture;
-        let mut model = AppModel::new(800, 600, 1.0);
-        model.ui.open_modal(ModalState::Settings(
-            token::settings::SettingsState::default(),
-        ));
-        update(
-            &mut model,
-            Msg::Ui(UiMsg::Modal(ModalMsg::ActivateTab(
-                token::settings::CategoryId::Keymap.index(),
-            ))),
-        );
-        let Some(ModalState::Settings(state)) = &mut model.ui.active_modal else {
-            panic!("settings")
-        };
-        state.keymap.snapshot = Some(KeymapSnapshot::parse(None).unwrap());
-        state.keymap.capture = Some(Capture {
-            original: None,
-            command: token::keymap::Command::SaveFile,
-            strokes: Vec::new(),
-            literal_next: false,
-        });
-        let before = model.document().buffer.to_string();
-        for key in [
-            Key::Character("q".into()),
-            Key::Named(NamedKey::F24),
-            Key::Named(NamedKey::Tab),
-            Key::Character("多字".into()),
-        ] {
-            assert!(matches!(
-                handle_key(
-                    &mut model,
-                    key,
-                    PhysicalKey::Code(KeyCode::KeyQ),
-                    KeyModifiers {
-                        logo: true,
-                        ..KeyModifiers::default()
-                    },
-                    false
-                ),
-                Some(Cmd::Redraw)
-            ));
-        }
-        let Some(ModalState::Settings(state)) = &model.ui.active_modal else {
-            panic!("settings")
-        };
-        let capture = state.keymap.capture.as_ref().unwrap();
-        assert_eq!(
-            capture.strokes.len(),
-            3,
-            "multi-character commits are not shortcut keys"
-        );
-        assert_eq!(capture.strokes[0].key, token::keymap::KeyCode::Char('q'));
-        assert_eq!(capture.strokes[1].key, token::keymap::KeyCode::F(24));
-        assert_eq!(capture.strokes[2].key, token::keymap::KeyCode::Tab);
-        assert_eq!(model.document().buffer.to_string(), before);
-        assert!(state.input().is_empty());
-        #[cfg(debug_assertions)]
-        {
-            handle_key(
-                &mut model,
-                Key::Named(NamedKey::F2),
-                PhysicalKey::Code(KeyCode::F2),
-                KeyModifiers::default(),
-                false,
-            );
-            let Some(ModalState::Settings(state)) = &model.ui.active_modal else {
-                panic!("settings")
-            };
-            assert_eq!(state.keymap.capture.as_ref().unwrap().strokes.len(), 3);
-            assert!(state.keymap.status.contains("reserved by debug tools"));
-        }
     }
 
     use std::sync::mpsc;

@@ -14,56 +14,37 @@ User keymaps are stored at:
 | Linux | `~/.config/token-editor/keymap.yaml` |
 | Windows | `%APPDATA%\token-editor\keymap.yaml` |
 
-Create this file to add or override keybindings, then restart Token or reopen
-Settings → Keymap to load it. Automatic file watching is not implemented.
+Run **Open Keymap** to open this file in an editor tab; it is created if
+it does not exist. Saving it inside Token applies it immediately. After editing
+it in another program, run **Reload Configuration**. The file is not watched.
+
+An unreadable or invalid file is not applied: the status bar shows
+`keymap.yaml not applied: <error>` and the loaded bindings stay in effect. At
+startup an invalid file falls back to the default bindings. Files over 1 MiB
+are rejected.
+
 Palette and context-menu shortcut hints
 come from the loaded bindings, including overrides, unbinding and conditions;
 they are not a separate list of default shortcuts.
 
 ---
 
-## Editing in Settings
+## Base keymap
 
-Open the separate Settings page and select the **Keymap** category (Tab/Shift+Tab cycles categories). Search matches
-command names, shortcuts and context details in the merged embedded/user list;
-unassigned commands are listed separately. Click a binding row or press Enter to
-record up to four keystrokes. Recording consumes shortcuts, including Quit and
-debug keys, without running their commands. Repeated key-down events are ignored.
+The file contains only your overrides, merged over a base keymap chosen with an
+optional top-level `base` key:
 
-macOS menu accelerators (such as Cmd+Q/Cmd+H) and debug-build reserved function
-keys are consumed with an explanatory error, not recorded as unusable overrides.
-Native menu remapping is separate from this keymap editor. OS-reserved shortcuts
-that never reach Token cannot be captured.
+```yaml
+base: conventional
+```
 
-**Ctrl+Enter** or **Save** commits; **Escape** or **Cancel** discards the capture.
-Backspace removes the last stroke. **Literal** records the next reserved control
-literally, including Escape, Backspace and Ctrl+Enter. Conflict warnings compare
-typed sequences, including prefixes, only in overlapping contexts on this OS.
-Saving does not automatically resolve every conflict: a shorter prefix can still
-shadow a chord, and overlapping conditions can still compete. Edit `keymap.yaml`
-directly to remove such conflicts or change conditions.
+`base: token` (the default) uses the embedded defaults. `base: conventional`
+changes only `cmd+p` to File Finder, `cmd+shift+p` to Command Palette and
+`cmd+d` to Select Next Occurrence; it is not a full emulation of another editor.
+Your own bindings always win over the base.
 
-The **Token** base uses embedded defaults. **Common** (`base: conventional`) changes only `cmd+p`
-to File Finder, `cmd+shift+p` to Command Palette and `cmd+d` to Select Next
-Occurrence; it is not a full emulation of another editor. Base chips save
-immediately, and user overrides always win—including a legacy keymap containing
-a full copy of the defaults.
-
-Saves write only overrides and the optional `base: conventional`/`base: token`
-choice to the user keymap, never to `config.yaml`. Rebinding preserves the selected
-binding's conditions and other bindings at its old sequence. Generated overrides
-are OS-local; portable and foreign-platform entries remain intact. Unknown YAML
-keys are retained, but comments and formatting are not. Successful saves apply
-immediately. Invalid, unreadable, stale or read-only files show an error without
-changing the loaded keymap. Close/reopen Settings after an external edit.
-
-The editor accepts at most 1 MiB and 2,048 merged bindings for this workflow.
-Settings refuses symlink keymaps (and hard-linked keymaps on Unix), since atomic
-replacement would change their identity; edit those directly. Saves use a
-sidecar advisory lock, bounded reads, temporary-file replacement and an exact
-text recheck. The lock coordinates Token writers, not arbitrary external editors;
-avoid simultaneous external edits during a save. `plus` and `literal_space`
-encode literal character keys, while `space` denotes the named Space key.
+`plus` and `literal_space` encode literal character keys, while `space` denotes
+the named Space key.
 
 ---
 
@@ -542,7 +523,6 @@ bindings:
 
 The default keymap is embedded in the binary. To see all defaults:
 
-- Open Settings → Keymap, which lists the merged embedded/user bindings
 - See [KEYBINDINGS.md](../KEYBINDINGS.md)
 - Or check the repository source:
   https://github.com/helgesverre/token/blob/main/keymap.yaml

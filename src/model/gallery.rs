@@ -49,13 +49,6 @@ pub enum SearchCollectionPreview {
 }
 
 #[derive(Clone, Copy)]
-pub enum SettingsRecordsPreview {
-    Selected,
-    Empty,
-    TemplatesOpen,
-}
-
-#[derive(Clone, Copy)]
 pub enum PaneChromePreview {
     TitleOnly,
     Actions,
@@ -78,22 +71,13 @@ pub enum Preview {
     FieldUnfocused,
     FieldFocused,
     FieldSelection,
-    FieldMultiline,
     SearchField,
-    FormValidation,
-    SettingsForm,
-    SettingsRecords(SettingsRecordsPreview),
     SearchCollection(SearchCollectionPreview),
-    Checkbox(bool),
     Select {
         open: bool,
     },
     SelectOptions,
-    ChoiceGroup,
     InteractiveSelection,
-    Disclosure {
-        expanded: bool,
-    },
     MenuRows {
         hover: bool,
     },
@@ -173,34 +157,6 @@ pub const SPECIMENS: &[Specimen] = &[
         category: 7,
         source: "view/pane_chrome.rs · FooterLayout",
         tokens: "static / owner prioritizes leading slot / trailing hidden",
-    },
-    Specimen {
-        id: "settings-form.semantic-controls",
-        preview: Preview::SettingsForm,
-        category: 4,
-        source: "view/overlay_surface.rs + settings typed control presentation",
-        tokens: "settings form / checkbox / select / disclosure / validation",
-    },
-    Specimen {
-        id: "settings-records.selected",
-        preview: Preview::SettingsRecords(SettingsRecordsPreview::Selected),
-        category: 4,
-        source: "view/modal.rs · with_settings_spec + settings_page records",
-        tokens: "settings collection / selected record / enabled state / narrow layout",
-    },
-    Specimen {
-        id: "settings-records.empty",
-        preview: Preview::SettingsRecords(SettingsRecordsPreview::Empty),
-        category: 4,
-        source: "view/modal.rs · with_settings_spec + settings_page empty state",
-        tokens: "settings collection / no saved entries / add record",
-    },
-    Specimen {
-        id: "settings-records.templates-open",
-        preview: Preview::SettingsRecords(SettingsRecordsPreview::TemplatesOpen),
-        category: 4,
-        source: "view/modal.rs · with_settings_spec + settings_page template dropdown",
-        tokens: "settings collection / template selection / open dropdown",
     },
     Specimen {
         id: "search-everywhere.grouped-results",
@@ -485,20 +441,6 @@ pub const SPECIMENS: &[Specimen] = &[
         tokens: "editor selection · code font",
     },
     Specimen {
-        id: "checkbox.off",
-        preview: Preview::Checkbox(false),
-        category: 3,
-        source: "view/controls.rs · render_checkbox",
-        tokens: "overlay recessed wash / hairline",
-    },
-    Specimen {
-        id: "checkbox.on",
-        preview: Preview::Checkbox(true),
-        category: 3,
-        source: "view/controls.rs · render_checkbox",
-        tokens: "overlay accent / bright text",
-    },
-    Specimen {
         id: "select.closed",
         preview: Preview::Select { open: false },
         category: 3,
@@ -541,13 +483,6 @@ pub const SPECIMENS: &[Specimen] = &[
         tokens: "button.background / foreground / border",
     },
     Specimen {
-        id: "field.multiline",
-        preview: Preview::FieldMultiline,
-        category: 2,
-        source: "view/controls.rs + view/text_field.rs",
-        tokens: "overlay recessed wash / hairline / editor selection",
-    },
-    Specimen {
         id: "search-field.focused",
         preview: Preview::SearchField,
         category: 2,
@@ -555,39 +490,11 @@ pub const SPECIMENS: &[Specimen] = &[
         tokens: "overlay panel / accent / text",
     },
     Specimen {
-        id: "choice-group.selected",
-        preview: Preview::ChoiceGroup,
-        category: 3,
-        source: "view/controls.rs · choice_group_rects + view/button.rs",
-        tokens: "button.background_selected / focus_ring",
-    },
-    Specimen {
-        id: "disclosure.collapsed",
-        preview: Preview::Disclosure { expanded: false },
-        category: 3,
-        source: "view/controls.rs · render_disclosure",
-        tokens: "overlay text primary",
-    },
-    Specimen {
-        id: "disclosure.expanded",
-        preview: Preview::Disclosure { expanded: true },
-        category: 3,
-        source: "view/controls.rs · render_disclosure",
-        tokens: "overlay text primary",
-    },
-    Specimen {
         id: "select.open-options",
         preview: Preview::SelectOptions,
         category: 3,
         source: "view/select.rs · Select::render_popup (shared menu surface)",
         tokens: "overlay recessed wash / accent / button hover",
-    },
-    Specimen {
-        id: "form-field.validation",
-        preview: Preview::FormValidation,
-        category: 4,
-        source: "view/overlay_surface.rs · Field + render_fields",
-        tokens: "overlay severity_error_text / recessed wash",
     },
     Specimen {
         id: "menu.rows-hovered",

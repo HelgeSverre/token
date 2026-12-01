@@ -130,7 +130,6 @@ src/
 ├── config.rs            EditorConfig, user settings
 ├── config/              Formatter and language-server config
 ├── config_paths.rs      Config directory management
-├── settings.rs          Settings model; settings/ has catalog, forms, pages
 ├── overlay.rs           Overlay rendering utilities
 ├── cli.rs               CLI argument parsing
 ├── launcher.rs          Startup/session launch
@@ -219,7 +218,6 @@ src/
 ├── folding/             Fold state and persistence
 ├── outline/             Symbol outline extraction
 ├── context_menu/        Context menu builders
-├── tooling/             Tool presets
 ├── bin/                 Helper binaries (screenshot, ui_gallery, fake_lsp_server)
 │
 ├── csv/                 CSV viewer/editor
@@ -301,7 +299,7 @@ render()
   ├─► render_modal_phase()              # Modal overlays (if active)
   │       ├─► Dim background
   │       ├─► Modal dialog box
-  │       ├─► Command palette / Goto line / Settings
+  │       ├─► Command palette / Goto line
   │       └─► Fuzzy file finder
   │
   ├─► render_cursor_overlay_phase()     # Usages popup, context menu
@@ -344,7 +342,7 @@ render()
 | **CSV key handling**       | `src/runtime/input.rs`     | `handle_csv_edit_key()`                      |
 | **Sidebar key handling**   | `src/runtime/input.rs`     | `handle_sidebar_key()`                       |
 | **Keymap system**          | `src/keymap/keymap.rs`     | `Keymap::handle_keystroke()`                 |
-| **Default keybindings**    | `src/keymap/defaults.rs`   | `load_default_keymap()`                      |
+| **Default keybindings**    | `src/keymap/defaults.rs`   | `load_user_keymap()`                        |
 | **Update dispatcher**      | `src/update/mod.rs`        | `update()`                                   |
 | **Cursor movement**        | `src/update/editor.rs`     | `update_editor()`                            |
 | **Text insertion**         | `src/update/document.rs`   | `update_document()`                          |
@@ -491,7 +489,6 @@ ModalState (enum)
 ├── LanguagePicker(LanguagePickerState)
 ├── LspServers(LspServersState)
 ├── RenameSymbol(RenameSymbolState)
-├── Settings(SettingsState)
 ├── UnsavedChanges(UnsavedChangesState)
 └── FileConflict(FileConflictState)
 ```
@@ -557,7 +554,7 @@ All three are handled in `src/runtime/app.rs` under `#[cfg(debug_assertions)]`.
 ### Language Tooling (`src/lsp/`, `src/runtime/formatting.rs`)
 
 - **LSP**: Client/transport per server, document sync, diagnostics (Problems panel), definition, references (Usages), rename
-- **Formatting**: LSP formatting or external formatter presets (`src/tooling/`)
+- **Formatting**: LSP formatting or external per-language formatter commands (`src/config/formatters.rs`)
 
 ### Dock Panels and Terminal (`src/panel/`, `src/panels/`, `src/terminal/`)
 
@@ -583,11 +580,10 @@ All three are handled in `src/runtime/app.rs` under `#[cfg(debug_assertions)]`.
 - **Features**: File tree sidebar, fuzzy file finder, file watcher (`src/fs_watcher.rs`)
 - **Integration**: Optional sidebar on left, watch for file changes
 
-### Preview, Folding and Settings
+### Preview and Folding
 
 - **Markdown/HTML preview** (`src/markdown/`, `src/runtime/webview.rs`): preview panes attached to a group
 - **Folding** (`src/folding/`): fold state per editor, persisted across sessions
-- **Settings** (`src/settings/`, `src/settings.rs`): Settings modal with catalog, forms and keymap editing
 
 ## Configuration
 

@@ -152,7 +152,6 @@ pub(super) fn update_ui(model: &mut AppModel, msg: UiMsg) -> Option<Cmd> {
         }
 
         UiMsg::Modal(modal_msg) => update_modal(model, modal_msg),
-        UiMsg::Settings(msg) => super::settings::update_settings(model, msg),
 
         UiMsg::ToggleModal(modal_id) => {
             if let Some(ref active) = model.ui.active_modal {
@@ -166,17 +165,8 @@ pub(super) fn update_ui(model: &mut AppModel, msg: UiMsg) -> Option<Cmd> {
             let state = match modal_id {
                 ModalId::UnsavedChanges => return None, // Opened only for a concrete close intention.
                 ModalId::FileConflict => return super::file_change::show_focused(model, true),
-                ModalId::Settings => {
-                    let mut state = model
-                        .ui
-                        .suspended_settings
-                        .take()
-                        .unwrap_or_else(|| crate::settings::SettingsState::new(&model.config));
-                    state.refresh_entries(&model.config);
-                    ModalState::Settings(state)
-                }
                 ModalId::CommandPalette => {
-                    ModalState::CommandPalette(reopened_palette(model, SearchTab::All))
+                    ModalState::CommandPalette(Box::new(reopened_palette(model, SearchTab::All)))
                 }
                 ModalId::GotoLine => ModalState::GotoLine(GotoLineState::default()),
                 // Needs the caret context captured at request time.
@@ -229,7 +219,9 @@ pub(super) fn update_ui(model: &mut AppModel, msg: UiMsg) -> Option<Cmd> {
             // Finder modal is retired). With no workspace, Files is
             // `Unavailable` rather than refusing to open.
             let state = reopened_palette(model, SearchTab::Files);
-            model.ui.open_modal(ModalState::CommandPalette(state));
+            model
+                .ui
+                .open_modal(ModalState::CommandPalette(Box::new(state)));
             Some(Cmd::Redraw)
         }
 
@@ -276,16 +268,6 @@ fn scroll_target(
 ) -> Option<Cmd> {
     use crate::model::ui::{ScrollbarDragAxis, ScrollbarTarget};
     match (target, axis) {
-        (ScrollbarTarget::SettingsRecords, ScrollbarDragAxis::Vertical) => {
-            let Some(ModalState::Settings(state)) = &mut model.ui.active_modal else {
-                model.ui.scrollbar_drag = None;
-                return None;
-            };
-            let form = state.form.as_mut()?;
-            form.records_scroll = position;
-            Some(Cmd::Redraw)
-        }
-        (ScrollbarTarget::SettingsRecords, _) => None,
         (ScrollbarTarget::Editor(editor_id), axis) => {
             let editor = model.editor_area.editors.get(&editor_id)?;
             let (x, y) = editor.pixel_scroll_position();
@@ -322,7 +304,6 @@ fn scroll_target(
 /// `ThemePicker` has no text input at all and returns `None`.
 fn modal_editable_mut(modal: &mut ModalState) -> Option<&mut EditableState<StringBuffer>> {
     match modal {
-        ModalState::Settings(state) => state.focused_input_mut(),
         ModalState::CommandPalette(state) => Some(&mut state.editable),
         ModalState::GotoLine(state) => Some(&mut state.editable),
         ModalState::RenameSymbol(state) => Some(&mut state.editable),
@@ -343,13 +324,6 @@ fn modal_editable_mut(modal: &mut ModalState) -> Option<&mut EditableState<Strin
 /// no such side effect.
 fn on_modal_input_changed(modal: &mut ModalState, history: &CommandHistory) {
     match modal {
-        ModalState::Settings(state) => {
-            if let Some(form) = &mut state.form {
-                form.changed();
-            } else {
-                state.resolve_rows();
-            }
-        }
         ModalState::CommandPalette(state) => {
             resolve_palette_rows(state, history);
             // Query is shared across tabs — keep the (lazily-populated)
@@ -479,39 +453,14 @@ fn edit_ui_input(model: &mut AppModel, msg: ModalMsg) -> Option<Cmd> {
 
 /// Handle dialog and docked-find input messages.
 fn update_modal(model: &mut AppModel, msg: ModalMsg) -> Option<Cmd> {
-    if matches!(&model.ui.active_modal, Some(ModalState::Settings(state)) if state.form.as_ref().is_some_and(|form| form.open_select.is_some()))
-    {
-        let delta = match msg {
-            ModalMsg::SelectPrevious => Some((-1, false)),
-            ModalMsg::SelectNext => Some((1, false)),
-            ModalMsg::Confirm => Some((0, true)),
-            _ => None,
-        };
-        if let Some((delta, confirm)) = delta {
-            if let Some(cmd) = super::settings::select_key(model, delta, confirm) {
-                return Some(cmd);
-            }
-            // The anchored row no longer exists: close the stale list and let
-            // the key act on the form as usual.
-            super::settings::close_select(model);
-        }
-    }
-    // Changing the modal's query/category/selection invalidates captured geometry.
+    // Changing the modal's query/selection invalidates captured geometry.
     model.ui.scrollbar_drag = None;
-    if super::settings::capturing(model) {
-        return match msg {
-            ModalMsg::Close => super::settings::capture_action(model, 1),
-            ModalMsg::Confirm => super::settings::capture_action(model, 0),
-            ModalMsg::ChooseSetting { row: 0, choice } => {
-                super::settings::capture_action(model, choice)
-            }
-            _ => Some(Cmd::Redraw),
-        };
-    }
     match msg {
         ModalMsg::OpenCommandPalette => {
             let state = reopened_palette(model, SearchTab::All);
-            model.ui.open_modal(ModalState::CommandPalette(state));
+            model
+                .ui
+                .open_modal(ModalState::CommandPalette(Box::new(state)));
             Some(Cmd::Redraw)
         }
 
@@ -525,17 +474,6 @@ fn update_modal(model: &mut AppModel, msg: ModalMsg) -> Option<Cmd> {
         ModalMsg::OpenFindReplace => open_find(model, true),
 
         ModalMsg::Close => {
-            if let Some(ModalState::Settings(state)) = &mut model.ui.active_modal {
-                if let Some(form) = &mut state.form {
-                    if form.open_select.take().is_some() {
-                        return Some(Cmd::Redraw);
-                    }
-                }
-            }
-            if matches!(&model.ui.active_modal, Some(ModalState::Settings(state)) if state.form.as_ref().is_some_and(|form| form.dirty || form.saving))
-            {
-                return super::settings::cancel_form(model);
-            }
             if model.ui.focus == crate::model::FocusTarget::FindBar {
                 return update_ui(model, UiMsg::CloseFind);
             }
@@ -549,22 +487,6 @@ fn update_modal(model: &mut AppModel, msg: ModalMsg) -> Option<Cmd> {
             Some(Cmd::Redraw)
         }
 
-        ModalMsg::MoveCursorLeft if matches!(&model.ui.active_modal, Some(ModalState::Settings(state)) if !state.editing_field()) =>
-        {
-            if matches!(&model.ui.active_modal, Some(ModalState::Settings(state)) if state.form.is_some())
-            {
-                return super::settings::adjust_form(model);
-            }
-            change_setting(model, None, -1)
-        }
-        ModalMsg::MoveCursorRight if matches!(&model.ui.active_modal, Some(ModalState::Settings(state)) if !state.editing_field()) =>
-        {
-            if matches!(&model.ui.active_modal, Some(ModalState::Settings(state)) if state.form.is_some())
-            {
-                return super::settings::adjust_form(model);
-            }
-            change_setting(model, None, 1)
-        }
         input @ (ModalMsg::SetInput(_)
         | ModalMsg::InsertChar(_)
         | ModalMsg::DeleteBackward
@@ -588,24 +510,6 @@ fn update_modal(model: &mut AppModel, msg: ModalMsg) -> Option<Cmd> {
         | ModalMsg::Paste
         | ModalMsg::PasteText(_)) => edit_ui_input(model, input),
 
-        ModalMsg::SelectPrevious if matches!(&model.ui.active_modal, Some(ModalState::Settings(state)) if state.editing_field()) => {
-            super::settings::update_settings(
-                model,
-                crate::messages::SettingsMsg::MoveFieldCursor {
-                    down: false,
-                    extend: false,
-                },
-            )
-        }
-        ModalMsg::SelectNext if matches!(&model.ui.active_modal, Some(ModalState::Settings(state)) if state.editing_field()) => {
-            super::settings::update_settings(
-                model,
-                crate::messages::SettingsMsg::MoveFieldCursor {
-                    down: true,
-                    extend: false,
-                },
-            )
-        }
         ModalMsg::SelectPrevious => modal_select(model, -1),
 
         ModalMsg::SelectNext => modal_select(model, 1),
@@ -616,22 +520,9 @@ fn update_modal(model: &mut AppModel, msg: ModalMsg) -> Option<Cmd> {
 
         ModalMsg::Scroll(delta) => modal_scroll(model, delta),
 
-        ModalMsg::ChooseSetting { row, choice } => {
-            if let Some(ModalState::Settings(state)) = &mut model.ui.active_modal {
-                if row >= state.rows.len() {
-                    return None;
-                }
-                state.selected_index = row;
-                return change_setting(model, Some(choice), 1);
-            }
-            None
-        }
         ModalMsg::ActivateRow(row) => {
             if let Some(ref mut modal) = model.ui.active_modal {
                 set_modal_selected_index(modal, row, &model.config.lsp);
-                if matches!(modal, ModalState::Settings(_)) {
-                    return super::settings::activate_row(model);
-                }
             }
             confirm_active_modal(model)
         }
@@ -681,52 +572,14 @@ fn update_modal(model: &mut AppModel, msg: ModalMsg) -> Option<Cmd> {
             Some(Cmd::Redraw)
         }
 
-        ModalMsg::NextTab if matches!(model.ui.active_modal, Some(ModalState::Settings(_))) => {
-            if matches!(&model.ui.active_modal, Some(ModalState::Settings(state)) if state.form.is_some())
-            {
-                return super::settings::form_focus(model, true);
-            }
-            super::settings::switch_tab(model, None)
-        }
         ModalMsg::NextTab => cycle_search_tab(model, true),
 
-        ModalMsg::PrevTab if matches!(model.ui.active_modal, Some(ModalState::Settings(_))) => {
-            if matches!(&model.ui.active_modal, Some(ModalState::Settings(state)) if state.form.is_some())
-            {
-                return super::settings::form_focus(model, false);
-            }
-            let Some(ModalState::Settings(state)) = &model.ui.active_modal else {
-                return None;
-            };
-            let count = crate::settings::categories().len();
-            let previous = (state.category.index() + count - 1) % count;
-            super::settings::switch_tab(model, Some(previous))
-        }
         ModalMsg::PrevTab => cycle_search_tab(model, false),
 
-        ModalMsg::ActivateTab(index)
-            if matches!(model.ui.active_modal, Some(ModalState::Settings(_))) =>
-        {
-            super::settings::switch_tab(model, Some(index))
-        }
         ModalMsg::ActivateTab(index) => activate_search_tab(model, index),
 
         ModalMsg::Confirm if model.ui.focus == crate::model::FocusTarget::FindBar => {
             update_modal(model, ModalMsg::FindNext)
-        }
-        ModalMsg::Confirm if matches!(&model.ui.active_modal, Some(ModalState::Settings(state)) if state.editing_field()) =>
-        {
-            let multiline = match &mut model.ui.active_modal {
-                Some(ModalState::Settings(state)) => state
-                    .focused_input_mut()
-                    .is_some_and(|input| input.constraints.allow_multiline),
-                _ => false,
-            };
-            if multiline {
-                edit_ui_input(model, ModalMsg::InsertChar('\n'))
-            } else {
-                super::settings::form_focus(model, true)
-            }
         }
         ModalMsg::Confirm => confirm_active_modal(model),
 
@@ -917,7 +770,6 @@ fn set_modal_selected_index(
         ModalState::FileConflict(state) => {
             state.selected_index = row.min(state.actions().len() - 1)
         }
-        ModalState::Settings(state) => state.selected_index = row.min(state.rows.len()),
         ModalState::CommandPalette(state) => match state.active_tab {
             SearchTab::Commands => state.selected_index = row.min(state.matches.len()),
             SearchTab::Files => {
@@ -955,13 +807,7 @@ fn confirm_active_modal(model: &mut AppModel) -> Option<Cmd> {
         match modal {
             ModalState::UnsavedChanges(state) => super::closing::confirm(model, state),
             ModalState::FileConflict(state) => super::file_change::resolve(model, state),
-            ModalState::CommandPalette(state) => confirm_search_everywhere(model, state),
-            ModalState::Settings(state)
-                if state.tab == crate::settings::keymap::SettingsTab::Keymap =>
-            {
-                super::settings::activate_row(model)
-            }
-            ModalState::Settings(_) => change_setting(model, None, 1),
+            ModalState::CommandPalette(state) => confirm_search_everywhere(model, *state),
             ModalState::RenameSymbol(state) => {
                 model.ui.close_modal();
                 let new_name = state.input();
@@ -1223,108 +1069,6 @@ fn confirm_search_everywhere(model: &mut AppModel, state: CommandPaletteState) -
     }
 }
 
-/// Apply a preset from the settings list's authoritative filtered order.
-fn change_setting(model: &mut AppModel, explicit: Option<usize>, delta: isize) -> Option<Cmd> {
-    let Some(ModalState::Settings(state)) = &model.ui.active_modal else {
-        return None;
-    };
-    let row = &state.entries[*state.rows.get(state.selected_index)?];
-    if state.form.is_some() && state.saving() {
-        return Some(Cmd::Redraw);
-    }
-    if state.form.is_some() && !matches!(row.kind, crate::settings::RowKind::Preset(_)) {
-        return super::settings::form_choice(model, explicit, delta);
-    }
-    if state.tab == crate::settings::keymap::SettingsTab::Keymap {
-        return super::settings::choose_base(model, explicit, delta);
-    }
-    let choices = row.choices();
-    if choices.is_empty() || explicit.is_some_and(|choice| choice >= choices.len()) {
-        return None;
-    }
-    let choice = explicit.unwrap_or_else(|| {
-        row.active(&model.config)
-            .map_or(if delta < 0 { choices.len() - 1 } else { 0 }, |active| {
-                (active as isize + delta).rem_euclid(choices.len() as isize) as usize
-            })
-    });
-    if row.active(&model.config) == Some(choice) {
-        return Some(Cmd::Redraw);
-    }
-    let descriptor = match row.kind.clone() {
-        crate::settings::RowKind::AddServer => return super::settings::open_server(model, None),
-        crate::settings::RowKind::LspMaster => {
-            let effect = super::lsp::toggle_lsp_enabled(model);
-            return super::merge_cmds(effect, Some(Cmd::Redraw));
-        }
-        crate::settings::RowKind::ServerEnabled(id) => {
-            return super::lsp::toggle_lsp_server_enabled(model, &id)
-        }
-        crate::settings::RowKind::Preset(setting) => setting,
-        crate::settings::RowKind::ServerCommand(id) => {
-            return super::settings::open_server(model, Some(&id))
-        }
-        crate::settings::RowKind::FormField(_)
-        | crate::settings::RowKind::FormChoice(_)
-        | crate::settings::RowKind::FormEnabled
-        | crate::settings::RowKind::FormAdvanced
-        | crate::settings::RowKind::FormPreset
-        | crate::settings::RowKind::FormActions
-        | crate::settings::RowKind::FormToolInfo
-        | crate::settings::RowKind::FormInstallCommand(..)
-        | crate::settings::RowKind::FormInstallGuide(_)
-        | crate::settings::RowKind::FormRecheck => return None,
-        crate::settings::RowKind::ServerStatus(_)
-        | crate::settings::RowKind::KeymapBase
-        | crate::settings::RowKind::KeymapBinding(..)
-        | crate::settings::RowKind::CaptureActions => return None,
-    };
-    super::settings::apply_setting(model, descriptor, choice)
-}
-
-fn settings_capacity(model: &AppModel) -> usize {
-    crate::view::overlay_surface::settings_visible_count(
-        model.window_size.0 as usize,
-        model.window_size.1 as usize,
-        model.metrics.scale_factor,
-    )
-}
-
-pub(super) fn reveal_settings_selection(model: &mut AppModel) {
-    let Some((viewport, positions)) = settings_scroll_geometry(model) else {
-        return;
-    };
-    if let Some(ModalState::Settings(state)) = &mut model.ui.active_modal {
-        // Fixed footer controls have an empty body range and are already visible.
-        if let Some(range) = positions
-            .get(state.selected_index)
-            .filter(|range| !range.is_empty())
-        {
-            state.scroll_offset_px = viewport.scroll_to_reveal_range_pixels(range.clone());
-        }
-    }
-}
-
-fn settings_scroll_geometry(
-    model: &AppModel,
-) -> Option<(crate::layout::RowListView, Vec<std::ops::Range<usize>>)> {
-    let ModalState::Settings(_) = model.ui.active_modal.as_ref()? else {
-        return None;
-    };
-    crate::view::modal::with_modal_overlay_layout(
-        model,
-        model.window_size.0 as usize,
-        model.window_size.1 as usize,
-        model.metrics.scale_factor,
-        |_, layout| {
-            layout
-                .settings_viewport
-                .map(|viewport| (viewport, layout.settings_positions.clone()))
-        },
-    )
-    .flatten()
-}
-
 /// Section shapes for an untitled, single-section list body.
 fn flat_shapes(total: usize) -> [SectionShape; 1] {
     [SectionShape {
@@ -1431,18 +1175,8 @@ fn move_search_everywhere_selection(state: &mut CommandPaletteState, delta: isiz
 /// (-1/+1) in whichever list-body modal is active. Theme Picker previews
 /// the newly-selected theme live.
 fn modal_select(model: &mut AppModel, delta: isize) -> Option<Cmd> {
-    let settings_geometry = settings_scroll_geometry(model);
     let modal = model.ui.active_modal.as_mut()?;
     let preview = match modal {
-        ModalState::Settings(state) => {
-            state.selected_index = offset_selection(state.selected_index, state.rows.len(), delta);
-            if let Some((viewport, positions)) = settings_geometry {
-                state.scroll_offset_px = viewport.scroll_to_reveal_range_pixels(
-                    positions.get(state.selected_index).cloned().unwrap_or(0..1),
-                );
-            }
-            None
-        }
         ModalState::CommandPalette(state) => {
             move_search_everywhere_selection(state, delta);
             None
@@ -1518,29 +1252,8 @@ fn modal_select(model: &mut AppModel, delta: isize) -> Option<Cmd> {
 /// `ModalMsg::PageUp`/`PageDown`: page selection by a full visible page in
 /// whichever list-body modal is active.
 fn modal_page(model: &mut AppModel, forward: bool) -> Option<Cmd> {
-    if matches!(&model.ui.active_modal, Some(ModalState::Settings(state)) if state.editing_field())
-    {
-        return super::settings::page_field(model, forward);
-    }
-    let capacity = settings_capacity(model);
-    let settings_geometry = settings_scroll_geometry(model);
     let modal = model.ui.active_modal.as_mut()?;
     match modal {
-        ModalState::Settings(state) => {
-            state.selected_index = if forward {
-                state
-                    .selected_index
-                    .saturating_add(capacity)
-                    .min(state.rows.len().saturating_sub(1))
-            } else {
-                state.selected_index.saturating_sub(capacity)
-            };
-            if let Some((viewport, positions)) = settings_geometry {
-                state.scroll_offset_px = viewport.scroll_to_reveal_range_pixels(
-                    positions.get(state.selected_index).cloned().unwrap_or(0..1),
-                );
-            }
-        }
         ModalState::CommandPalette(state) => match state.active_tab {
             SearchTab::Commands => {
                 let shapes = commands_tab_shapes(state);
@@ -1649,25 +1362,10 @@ fn modal_scroll(model: &mut AppModel, delta: isize) -> Option<Cmd> {
 }
 
 fn modal_scroll_to(model: &mut AppModel, position: Option<usize>, delta: isize) -> Option<Cmd> {
-    if let Some((viewport, _)) = settings_scroll_geometry(model) {
-        let ModalState::Settings(state) = model.ui.active_modal.as_mut()? else {
-            return None;
-        };
-        let offset = position
-            .unwrap_or_else(|| viewport.scroll_offset_pixels().saturating_add_signed(delta))
-            .min(viewport.max_scroll_pixels());
-        if offset == state.scroll_offset_px {
-            return None;
-        }
-        state.scroll_offset_px = offset;
-        return Some(Cmd::Redraw);
-    }
     let capacity = COMMAND_PALETTE_MAX_VISIBLE;
     let modal = model.ui.active_modal.as_mut()?;
     let (scroll, shapes): (&mut usize, Vec<SectionShape>) = match modal {
-        ModalState::Settings(_) | ModalState::FileConflict(_) | ModalState::UnsavedChanges(_) => {
-            return None
-        }
+        ModalState::FileConflict(_) | ModalState::UnsavedChanges(_) => return None,
         ModalState::CommandPalette(state) => match state.active_tab {
             SearchTab::Commands => {
                 let shapes = commands_tab_shapes(state);
@@ -1723,7 +1421,7 @@ fn modal_scroll_to(model: &mut AppModel, position: Option<usize>, delta: isize) 
 /// Rebuild derived results because command history and workspace files can change.
 fn reopened_palette(model: &AppModel, tab: SearchTab) -> CommandPaletteState {
     let mut state = match &model.ui.active_modal {
-        Some(ModalState::CommandPalette(state)) => state.clone(),
+        Some(ModalState::CommandPalette(state)) => (**state).clone(),
         _ => model.ui.last_command_palette.clone().unwrap_or_default(),
     };
     state.files_available = model.workspace.is_some();
@@ -2698,7 +2396,9 @@ mod tests {
             active_tab: SearchTab::Commands,
             ..Default::default()
         };
-        model.ui.open_modal(ModalState::CommandPalette(state));
+        model
+            .ui
+            .open_modal(ModalState::CommandPalette(Box::new(state)));
 
         update_ui(&mut model, UiMsg::Modal(ModalMsg::TogglePin));
 
@@ -2840,7 +2540,7 @@ mod tests {
         let (model, _dir) = workspace_model_with_query("alpha");
         let mut model = model;
         let mut restored = match &model.ui.active_modal {
-            Some(ModalState::CommandPalette(state)) => state.clone(),
+            Some(ModalState::CommandPalette(state)) => (**state).clone(),
             other => panic!("expected command palette modal, got {other:?}"),
         };
         // Force the lazy-population path in `OpenFuzzyFileFinder` itself,
@@ -2879,7 +2579,7 @@ mod tests {
         );
         // Cache the (now stale) state the way a real close does, and close.
         model.ui.last_command_palette = match &model.ui.active_modal {
-            Some(ModalState::CommandPalette(state)) => Some(state.clone()),
+            Some(ModalState::CommandPalette(state)) => Some((**state).clone()),
             other => panic!("expected command palette modal, got {other:?}"),
         };
         model.ui.close_modal();
@@ -2913,7 +2613,7 @@ mod tests {
     fn reopening_the_palette_after_closing_the_workspace_drops_stale_files() {
         let (mut model, _dir) = workspace_model_with_query("alpha");
         model.ui.last_command_palette = match &model.ui.active_modal {
-            Some(ModalState::CommandPalette(state)) => Some(state.clone()),
+            Some(ModalState::CommandPalette(state)) => Some((**state).clone()),
             other => panic!("expected command palette modal, got {other:?}"),
         };
         model.ui.close_modal();

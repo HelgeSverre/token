@@ -14,58 +14,27 @@ General editor settings for Token.
 
 ---
 
-## Settings
+## Changing settings
 
-Settings is an opaque preferences page. It uses the theme's panel background
-color but ignores that color's transparency; other overlays remain theme-driven.
+Token has no settings page. Configuration lives in `config.yaml`, with key
+bindings in [`keymap.yaml`](config-keymap.md).
 
-The page uses the standard themed scrollbar: drag its thumb or click the track
-to jump. Scrolling leaves the selected setting unchanged and moves continuously
-in pixels, including partially visible rows. Trackpad deltas retain their pixel
-distance; keyboard navigation reveals the selected row without snapping the
-rest of the page to section boundaries.
+1. Press `Cmd+,` (`Ctrl+,` on Windows/Linux) or run **Open Settings** to open
+   `config.yaml` in an editor tab. The file is created with defaults if it does
+   not exist.
+2. Edit and save. Saving `config.yaml` or `keymap.yaml` inside Token applies it
+   immediately. After editing either file in another program, run
+   **Reload Configuration**.
+3. If a file cannot be read or parsed, the status bar shows
+   `config.yaml not applied: <error>` (or `keymap.yaml not applied: <error>`)
+   and Token keeps the configuration it was already using. At startup an
+   invalid file falls back to defaults for that run and the status bar says so.
 
-Open the separate Settings page with `Cmd+,` (`Ctrl+,` on Windows/Linux) or
-the **Open Settings** command. Categories appear in the left navigation, with
-compact category buttons in small windows. Search filters the selected category.
-Use Up/Down to select a row, Left/Right to cycle presets, or click a checkbox or
-preset control. Clicking the row label only selects it.
-Preset changes save immediately; Escape closes the page without undoing them. The Theme
-row opens the existing theme picker.
-
-**Appearance** groups the theme, editor chrome, and status-bar font.
-**Editor** groups editing assistance and indentation. **Files & Session**
-contains line endings, automatic saving, external-change reloading, and session
-restore/save preferences. **All Settings** follows the same category order;
-selecting a category exposes its smaller groups.
-
-Tab/Shift+Tab cycles categories, including [Keymap](config-keymap.md#editing-in-settings),
-or moves between controls while a configuration form is open.
-The Keymap category records shortcuts with an explicit Save/Cancel step; its base-preset
-chips save immediately. General controls and keymap overrides use separate files.
-
-The file accepts values outside the offered presets. Such values show no active
-chip and stay unchanged until you choose a preset. Saves preserve unknown YAML
-keys, but not comments or formatting. That includes keys for features Token no
-longer has (`completion:`, `hover_on_mouse`, `hover_delay_ms`, `lsp.inlay_hints`):
-they are ignored and left in the file.
-
-The **Language servers** category includes a master switch and a list of editable
-servers, plus **+ Add** for custom executables, languages, arguments and root
-markers. The master switch applies immediately; each record's enabled checkbox
-is applied with **Save**.
-A server's switch retains its own preference when the
-master switch is Off. Selecting an unchanged choice does not save again.
-
-Executable rows show the saved command. Presets become ordinary editable records
-when configuration is initialized or migrated. Their
-list entries open an adjacent draft editor for paths, arguments and advanced
-JSON/YAML options, with Browse, executable lookup, live status and Open log.
-Save saves that server and rebinds documents affected by its language
-assignments; Cancel/Escape discards only
-unapplied edits. Validation or save failures keep the draft and leave the live
-configuration unchanged. Live process-state rows remain read-only. Status updates without
-reopening Settings. The existing Language Servers picker remains available.
+Token writes `config.yaml` itself in a few places: the theme picker and the
+Language Servers picker's switches. Those saves preserve unknown YAML keys but
+not comments or formatting. That includes keys for features Token no longer has
+(`completion:`, `hover_on_mouse`, `hover_delay_ms`, `lsp.inlay_hints`,
+`preset_id`): they are ignored and left in the file.
 
 See [Language servers](language-servers.md) for setup, supported executables,
 server-specific settings, and troubleshooting.
@@ -77,11 +46,9 @@ nearest `go.work` or `go.mod` when opening a file outside a workspace.
 
 ### Formatting
 
-**Settings → Formatting** configures an external formatter for each language.
-Select an entry to edit its language, enabled switch, executable (including Browse),
-and arguments. **+ Add** creates a draft; **Save** applies it, **Cancel** discards
-unapplied changes, and **Remove** deletes the entry. Each language can have one
-command formatter. Install formatter executables separately.
+The `formatters` map configures one external formatter per language: `enabled`,
+`command`, `args` and `timeout_seconds`. Remove an entry or set `enabled: false`
+to fall back to LSP formatting. Install formatter executables separately.
 
 Format Document and both format-on-save options prefer an enabled command over LSP,
 even when language servers are disabled. Disabled or absent entries use LSP instead.
@@ -208,7 +175,7 @@ saving a fresh session. Metadata is limited to 4 MiB, 512 tabs, 128 panes and
 
 ### File Explorer navigation
 
-**Settings → Files & Session → File Explorer → Reveal active file** controls
+`explorer_auto_reveal` controls
 whether navigating to a file expands its parent folders, selects it, and scrolls
 it into view. This is enabled by default; set `explorer_auto_reveal: false` in
 `config.yaml` to disable it.
@@ -283,9 +250,9 @@ ui_font: "Inter"
 
 These defaults are bundled; no font installation or runtime download is needed.
 `editor_font` controls code, terminal grids, file explorer text, tab titles and
-all text inputs, including search boxes, Settings search, Find/Replace, symbol
-rename and CSV cells. `ui_font` controls non-editable UI text: Settings labels,
-menus, buttons and status text. Status-bar size remains
+all text inputs, including search boxes, Find/Replace, symbol
+rename and CSV cells. `ui_font` controls non-editable UI text: menus,
+buttons and status text. Status-bar size remains
 independently configurable with `status_bar_font_size`.
 
 Either setting accepts an installed font-family name. The editor family must
@@ -294,14 +261,12 @@ JetBrains Mono; unavailable UI fonts fall back to Inter. A warning is logged,
 and the saved preference is retained. System fonts are discovered in standard
 platform font directories; neither setting installs fonts.
 
-Use **Reload Configuration** or restart after editing the file. Font family
-selection is currently file-configured, not a font picker in Settings.
+Save the file in Token, or use **Reload Configuration**, to apply a font change.
 
 ### `indent_guides`
 
 Show faint vertical lines at the document's inferred indentation stops. Enabled
-by default; toggle **Indent guides** under Settings → Appearance, or set
-`indent_guides: false` in `config.yaml`.
+by default; set `indent_guides: false` in `config.yaml` to hide them.
 
 Guides follow spaces and expanded tabs, including mixed indentation, and are
 clipped to the text viewport. Spacing is inferred from common indentation
@@ -355,12 +320,8 @@ bracket_matching: true
 See [EditorConfig and text settings](editorconfig.md) for project rules, user
 defaults, line-ending handling, and undoable save cleanup.
 
-### Tool preset references
+### Retired `preset_id` keys
 
-Language-server records and per-language formatter records may contain an optional
-`preset_id` (for example `ty` or `ruff`). Settings records it when you choose a
-bundled preset. It only identifies installation guidance; it never supplies or
-overrides execution settings. You can rename the record, edit its command and
-arguments, or retain an unknown preset ID without changing this behavior. Custom
-records omit this field. Available presets and default configurations are separate:
-adding a new preset to Token does not add it to your saved configuration.
+Language-server and formatter records written by earlier versions may contain a
+`preset_id` key. Token ignores it; the record's `command` and `args` are what
+run.

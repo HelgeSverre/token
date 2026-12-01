@@ -90,7 +90,6 @@ clap_complete = "4"
 clap_complete_nushell = "4"
 rmcp = { version = "3.0.1", features = ["server", "transport-io"] }
 tokio = { version = "1", features = ["io-std", "rt", "macros", "time", "process"] }
-thiserror = "2"
 
 # LSP protocol types (serde-only; framing is hand-rolled, see src/lsp/transport.rs)
 lsp-types = "0.97"

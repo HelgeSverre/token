@@ -636,50 +636,6 @@ fn overlay_snapshot(
             status: Some(state.path.display().to_string()),
             options: Vec::new(),
         }),
-        token::model::ModalState::Settings(state) => Some(OverlaySnapshot {
-            context: "settings".to_owned(),
-            query: state.input(),
-            active_tab: Some(state.category.label().to_owned()),
-            rows: state
-                .filtered_rows()
-                .map(|(label, section)| OverlayRowSnapshot {
-                    label: label.to_owned(),
-                    section: Some(section.to_owned()),
-                })
-                .collect(),
-            selected: state.selected_index(),
-            status: state.status().map(str::to_owned),
-            options: [
-                ("capturing", state.keymap.capture.is_some()),
-                ("saving", state.saving()),
-                ("loading", state.keymap.loading),
-                (
-                    "literal-next",
-                    state
-                        .keymap
-                        .capture
-                        .as_ref()
-                        .is_some_and(|capture| capture.literal_next),
-                ),
-            ]
-            .into_iter()
-            .filter(|(_, enabled)| *enabled)
-            .map(|(name, _)| name.to_owned())
-            .chain(
-                state
-                    .keymap
-                    .capture
-                    .iter()
-                    .flat_map(|capture| capture.strokes.iter())
-                    .map(|stroke| {
-                        format!(
-                            "captured: {}",
-                            token::keymap::preferences::config_stroke(stroke)
-                        )
-                    }),
-            )
-            .collect(),
-        }),
         token::model::ModalState::CommandPalette(state) => {
             use token::model::SearchTab;
 
@@ -1843,22 +1799,6 @@ mod tests {
     }
 
     #[test]
-    fn settings_overlay_snapshot_reports_shared_rows_and_sections() {
-        let state = token::settings::SettingsState::default();
-        let expected: Vec<_> = state
-            .filtered_rows()
-            .map(|(label, section)| (label.to_owned(), section))
-            .collect();
-        let snapshot = overlay_snapshot(&Default::default(), &ModalState::Settings(state)).unwrap();
-        assert_eq!(snapshot.context, "settings");
-        assert_eq!(snapshot.rows.len(), expected.len());
-        for (row, (label, section)) in snapshot.rows.iter().zip(expected) {
-            assert_eq!(row.label, label);
-            assert_eq!(row.section.as_deref(), Some(section));
-        }
-    }
-
-    #[test]
     fn find_replace_overlay_snapshot_reports_the_query() {
         let mut state = FindReplaceState::default();
         state.set_query("needle");
@@ -1918,7 +1858,7 @@ mod tests {
         state.files = Some(files);
 
         let sections = token::update::search_everywhere_sections(&state);
-        let modal = ModalState::CommandPalette(state);
+        let modal = ModalState::CommandPalette(Box::new(state));
         let snapshot = overlay_snapshot(&Default::default(), &modal)
             .expect("command palette must report an overlay");
 

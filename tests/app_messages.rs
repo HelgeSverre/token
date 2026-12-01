@@ -323,9 +323,8 @@ fn reload_configuration_returns_full_redraw() {
     let cmd = update(
         &mut model,
         Msg::App(AppMsg::ConfigurationLoaded {
-            config: Box::default(),
-            theme: Box::default(),
-            result: token::config::ReloadResult::Loaded,
+            config: Ok((Box::default(), Box::default())),
+            keymap: Ok(token::keymap::default_bindings()),
         }),
     );
 

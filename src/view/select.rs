@@ -129,26 +129,6 @@ impl Select<'_> {
         Some(f(&spec, &viewport))
     }
 
-    /// The popup geometry without painting, for hit testing. Pass the same
-    /// window size the paint uses; any `TextMeasure` yields the same rows
-    /// because the popup width is pinned to the anchor.
-    pub fn layout_popup(
-        &self,
-        size: (usize, usize),
-        measure: &mut dyn crate::layout::TextMeasure,
-    ) -> Option<SelectLayout> {
-        self.with_popup_spec(size, |spec, viewport| {
-            let layout =
-                overlay_surface::layout_measured(spec, size.0, size.1, self.scale, measure);
-            SelectLayout {
-                panel: layout.panel,
-                rows: layout.rows,
-                first: viewport.scroll_offset,
-                scrollbar: layout.scrollbar,
-            }
-        })
-    }
-
     /// Paint last so the popup overlays the owner's content. Returned geometry
     /// is the same measured plan used for pointer interaction.
     pub fn render_popup(

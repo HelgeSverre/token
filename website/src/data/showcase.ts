@@ -27,10 +27,8 @@ import imgCsvSplit from '../assets/screenshots/screenshot-showcase-csv-split.png
 import imgMarkdownPreview from '../assets/screenshots/screenshot-showcase-markdown-preview.png';
 import imgHtmlPreview from '../assets/screenshots/screenshot-showcase-html-preview.png';
 import imgFractalSplits from '../assets/screenshots/screenshot-showcase-fractal-splits.png';
-import imgSettings from '../assets/screenshots/screenshot-showcase-settings.png';
 import imgDiagnostics from '../assets/screenshots/screenshot-showcase-diagnostics.png';
 import imgFolding from '../assets/screenshots/screenshot-showcase-folding.png';
-import imgLanguageServers from '../assets/screenshots/screenshot-showcase-language-servers.png';
 import imgFileConflict from '../assets/screenshots/screenshot-file-conflict.png';
 import imgTerminal from '../assets/screenshots/screenshot-showcase-terminal.png';
 
@@ -63,25 +61,6 @@ export const showcase: ShowcaseItem[] = [
       'Collapse finished methods while keeping the code you are changing expanded. Gutter chevrons and hidden-line badges show what is folded, and Outline keeps definitions within reach. Each split remembers its own folds.',
     tags: ['Editing', 'Languages', 'Workspace'],
     feature: 'Click a gutter chevron to fold or expand',
-  },
-  {
-    id: 'showcase-settings',
-    src: imgSettings,
-    title: 'A Dedicated Settings Page',
-    description:
-      'Browse preferences by category and adjust editing behavior, appearance, and language-server options in place. Keymaps and themes remain configurable in YAML.',
-    tags: ['UI'],
-    feature: '⌘+, open settings',
-    homepageLabel: 'Settings',
-  },
-  {
-    id: 'showcase-language-servers',
-    src: imgLanguageServers,
-    title: 'Language Servers, Your Way',
-    description:
-      'Enable or disable gopls for Go and inspect its configured executable in the dedicated preferences page. Command overrides, arguments, and initialization options live in YAML. Language servers are separate tools installed on your machine.',
-    tags: ['LSP', 'UI'],
-    feature: '⌘+, open settings · LSP category',
   },
   {
     id: 'file-conflict',

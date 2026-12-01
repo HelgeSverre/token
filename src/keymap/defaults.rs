@@ -15,41 +15,17 @@ pub fn get_default_keymap_yaml() -> &'static str {
     DEFAULT_KEYMAP_YAML
 }
 
-/// Load and merge keymaps: defaults + user overrides
-///
-/// Loading order (each layer overrides the previous):
-/// 1. Embedded default keymap (compiled into binary)
-/// 2. User config at ~/.config/token-editor/keymap.yaml
-///
-/// User bindings with `command: Unbound` will remove matching default bindings.
-pub fn load_default_keymap() -> Vec<Keybinding> {
-    let mut bindings = default_bindings();
-    // Try loading user config
-    if let Some(user_path) = crate::config_paths::keymap_file() {
-        if user_path.exists() {
-            match super::config::read_keymap_text(&user_path)
-                .and_then(|text| super::preferences::KeymapSnapshot::parse(Some(text)))
-            {
-                Ok(snapshot) => {
-                    tracing::info!(
-                        "Merging user keymap from {} ({} bindings)",
-                        user_path.display(),
-                        snapshot.bindings.len()
-                    );
-                    bindings = snapshot.bindings;
-                }
-                Err(e) => {
-                    tracing::warn!(
-                        "Failed to load user keymap from {}: {}",
-                        user_path.display(),
-                        e
-                    );
-                }
-            }
-        }
-    }
-
-    bindings
+/// The effective keymap: the embedded defaults when there is no user file,
+/// otherwise `~/.config/token-editor/keymap.yaml` merged over its base
+/// (`command: Unbound` removes a default binding). An unreadable or invalid
+/// file is an error, so callers can keep the keymap they already have.
+pub fn load_user_keymap() -> Result<Vec<Keybinding>, String> {
+    let Some(path) = crate::config_paths::keymap_file().filter(|path| path.exists()) else {
+        return Ok(default_bindings());
+    };
+    super::config::read_keymap_text(&path)
+        .and_then(|text| super::preferences::user_bindings(&text))
+        .map_err(|error| error.to_string())
 }
 
 /// Merge user bindings into base bindings
@@ -89,7 +65,7 @@ pub fn merge_bindings(base: Vec<Keybinding>, user: Vec<Keybinding>) -> Vec<Keybi
 }
 
 /// The embedded YAML is the single full default registry. Parsing is pure;
-/// filesystem/user overrides belong to `load_default_keymap` in the runtime.
+/// filesystem/user overrides belong to `load_user_keymap`.
 pub fn default_bindings() -> Vec<Keybinding> {
     static DEFAULTS: std::sync::OnceLock<Vec<Keybinding>> = std::sync::OnceLock::new();
     DEFAULTS

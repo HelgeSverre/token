@@ -916,20 +916,6 @@ pub enum Cmd {
     /// Execute multiple commands
     Batch(Vec<Cmd>),
 
-    // File dialogs
-    ChooseSettingsFile {
-        session: Arc<()>,
-        field: usize,
-        current: String,
-    },
-    InspectSettingsExecutable {
-        session: Arc<()>,
-        command: String,
-    },
-    ApplySettingsForm {
-        session: Arc<()>,
-        change: Box<crate::settings::forms::SettingsChange>,
-    },
     /// Show native open file dialog
     ShowOpenFileDialog {
         group_id: crate::model::GroupId,
@@ -1003,11 +989,6 @@ pub enum Cmd {
     OpenWebUrl(String),
     /// Request pasting text from the system clipboard
     RequestClipboardPaste,
-    /// Read or conditionally replace the keymap on the ordered file worker.
-    PrepareKeymap {
-        session: std::sync::Arc<()>,
-        save: Option<Box<crate::keymap::preferences::KeymapSave>>,
-    },
     /// Persist configuration in runtime order, never from an update handler.
     SaveConfiguration {
         config: Box<crate::config::EditorConfig>,
@@ -1267,13 +1248,9 @@ impl Cmd {
             Cmd::RequestClipboardPaste => Damage::Areas(vec![]),
             // Preparation completes synchronously in runtime command order and
             // can immediately open a tab or display an error.
-            Cmd::SaveConfiguration { .. }
-            | Cmd::ApplySettingsForm { .. }
-            | Cmd::InspectSettingsExecutable { .. }
-            | Cmd::ChooseSettingsFile { .. }
-            | Cmd::ReloadConfiguration
-            | Cmd::LoadTheme { .. }
-            | Cmd::PrepareKeymap { .. } => Damage::Areas(vec![]),
+            Cmd::SaveConfiguration { .. } | Cmd::ReloadConfiguration | Cmd::LoadTheme { .. } => {
+                Damage::Areas(vec![])
+            }
             // Creating/closing a session also changes dock chrome immediately.
             Cmd::SpawnTerminal { .. } | Cmd::CloseTerminal { .. } => Damage::Full,
             // Spawning/restarting a server has no immediate visual effect;

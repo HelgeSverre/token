@@ -107,13 +107,13 @@ for partial implementations and suggested next work.
 | Select Next Occurrence                  | ✅                                                                   | [select-next-occurrence.md](archived/select-next-occurrence.md)               |
 | Column Selection                        | ✅                                                                   | [column-selection.md](archived/column-selection.md)                           |
 | Soft Wrap                               | ✅ Implemented, unreleased                                           | [soft-wrap.md](archived/soft-wrap.md)                                         |
-| Settings v1 (presets + LSP)             | ✅ Implemented, unreleased                                           | [settings-page.md](archived/settings-page.md)                                 |
+| Settings v1 (presets + LSP)             | Historical; the Settings page was removed                           | [settings-page.md](archived/settings-page.md)                                 |
 | Pixel Scrolling                         | ✅ v0.7.0; native macOS verified                                     | [pixel-scrolling.md](archived/pixel-scrolling.md)                             |
 | Auto-Save                               | ✅ Implemented (2026-09-09), unreleased                              | [file-policy-and-folding-plan.md](archived/file-policy-and-folding-plan.md)   |
 | EditorConfig Integration                | ✅ Implemented (2026-09-09), unreleased                              | [file-policy-and-folding-plan.md](archived/file-policy-and-folding-plan.md)   |
 | Code Folding                            | ✅ Implemented (2026-09-09), unreleased                              | [file-policy-and-folding-plan.md](archived/file-policy-and-folding-plan.md)   |
 | Find Usages panel                       | ✅ v0.7.0                                                            | [lsp-integration.md](archived/lsp-integration.md)                             |
-| Settings Keymap Tab                     | ✅ Implemented; cross-platform validation open                       | [settings-keymap.md](archived/settings-keymap.md)                             |
+| Settings Keymap Tab                     | Historical; the Settings page was removed                           | [settings-keymap.md](archived/settings-keymap.md)                             |
 | Shared Syntax Parsing                   | ✅ Verified host-tree parsing across highlight paths                 | [shared-syntax-parsing.md](archived/shared-syntax-parsing.md)                 |
 | Completion Refactoring                  | Historical; the completion subsystem was removed                    | [completion-refactoring-plan.md](archived/completion-refactoring-plan.md)     |
 
@@ -186,7 +186,6 @@ src/
 │   ├── frame.rs         # Drawing primitives, clip stack
 │   ├── editor_text.rs   # Editor surface
 │   ├── overlay_surface.rs # Command palette / overlays
-│   ├── settings_page.rs # Settings page
 │   └── ...
 ├── keymap/              # Key handling
 │   ├── keymap.rs        # Lookup engine
@@ -203,7 +202,6 @@ src/
 ├── markdown/            # Markdown preview
 ├── editable/            # Shared text-editing primitives (modals, CSV cells)
 ├── context_menu/        # Right-click menus
-├── settings/            # Settings model and persistence
 ├── config/              # Configuration files
 ├── panel/               # Dock layout
 ├── panels/              # Dock panel contents (terminal, placeholder)

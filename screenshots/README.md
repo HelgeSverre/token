@@ -30,11 +30,10 @@ silently stale image behind.
 | --- | --- | --- |
 | Diagnostics and Problems | Missing | `showcase-diagnostics`: squiggles, gutter, overview, grouped messages |
 | Folding and Outline | Missing | `showcase-folding`: three collapsed methods and symbol navigation |
-| Go LSP preferences | QA only, not linked | `showcase-language-servers` |
 | Terminal tabs and selection | Missing | `showcase-terminal`: server, requests, shell, selected output |
 | External-file protection | Generated but not linked | `file-conflict` |
 | Docked Find/Replace | Current image, stale “dialog” caption | `showcase-find-replace`, corrected caption |
-| Themes, splits, previews, CSV, multi-cursor, Settings | Already covered | Retained and regenerated |
+| Themes, splits, previews, CSV, multi-cursor | Already covered | Retained and regenerated |
 
 Session restore, auto-save, smooth scrolling,
 definition/reference jumps, and formatting are interactions best demonstrated in
@@ -67,8 +66,6 @@ filters are derived from the entries, so new feature tags need no separate list.
   endpoints are visible zero-based terminal cells, with the last cell included.
   The terminal emulator consumes the bytes through an in-memory PTY transport:
   no shell, network request, or sample command is executed.
-- A Settings `modal` accepts a `category` label, `input` query, `selected_index`,
-  and `scroll_pixels`, applied through the normal Settings update messages.
 
 The native-state fixture test checks the featured surfaces and verifies that
 setting them up leaves source text unchanged. Inspect generated images as well:

@@ -21,9 +21,7 @@ use winit::window::{CursorIcon, Window};
 use token::cli::{StartupConfig, StartupMode};
 use token::commands::{Cmd, Damage, DamageArea};
 use token::fs_watcher::{FileSystemEvent, FileSystemWatcher};
-use token::keymap::{
-    keystroke_from_winit, load_default_keymap, Command, KeyAction, KeyContext, Keymap,
-};
+use token::keymap::{keystroke_from_winit, Command, KeyAction, KeyContext};
 use token::lsp::{self, client::ServerHandle, LspServerId, ServerState};
 use token::messages::{
     AppMsg, DefinitionOutcome, EditorMsg, ImageMsg, LayoutMsg, LspMsg, ModalMsg, Msg,
@@ -201,7 +199,6 @@ fn prepare_app(
 ) -> PreparedApp {
     #[cfg(test)]
     ensure_isolated_test_config_home();
-    let keymap = Keymap::with_bindings(load_default_keymap());
 
     let restore = startup_config.restore_session;
     let (demo_mode, file_paths, workspace_root) = match startup_config.mode {
@@ -217,7 +214,6 @@ fn prepare_app(
 
     let mut model = AppModel::new(window_width, window_height, 1.0);
     super::configuration::load_startup(&mut model);
-    model.ui.keymap = keymap;
     if let Some(root) = &workspace_root {
         model.open_workspace(root.clone());
     }
@@ -1194,12 +1190,6 @@ impl App {
                     self.model.ui.find_selection_drag = None;
                     self.model.ui.floating_panel_drag = None;
                     self.model.ui.panel_action_press = None;
-                    update(
-                        &mut self.model,
-                        Msg::Ui(UiMsg::Settings(
-                            token::messages::SettingsMsg::EndFieldSelection,
-                        )),
-                    );
                     self.model.terminal.selection_drag = None;
                     self.model.terminal.hovered_link = None;
                     self.modifiers = ModifiersState::empty();
@@ -1231,23 +1221,6 @@ impl App {
                 }
 
                 if event.state == ElementState::Pressed {
-                    if matches!(&self.model.ui.active_modal, Some(token::model::ModalState::Settings(state)) if state.keymap.capture.is_some())
-                    {
-                        if event.repeat {
-                            return Some(Cmd::Redraw);
-                        }
-                        return super::input::handle_settings_capture_key(
-                            &mut self.model,
-                            &event.logical_key,
-                            event.physical_key,
-                            KeyModifiers {
-                                ctrl: self.modifiers.control_key(),
-                                shift: self.modifiers.shift_key(),
-                                alt: self.modifiers.alt_key(),
-                                logo: self.modifiers.super_key(),
-                            },
-                        );
-                    }
                     if event.logical_key == Key::Named(NamedKey::Escape) {
                         if let token::model::FocusTarget::FloatingPanel(panel) = self.model.ui.focus
                         {
@@ -1513,32 +1486,6 @@ impl App {
                     }
                     return hover_changed.then_some(Cmd::Redraw);
                 }
-                if let Some(row) = match &self.model.ui.active_modal {
-                    Some(token::model::ModalState::Settings(state)) => state.selection_drag_row(),
-                    _ => None,
-                } {
-                    self.drag.check_threshold(position.x, position.y);
-                    if self.drag.is_active() {
-                        if let Some(position) = token::view::modal::settings_field_position(
-                            &self.model,
-                            row,
-                            position.x,
-                            position.y,
-                        ) {
-                            return update(
-                                &mut self.model,
-                                Msg::Ui(UiMsg::Settings(
-                                    token::messages::SettingsMsg::FieldPointer {
-                                        row,
-                                        position,
-                                        extend: true,
-                                    },
-                                )),
-                            );
-                        }
-                    }
-                    return hover_changed.then_some(Cmd::Redraw);
-                }
                 if self.model.terminal.selection_drag.is_some() {
                     self.drag.check_threshold(position.x, position.y);
                     if self.drag.is_active() {
@@ -1699,12 +1646,6 @@ impl App {
             } => {
                 self.drag.end();
                 update(&mut self.model, Msg::Ui(UiMsg::EndFindSelection));
-                update(
-                    &mut self.model,
-                    Msg::Ui(UiMsg::Settings(
-                        token::messages::SettingsMsg::EndFieldSelection,
-                    )),
-                );
                 update(
                     &mut self.model,
                     Msg::Terminal(token::messages::TerminalMsg::SelectionEnd),
@@ -1980,11 +1921,7 @@ impl App {
         self.deferred_startup_complete = true;
 
         #[cfg(target_os = "macos")]
-        {
-            super::macos_menu::install();
-            super::macos_menu::set_shortcut_capture(matches!(&self.model.ui.active_modal,
-                Some(token::model::ModalState::Settings(state)) if state.keymap.capture.is_some()));
-        }
+        super::macos_menu::install();
 
         if let Some(root) = self.pending_fs_watcher_root.take() {
             match FileSystemWatcher::new(root) {
@@ -2233,69 +2170,7 @@ impl App {
     }
 
     fn process_cmd(&mut self, cmd: Cmd) {
-        #[cfg(target_os = "macos")]
-        super::macos_menu::set_shortcut_capture(matches!(&self.model.ui.active_modal,
-            Some(token::model::ModalState::Settings(state)) if state.keymap.capture.is_some()));
         match cmd {
-            Cmd::ChooseSettingsFile {
-                session,
-                field,
-                current,
-            } => {
-                let tx = self.msg_tx.clone();
-                std::thread::spawn(move || {
-                    let mut dialog = rfd::FileDialog::new().set_title("Choose file");
-                    if let Some(parent) = std::path::Path::new(&current)
-                        .parent()
-                        .filter(|path| path.is_dir())
-                    {
-                        dialog = dialog.set_directory(parent);
-                    }
-                    let path = dialog.pick_file();
-                    let _ = tx.send(Msg::Ui(UiMsg::Settings(
-                        token::messages::SettingsMsg::FileChosen {
-                            session,
-                            field,
-                            path,
-                        },
-                    )));
-                });
-            }
-            Cmd::InspectSettingsExecutable { session, command } => {
-                let tx = self.msg_tx.clone();
-                std::thread::spawn(move || {
-                    let status = super::configuration::executable_status(&command);
-                    let _ = tx.send(Msg::Ui(UiMsg::Settings(
-                        token::messages::SettingsMsg::ExecutableChecked {
-                            session,
-                            command,
-                            status,
-                        },
-                    )));
-                });
-            }
-            Cmd::ApplySettingsForm { session, change } => {
-                // Like ordinary preference saves, preserve runtime order. Apply
-                // the narrow change only after persistence succeeds, before any
-                // later event can mutate another setting.
-                let mut config = self.model.config.clone();
-                change.apply(&mut config);
-                let result = config.save().map_err(|error| error.to_string());
-                let effect = update(
-                    &mut self.model,
-                    Msg::Ui(UiMsg::Settings(token::messages::SettingsMsg::FormApplied {
-                        session,
-                        change,
-                        result,
-                    })),
-                );
-                if let Some(effect) = effect {
-                    self.process_cmd(effect);
-                }
-            }
-            Cmd::PrepareKeymap { session, save } => {
-                self.enqueue_file_job(super::file_io::FileJob::Keymap { session, save })
-            }
             Cmd::RunFindSearch(request) => {
                 if self.find_worker.is_none() {
                     match super::find_worker::FindWorker::start(
@@ -2453,12 +2328,13 @@ impl App {
                     .send(Msg::App(AppMsg::ConfigurationSaved(result)));
             }
             Cmd::ReloadConfiguration => {
-                let (config, result) = token::config::EditorConfig::reload();
-                let theme = token::theme::load_theme(&config.theme).unwrap_or_default();
+                let config = token::config::EditorConfig::reload().map(|config| {
+                    let theme = token::theme::load_theme(&config.theme).unwrap_or_default();
+                    (Box::new(config), Box::new(theme))
+                });
                 let _ = self.msg_tx.send(Msg::App(AppMsg::ConfigurationLoaded {
-                    config: Box::new(config),
-                    theme: Box::new(theme),
-                    result,
+                    config,
+                    keymap: token::keymap::load_user_keymap(),
                 }));
             }
             Cmd::LoadTheme { id, persist } => {
@@ -3006,6 +2882,12 @@ impl App {
         for mut msg in messages {
             self.webview_manager.reconcile(&self.model);
             super::file_io::reject_stale_preview_reply(&mut msg);
+            // Saving config.yaml or keymap.yaml in the editor applies it.
+            let saved_configuration = matches!(
+                &msg,
+                Msg::App(AppMsg::SaveCompleted { path, result: Ok(()), .. })
+                    if super::configuration::is_user_configuration(path)
+            );
             if let Msg::Lsp(LspMsg::DiagnosticsPublished {
                 ref uri,
                 version,
@@ -3069,6 +2951,9 @@ impl App {
             }
             if let Some((server_id, generation)) = lsp_exited {
                 self.handle_lsp_server_exited(&server_id, generation);
+            }
+            if saved_configuration {
+                self.process_cmd(Cmd::ReloadConfiguration);
             }
             if let Some((server_id, root)) = lsp_ready {
                 self.lsp
@@ -5759,33 +5644,12 @@ struct ScrollAccumulator {
 }
 
 impl ScrollAccumulator {
-    /// Settings consumes physical pixels; editor/list surfaces consume rows.
-    /// Discrete wheel notches retain the editor's physical scrolling distance.
     fn deltas_for_model(
         &mut self,
         delta: winit::event::MouseScrollDelta,
         model: &AppModel,
     ) -> (i32, i32) {
-        use winit::{dpi::PhysicalPosition, event::MouseScrollDelta};
-        let char_width = model.char_width as f64;
-        let line_height = model.line_height as f64;
-        if matches!(
-            model.ui.active_modal,
-            Some(token::model::ModalState::Settings(_))
-        ) {
-            let delta = match delta {
-                MouseScrollDelta::LineDelta(x, y) => {
-                    MouseScrollDelta::PixelDelta(PhysicalPosition::new(
-                        x as f64 * LINES_PER_WHEEL_NOTCH * char_width,
-                        y as f64 * LINES_PER_WHEEL_NOTCH * line_height,
-                    ))
-                }
-                pixels @ MouseScrollDelta::PixelDelta(_) => pixels,
-            };
-            self.deltas(delta, char_width, 1.0)
-        } else {
-            self.deltas(delta, char_width, line_height)
-        }
+        self.deltas(delta, model.char_width as f64, model.line_height as f64)
     }
 
     /// Convert a raw winit mouse-wheel delta into integer `(h_delta, v_delta)`
@@ -5842,27 +5706,6 @@ mod tests;
 mod scrollbar_wheel_tests {
     use super::*;
     use winit::{dpi::PhysicalPosition, event::MouseScrollDelta};
-
-    #[test]
-    fn settings_scrollbar_trackpad_preserves_pixels_at_each_scale() {
-        for scale in [1.0, 1.5, 2.0] {
-            let mut model = AppModel::new(800, 600, scale);
-            let mut accumulator = ScrollAccumulator::default();
-            let pixel = MouseScrollDelta::PixelDelta(PhysicalPosition::new(0.0, -1.0));
-            assert_eq!(accumulator.deltas_for_model(pixel, &model), (0, 0));
-            model.ui.active_modal = Some(token::model::ModalState::Settings(Default::default()));
-            assert_eq!(accumulator.deltas_for_model(pixel, &model), (0, 1));
-            let half_pixel = MouseScrollDelta::PixelDelta(PhysicalPosition::new(0.0, -0.5));
-            assert_eq!(accumulator.deltas_for_model(half_pixel, &model), (0, 0));
-            assert_eq!(accumulator.deltas_for_model(half_pixel, &model), (0, 1));
-            assert_eq!(
-                accumulator.deltas_for_model(MouseScrollDelta::LineDelta(0.0, -1.0), &model),
-                (0, model.line_height as i32 * 3),
-            );
-            model.ui.close_modal();
-            assert_eq!(accumulator.deltas_for_model(pixel, &model), (0, 0));
-        }
-    }
 
     #[test]
     fn scrollbar_trackpad_remainders_reset_when_row_units_change() {

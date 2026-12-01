@@ -154,7 +154,7 @@ mod tests {
     #[test]
     fn every_registered_server_language_can_sync_documents() {
         for server in crate::lsp::all_server_defs() {
-            for &language in crate::lsp::languages_for_server(server.id) {
+            for &language in server.languages {
                 assert!(
                     language_id_str(language).is_some(),
                     "{} cannot sync {language:?} documents",

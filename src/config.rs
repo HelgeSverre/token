@@ -9,21 +9,6 @@ pub use formatters::{default_formatters, FormatterConfig};
 mod language_servers;
 pub use language_servers::{LspConfig, LspServerConfig};
 
-/// Result of reloading configuration
-#[derive(Debug, Clone, PartialEq)]
-pub enum ReloadResult {
-    /// Successfully loaded from file
-    Loaded,
-    /// File doesn't exist, using defaults
-    FileNotFound,
-    /// Parse error, using defaults
-    ParseError(String),
-    /// Read error (locked/no access), using defaults
-    ReadError(String),
-    /// No config directory available
-    NoConfigDir,
-}
-
 /// Editor configuration that persists across sessions
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EditorConfig {
@@ -218,55 +203,21 @@ impl EditorConfig {
 }
 
 impl EditorConfig {
-    /// Load config from disk, or return defaults if not found
-    pub fn load() -> Self {
-        let Some(path) = crate::config_paths::config_file() else {
-            tracing::debug!("No config directory available, using defaults");
-            return Self::default();
-        };
-
-        if !path.exists() {
-            tracing::debug!(
-                "Config file not found at {}, using defaults",
-                path.display()
-            );
-            return Self::default();
-        }
-
-        match std::fs::read_to_string(&path) {
-            Ok(content) => match serde_yaml::from_str(&content) {
-                Ok(config) => {
-                    tracing::info!("Loaded config from {}", path.display());
-                    config
-                }
-                Err(e) => {
-                    tracing::warn!("Failed to parse config at {}: {}", path.display(), e);
-                    Self::default()
-                }
-            },
-            Err(e) => {
-                tracing::warn!("Failed to read config at {}: {}", path.display(), e);
-                Self::default()
-            }
+    /// Read the configuration file. A missing file (or config directory)
+    /// yields the defaults; an unreadable or invalid file is an error naming
+    /// the problem, so callers can keep the configuration they already have.
+    pub fn reload() -> Result<Self, String> {
+        match crate::config_paths::config_file() {
+            Some(path) => Self::read_from(&path),
+            None => Ok(Self::default()),
         }
     }
 
-    /// Reload config from disk with detailed status for user feedback
-    pub fn reload() -> (Self, ReloadResult) {
-        let Some(path) = crate::config_paths::config_file() else {
-            return (Self::default(), ReloadResult::NoConfigDir);
-        };
-
-        if !path.exists() {
-            return (Self::default(), ReloadResult::FileNotFound);
-        }
-
-        match std::fs::read_to_string(&path) {
-            Ok(content) => match serde_yaml::from_str(&content) {
-                Ok(config) => (config, ReloadResult::Loaded),
-                Err(e) => (Self::default(), ReloadResult::ParseError(e.to_string())),
-            },
-            Err(e) => (Self::default(), ReloadResult::ReadError(e.to_string())),
+    fn read_from(path: &std::path::Path) -> Result<Self, String> {
+        match std::fs::read_to_string(path) {
+            Ok(content) => serde_yaml::from_str(&content).map_err(|e| e.to_string()),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => Ok(Self::default()),
+            Err(e) => Err(e.to_string()),
         }
     }
 
@@ -388,6 +339,34 @@ mod tests {
         );
         assert_eq!(saved["lsp"]["servers"]["rust-analyzer"]["enabled"], false);
         assert_eq!(saved["completion"]["inline"]["future_setting"], "enabled");
+    }
+
+    #[test]
+    fn reading_reports_invalid_files_and_defaults_missing_ones() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("config.yaml");
+        assert_eq!(
+            EditorConfig::read_from(&path).unwrap().theme,
+            EditorConfig::default().theme
+        );
+        std::fs::write(&path, "theme: nord\n").unwrap();
+        assert_eq!(EditorConfig::read_from(&path).unwrap().theme, "nord");
+        std::fs::write(&path, "cursor_blink_ms: fast\n").unwrap();
+        let error = EditorConfig::read_from(&path).unwrap_err();
+        assert!(error.contains("cursor_blink_ms"), "{error}");
+    }
+
+    #[test]
+    fn records_written_by_the_removed_settings_page_still_load() {
+        let config: EditorConfig = serde_yaml::from_str(
+            "lsp:\n  catalog_version: 1\n  servers:\n    ty:\n      preset_id: ty\n      command: ty\n      args: [server]\n      languages: [python]\nformatters:\n  python:\n    preset_id: ruff\n    command: ruff\n",
+        )
+        .unwrap();
+        assert_eq!(config.lsp.servers["ty"].command.as_deref(), Some("ty"));
+        assert_eq!(
+            config.formatters[&crate::syntax::LanguageId::Python].command,
+            "ruff"
+        );
     }
 
     #[test]

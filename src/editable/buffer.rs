@@ -84,15 +84,14 @@ pub trait TextBufferMut: TextBuffer {
 }
 
 // =============================================================================
-// StringBuffer - for small text fields (modals, CSV cells, settings)
+// StringBuffer - for small text fields (modals, CSV cells)
 // =============================================================================
 
-/// A small string-backed field. Single-line mode retains literal line breaks
-/// (for example in CSV cells); multiline mode exposes them to cursor navigation.
+/// A small string-backed, single-line field. Literal line breaks (for example
+/// in CSV cells) are retained as ordinary characters.
 #[derive(Debug, Clone, Default)]
 pub struct StringBuffer {
     text: String,
-    multiline: bool,
 }
 
 impl StringBuffer {
@@ -100,18 +99,10 @@ impl StringBuffer {
         Self::default()
     }
 
-    pub(crate) fn multiline() -> Self {
-        Self {
-            multiline: true,
-            ..Self::default()
-        }
-    }
-
     /// Create a StringBuffer from a string slice
     pub fn from_text(s: &str) -> Self {
         Self {
             text: s.to_string(),
-            multiline: false,
         }
     }
 
@@ -132,11 +123,7 @@ impl StringBuffer {
 
 impl TextBuffer for StringBuffer {
     fn line_count(&self) -> usize {
-        if self.multiline {
-            self.text.bytes().filter(|&ch| ch == b'\n').count() + 1
-        } else {
-            1
-        }
+        1
     }
 
     fn line_length(&self, line: usize) -> usize {
@@ -156,46 +143,19 @@ impl TextBuffer for StringBuffer {
     }
 
     fn line(&self, line: usize) -> Option<Cow<'_, str>> {
-        if self.multiline {
-            self.text.split('\n').nth(line).map(Cow::Borrowed)
-        } else {
-            (line == 0).then_some(Cow::Borrowed(self.text.as_str()))
-        }
+        (line == 0).then_some(Cow::Borrowed(self.text.as_str()))
     }
 
     fn position_to_offset(&self, line: usize, column: usize) -> usize {
-        if !self.multiline {
-            return if line == 0 {
-                column.min(self.len_chars())
-            } else {
-                self.len_chars()
-            };
+        if line == 0 {
+            column.min(self.len_chars())
+        } else {
+            self.len_chars()
         }
-        let mut offset = 0;
-        for (index, text) in self.text.split('\n').enumerate() {
-            let length = text.chars().count();
-            if index == line {
-                return offset + column.min(length);
-            }
-            offset += length + 1;
-        }
-        self.len_chars()
     }
 
     fn offset_to_position(&self, offset: usize) -> (usize, usize) {
-        if !self.multiline {
-            return (0, offset.min(self.len_chars()));
-        }
-        self.text
-            .chars()
-            .take(offset)
-            .fold((0, 0), |(line, column), ch| {
-                if ch == '\n' {
-                    (line + 1, 0)
-                } else {
-                    (line, column + 1)
-                }
-            })
+        (0, offset.min(self.len_chars()))
     }
 
     fn slice(&self, range: Range<usize>) -> String {
@@ -293,25 +253,13 @@ mod tests {
         let buf = StringBuffer::from_text("hello");
         assert_eq!(buf.offset_to_position(3), (0, 3));
         assert_eq!(buf.position_to_offset(0, 3), 3);
-        let mut multiline = StringBuffer::multiline();
-        multiline.set_content("é\n xy\n");
-        assert_eq!(multiline.line_count(), 3);
-        assert_eq!(multiline.line_length(1), 3);
-        assert_eq!(multiline.line(2).as_deref(), Some(""));
-        assert_eq!(multiline.char_at(1, 1), Some('x'));
-        assert_eq!(multiline.position_to_offset(1, 99), 5);
-        assert_eq!(multiline.offset_to_position(99), (2, 0));
-        for offset in 0..=multiline.len_chars() {
-            let (line, column) = multiline.offset_to_position(offset);
-            assert_eq!(multiline.position_to_offset(line, column), offset);
-        }
-        let literal = StringBuffer::from_text(multiline.as_str());
+        let literal = StringBuffer::from_text("é\n xy\n");
         assert_eq!(
             literal.line_count(),
             1,
             "CSV fields keep literal separators"
         );
-        assert_eq!(literal.line_length(0), multiline.len_chars());
+        assert_eq!(literal.line_length(0), literal.len_chars());
     }
 
     #[test]

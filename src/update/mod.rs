@@ -34,7 +34,6 @@ pub(crate) mod outline;
 mod preview;
 pub mod problems;
 mod save_cleanup;
-mod settings;
 mod syntax;
 mod terminal;
 pub(crate) mod text_edits;

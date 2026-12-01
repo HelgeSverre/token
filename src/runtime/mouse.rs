@@ -84,18 +84,6 @@ pub(super) fn update_hover_target(model: &mut AppModel, target: Option<&HitTarge
         _ => None,
     };
     let previous_modal = model.ui.modal_hover_row;
-    let previous_choice = model.ui.modal_hover_choice;
-    let previous_settings = model.ui.settings_hover_action;
-    model.ui.settings_hover_action = match target {
-        Some(HitTarget::SettingsAction(action)) => Some(*action),
-        _ => None,
-    };
-    model.ui.modal_hover_choice = match target {
-        Some(HitTarget::ModalChoice { flat_index, choice }) => Some((*flat_index, *choice)),
-        _ => None,
-    };
-    let previous_close = model.ui.modal_close_hovered;
-    model.ui.modal_close_hovered = matches!(target, Some(HitTarget::ModalClose));
     let previous_terminal = model.terminal.hovered_tab;
     model.terminal.hovered_tab = match target {
         Some(HitTarget::TerminalAction { action, .. }) => Some(*action),
@@ -107,9 +95,7 @@ pub(super) fn update_hover_target(model: &mut AppModel, target: Option<&HitTarge
         .and_then(|overlay| overlay.hover_row);
     model.ui.hover = target.map_or(token::model::HoverRegion::None, HitTarget::hover_region);
     model.ui.modal_hover_row = match target {
-        Some(HitTarget::ModalRow { flat_index } | HitTarget::ModalChoice { flat_index, .. }) => {
-            Some(*flat_index)
-        }
+        Some(HitTarget::ModalRow { flat_index }) => Some(*flat_index),
         _ => None,
     };
     if let Some(overlay) = &mut model.ui.cursor_overlay {
@@ -125,9 +111,6 @@ pub(super) fn update_hover_target(model: &mut AppModel, target: Option<&HitTarge
         }
         || previous_terminal != model.terminal.hovered_tab
         || previous_modal != model.ui.modal_hover_row
-        || previous_choice != model.ui.modal_hover_choice
-        || previous_settings != model.ui.settings_hover_action
-        || previous_close != model.ui.modal_close_hovered
         || previous_popup
             != model
                 .ui
@@ -192,21 +175,30 @@ impl Default for ClickTracker {
 
 #[cfg(test)]
 mod tests {
-    fn settings_scrollbar(model: &AppModel) -> token::view::scrollbar::ScrollbarGeometry {
-        let pt = token::view::hit_test::Point::new(
-            model.window_size.0 as f64 - 22.0,
-            model.window_size.1 as f64 / 2.0,
-        );
-        let Some(HitTarget::ModalScrollbar { geometry }) =
-            token::view::hit_test::hit_test_modal(model, pt)
-        else {
-            panic!("Settings must expose its painted track as a scrollbar target");
-        };
-        geometry
+    /// A Commands-tab palette: enough rows to scroll in every test window.
+    fn open_scrolling_palette(model: &mut AppModel) {
+        model
+            .ui
+            .open_modal(token::model::ModalState::CommandPalette(Default::default()));
     }
 
-    fn grab_settings_scrollbar(model: &mut AppModel) -> MouseEvent {
-        let bar = settings_scrollbar(model);
+    fn palette_scrollbar(model: &AppModel) -> token::view::scrollbar::ScrollbarGeometry {
+        let (width, height) = model.window_size;
+        (0..height)
+            .step_by(8)
+            .flat_map(|y| (0..width).step_by(2).map(move |x| (x, y)))
+            .find_map(|(x, y)| {
+                let pt = token::view::hit_test::Point::new(x as f64, y as f64);
+                match token::view::hit_test::hit_test_modal(model, pt) {
+                    Some(HitTarget::ModalScrollbar { geometry }) => Some(geometry),
+                    _ => None,
+                }
+            })
+            .expect("the palette must expose its painted track as a scrollbar target")
+    }
+
+    fn grab_palette_scrollbar(model: &mut AppModel) -> MouseEvent {
+        let bar = palette_scrollbar(model);
         let event = MouseEvent::new(
             (bar.thumb_rect.x + 6.0) as f64,
             (bar.thumb_rect.y + bar.thumb_rect.height / 3.0) as f64,
@@ -222,18 +214,16 @@ mod tests {
     }
 
     #[test]
-    fn settings_scrollbar_pointer_drag_and_track_click_reach_both_ends() {
+    fn modal_scrollbar_pointer_drag_and_track_click_reach_both_ends() {
         use token::model::{ModalId, ModalState};
         for width in [400, 800] {
             let mut model = AppModel::new(width, 750, 1.0);
-            model
-                .ui
-                .open_modal(ModalState::Settings(Default::default()));
-            let first = settings_scrollbar(&model);
-            let event = grab_settings_scrollbar(&mut model);
+            open_scrolling_palette(&mut model);
+            let first = palette_scrollbar(&model);
+            let event = grab_palette_scrollbar(&mut model);
             assert!(matches!(
                 model.ui.scrollbar_drag.as_ref().unwrap().target,
-                ScrollbarTarget::Modal(ModalId::Settings)
+                ScrollbarTarget::Modal(ModalId::CommandPalette)
             ));
             update(
                 &mut model,
@@ -242,7 +232,7 @@ mod tests {
                 }),
             );
             assert_eq!(
-                settings_scrollbar(&model).state.position,
+                palette_scrollbar(&model).state.position,
                 0,
                 "grabbing must not jump"
             );
@@ -252,7 +242,7 @@ mod tests {
                     mouse_coord: 5000.0,
                 }),
             );
-            let bottom = settings_scrollbar(&model);
+            let bottom = palette_scrollbar(&model);
             assert_eq!(bottom.state.position, bottom.state.max_position());
             update(
                 &mut model,
@@ -260,7 +250,7 @@ mod tests {
                     mouse_coord: -500.0,
                 }),
             );
-            assert_eq!(settings_scrollbar(&model).state.position, 0);
+            assert_eq!(palette_scrollbar(&model).state.position, 0);
             update(&mut model, Msg::Ui(UiMsg::ScrollbarDragEnd));
             assert!(model.ui.scrollbar_drag.is_none());
             let event = MouseEvent::new(
@@ -270,37 +260,33 @@ mod tests {
                 ModifiersState::empty(),
             );
             modal_scrollbar_press(&mut model, &first, &event);
-            let bottom = settings_scrollbar(&model);
+            let bottom = palette_scrollbar(&model);
             assert_eq!(bottom.state.position, bottom.state.max_position());
-            let Some(ModalState::Settings(state)) = &model.ui.active_modal else {
-                panic!("page closed");
+            let Some(ModalState::CommandPalette(state)) = &model.ui.active_modal else {
+                panic!("palette closed");
             };
             assert_eq!(
-                state.selected_index(),
-                0,
+                state.selected_index, 0,
                 "scrolling must not change selection"
             );
             assert_eq!(
                 model.editor().viewport.top_line,
                 0,
-                "scrolling Settings must not scroll the editor"
+                "scrolling the palette must not scroll the editor"
             );
         }
     }
 
     #[test]
-    fn settings_scrollbar_capture_is_cancelled_by_page_changes_and_resize() {
-        use token::model::ModalState;
+    fn modal_scrollbar_capture_is_cancelled_by_query_tab_close_and_resize() {
         for action in [
-            ModalMsg::SetInput("theme".into()),
+            ModalMsg::SetInput("open".into()),
             ModalMsg::NextTab,
             ModalMsg::Close,
         ] {
             let mut model = AppModel::new(800, 750, 1.0);
-            model
-                .ui
-                .open_modal(ModalState::Settings(Default::default()));
-            grab_settings_scrollbar(&mut model);
+            open_scrolling_palette(&mut model);
+            grab_palette_scrollbar(&mut model);
             update(&mut model, Msg::Ui(UiMsg::Modal(action)));
             assert!(model.ui.scrollbar_drag.is_none());
             assert!(update(
@@ -312,68 +298,10 @@ mod tests {
             .is_none());
         }
         let mut model = AppModel::new(800, 750, 1.0);
-        model
-            .ui
-            .open_modal(ModalState::Settings(Default::default()));
-        grab_settings_scrollbar(&mut model);
+        open_scrolling_palette(&mut model);
+        grab_palette_scrollbar(&mut model);
         model.resize(400, 750);
         assert!(model.ui.scrollbar_drag.is_none());
-    }
-
-    #[test]
-    fn settings_scrollbar_wheel_preserves_scroll_delta_magnitude() {
-        let mut model = AppModel::new(800, 750, 1.0);
-        model
-            .ui
-            .open_modal(token::model::ModalState::Settings(Default::default()));
-        model.ui.hover = token::model::HoverRegion::Modal;
-        scroll_hovered_region(&mut model, None, (0, 1).into());
-        let one = settings_scrollbar(&model).state.position;
-        update(
-            &mut model,
-            Msg::Ui(UiMsg::Modal(ModalMsg::SetInput(String::new()))),
-        );
-        scroll_hovered_region(&mut model, None, (0, 5).into());
-        assert_eq!(one, 1);
-        assert_eq!(settings_scrollbar(&model).state.position, 5);
-    }
-
-    #[test]
-    fn settings_scrollbar_does_not_snap_on_drag_or_visible_selection() {
-        let mut model = AppModel::new(800, 750, 1.0);
-        model
-            .ui
-            .open_modal(token::model::ModalState::Settings(Default::default()));
-        update(&mut model, Msg::Ui(UiMsg::Modal(ModalMsg::Scroll(13))));
-        assert_eq!(settings_scrollbar(&model).state.position, 13);
-        update(&mut model, Msg::Ui(UiMsg::Modal(ModalMsg::SelectNext)));
-        assert_eq!(settings_scrollbar(&model).state.position, 13);
-        let event = grab_settings_scrollbar(&mut model);
-        update(
-            &mut model,
-            Msg::Ui(UiMsg::ScrollbarDragUpdate {
-                mouse_coord: event.pos.y as f32,
-            }),
-        );
-        assert_eq!(settings_scrollbar(&model).state.position, 13);
-        let coord = event.pos.y as f32 + 1.0;
-        let expected = model
-            .ui
-            .scrollbar_drag
-            .as_ref()
-            .unwrap()
-            .position_from_mouse(coord);
-        update(
-            &mut model,
-            Msg::Ui(UiMsg::ScrollbarDragUpdate { mouse_coord: coord }),
-        );
-        assert_eq!(settings_scrollbar(&model).state.position, expected);
-        assert!(
-            expected > 13 && expected < 72,
-            "a one-pixel drag must not jump a section"
-        );
-        update(&mut model, Msg::Ui(UiMsg::Modal(ModalMsg::PageDown)));
-        assert!(settings_scrollbar(&model).state.position > expected);
     }
 
     #[test]
@@ -401,64 +329,6 @@ mod tests {
             .iter()
             .any(|command| matches!(command, Cmd::SaveCommandHistory { .. })));
         assert!(model.ui.active_modal.is_none());
-    }
-
-    #[test]
-    fn settings_keymap_modal_pointer_preserves_load_and_save_effects() {
-        use token::keymap::preferences::{parse_sequence, KeymapSnapshot};
-        use token::messages::SettingsMsg;
-        use token::model::{ModalId, ModalState};
-        fn keymap_effect(command: &Cmd, saving: bool) -> bool {
-            match command {
-                Cmd::PrepareKeymap { save, .. } => save.is_some() == saving,
-                Cmd::Batch(commands) => commands
-                    .iter()
-                    .any(|command| keymap_effect(command, saving)),
-                _ => false,
-            }
-        }
-        let mut model = AppModel::new(800, 600, 1.0);
-        update(&mut model, Msg::Ui(UiMsg::ToggleModal(ModalId::Settings)));
-        let EventResult::Consumed {
-            cmd: Some(command), ..
-        } = modal_press(
-            &mut model,
-            ModalMsg::ActivateTab(token::settings::CategoryId::Keymap.index()),
-        )
-        else {
-            panic!("load effect lost")
-        };
-        assert!(keymap_effect(&command, false));
-        let Some(ModalState::Settings(state)) = &model.ui.active_modal else {
-            panic!("settings")
-        };
-        let session = state.keymap.session.clone();
-        update(
-            &mut model,
-            Msg::Ui(UiMsg::Settings(SettingsMsg::KeymapResult {
-                session,
-                saved: false,
-                result: Ok(Box::new(KeymapSnapshot::parse(None).unwrap())),
-            })),
-        );
-        update(
-            &mut model,
-            Msg::Ui(UiMsg::Modal(ModalMsg::SetInput("SaveFile".into()))),
-        );
-        modal_press(&mut model, ModalMsg::ActivateRow(0));
-        update(
-            &mut model,
-            Msg::Ui(UiMsg::Settings(SettingsMsg::CaptureKey(
-                parse_sequence("ctrl+f24").unwrap()[0],
-            ))),
-        );
-        let EventResult::Consumed {
-            cmd: Some(command), ..
-        } = modal_press(&mut model, ModalMsg::ChooseSetting { row: 0, choice: 0 })
-        else {
-            panic!("save effect lost")
-        };
-        assert!(keymap_effect(&command, true));
     }
 
     #[test]
@@ -507,18 +377,6 @@ mod tests {
             assert_eq!(model.ui.cursor_overlay.unwrap().hover_row, None);
             assert!(!update_hover_target(&mut model, None));
         }
-        // Moving between two choices in one Settings row also needs repaint.
-        for choice in [0, 1] {
-            let target = HitTarget::ModalChoice {
-                flat_index: 2,
-                choice,
-            };
-            assert!(update_hover_target(&mut model, Some(&target)));
-            assert_eq!(model.ui.modal_hover_choice, Some((2, choice)));
-            assert!(!update_hover_target(&mut model, Some(&target)));
-        }
-        assert!(update_hover_target(&mut model, None));
-        assert_eq!(model.ui.modal_hover_choice, None);
     }
 
     use std::sync::mpsc;
@@ -1500,7 +1358,6 @@ fn arms_content_drag(target: &HitTarget) -> bool {
     matches!(
         target,
         HitTarget::EditorContent { .. }
-            | HitTarget::ModalField { .. }
             | HitTarget::FindBar {
                 control: Some(token::view::find_bar::Control::Field(_))
             }
@@ -1673,35 +1530,7 @@ fn handle_left_click(
             }
         }
         // Modal handling
-        HitTarget::SettingsRecordsScrollbar { geometry } => {
-            overlay_scrollbar_press(model, ScrollbarTarget::SettingsRecords, geometry, event)
-        }
-        HitTarget::SettingsAction(action) => EventResult::Consumed {
-            redraw: true,
-            focus: None,
-            cmd: update(
-                model,
-                Msg::Ui(UiMsg::Settings(
-                    token::messages::SettingsMsg::CollectionAction(*action),
-                )),
-            ),
-        },
-        HitTarget::ModalField { row, position } => EventResult::Consumed {
-            redraw: true,
-            focus: None,
-            cmd: update(
-                model,
-                Msg::Ui(UiMsg::Settings(
-                    token::messages::SettingsMsg::FieldPointer {
-                        row: *row,
-                        position: *position,
-                        extend: event.shift(),
-                    },
-                )),
-            ),
-        },
         HitTarget::ModalScrollbar { geometry } => modal_scrollbar_press(model, geometry, event),
-        HitTarget::ModalClose => modal_press(model, ModalMsg::Close),
         HitTarget::Modal { inside } => {
             if *inside {
                 // Click inside modal (header/footer/padding) - consume but
@@ -1718,13 +1547,6 @@ fn handle_left_click(
         HitTarget::ModalRow { flat_index } => {
             modal_press(model, ModalMsg::ActivateRow(*flat_index))
         }
-        HitTarget::ModalChoice { flat_index, choice } => modal_press(
-            model,
-            ModalMsg::ChooseSetting {
-                row: *flat_index,
-                choice: *choice,
-            },
-        ),
 
         // Tab click: switch the Search Everywhere tab (overlay-surface.md
         // Pointer: "Tab click switches tabs").
@@ -2530,14 +2352,9 @@ fn handle_middle_click(
 
         // Modal - consume, no action
         HitTarget::FindBar { .. }
-        | HitTarget::SettingsRecordsScrollbar { .. }
-        | HitTarget::SettingsAction(_)
-        | HitTarget::ModalClose
         | HitTarget::Modal { .. }
         | HitTarget::ModalScrollbar { .. }
         | HitTarget::ModalRow { .. }
-        | HitTarget::ModalChoice { .. }
-        | HitTarget::ModalField { .. }
         | HitTarget::ModalTab { .. } => EventResult::consumed_no_redraw(),
 
         // Sidebar targets - consume, no action for middle-click
@@ -2755,15 +2572,6 @@ fn merge(a: Option<Cmd>, b: Option<Cmd>) -> Option<Cmd> {
     }
 }
 
-#[cfg(test)]
-fn scroll_hovered_region(
-    model: &mut AppModel,
-    mouse_position: Option<(f64, f64)>,
-    scroll: WheelScroll,
-) -> Option<Cmd> {
-    scroll_hovered_region_with_perf(model, mouse_position, scroll, None)
-}
-
 fn scroll_hovered_region_with_perf(
     model: &mut AppModel,
     mouse_position: Option<(f64, f64)>,
@@ -2875,50 +2683,10 @@ fn scroll_hovered_region_with_perf(
         // (overlay-surface.md Pointer: "Scroll wheel moves the viewport by
         // 3 rows without moving selection").
         HoverRegion::Modal => {
-            if let Some((x, y)) = mouse_position {
-                if v_delta != 0 {
-                    if let Some((visible, count)) = token::view::hit_test::settings_select_popup_at(
-                        model,
-                        token::view::hit_test::Point::new(x, y),
-                    ) {
-                        return update(
-                            model,
-                            Msg::Ui(UiMsg::Settings(
-                                token::messages::SettingsMsg::ScrollSelect {
-                                    rows: v_delta as isize,
-                                    visible,
-                                    count,
-                                },
-                            )),
-                        );
-                    }
-                }
-                if let Some(viewport) = token::view::hit_test::settings_records_at(
-                    model,
-                    token::view::hit_test::Point::new(x, y),
-                ) {
-                    return update(
-                        model,
-                        Msg::Ui(UiMsg::Settings(
-                            token::messages::SettingsMsg::ScrollRecords {
-                                delta: v_delta as isize,
-                                max: viewport.max_scroll_pixels(),
-                            },
-                        )),
-                    );
-                }
-            }
             if v_delta == 0 {
                 return None;
             }
-            let rows = if matches!(
-                model.ui.active_modal,
-                Some(token::model::ModalState::Settings(_))
-            ) {
-                v_delta as isize
-            } else {
-                (v_delta.signum() * 3) as isize
-            };
+            let rows = (v_delta.signum() * 3) as isize;
             update(model, Msg::Ui(UiMsg::Modal(ModalMsg::Scroll(rows))))
         }
 

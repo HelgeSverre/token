@@ -152,6 +152,11 @@ and in `%APPDATA%\token-editor\` on Windows:
 | `config.yaml`        | Editor and UI preferences, including fonts |
 | `themes/<name>.yaml` | Custom themes                              |
 
+There is no settings page. `Cmd+,` (`Ctrl+,` on Windows/Linux) opens `config.yaml`
+and **Open Keymap** opens `keymap.yaml`. Saving either file inside Token applies
+it; after an external edit, run **Reload Configuration**. An invalid file is not
+applied and its error appears in the status bar.
+
 **Portable mode:** create a `data` directory next to the `token` executable
 (`token.exe` on Windows) and every file above, plus recent files, logs and
 session state, is kept there instead. Set `TOKEN_CONFIG_DIR` to point at any

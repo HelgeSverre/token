@@ -97,7 +97,7 @@ fn context_paths(job: &Job) -> Result<(PathBuf, PathBuf)> {
 async fn run(job: &Job, timeout: Duration) -> Result<String> {
     let command = &job.formatter.command;
     if command.trim().is_empty() || command.contains(['\0', '\n', '\r']) {
-        bail!("Choose a valid formatter executable in Settings > Formatting");
+        bail!("Set a valid formatter command under formatters in config.yaml");
     }
     let (file, cwd) = context_paths(job)?;
     let filename = file.to_str().context("Formatter filename is not UTF-8")?;
@@ -117,7 +117,7 @@ async fn run(job: &Job, timeout: Duration) -> Result<String> {
         .kill_on_drop(true)
         .spawn()
         .context(
-            "Starting formatter; install it or configure its executable in Settings > Formatting",
+            "Starting formatter; install it or set its command under formatters in config.yaml",
         )?;
     let mut stdin = child.stdin.take().context("Opening formatter stdin")?;
     let stdout = child.stdout.take().context("Opening formatter stdout")?;
@@ -177,7 +177,6 @@ mod tests {
             document_id: DocumentId(1),
             revision: 0,
             formatter: FormatterConfig {
-                preset_id: None,
                 enabled: true,
                 command: command.into(),
                 args: args.iter().map(|arg| (*arg).into()).collect(),

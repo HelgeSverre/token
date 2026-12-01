@@ -8,54 +8,27 @@ servers are separate programs installed on your computer; Token starts a matchin
 server when you open a supported file. Nothing is downloaded automatically.
 Syntax highlighting works without a language server.
 
-## Start in Settings
+## Where servers are configured
 
-Open **Settings** with Cmd+, (Ctrl+, on Windows/Linux), then select **Language servers**.
+Servers are records under `lsp.servers` in `config.yaml`. Press Cmd+,
+(Ctrl+, on Windows/Linux) to open the file; saving it inside Token applies it.
+See [Changing settings](config-editor.md#changing-settings).
 
-- **Enable language servers** switches all servers on or off.
-- **+ Add** registers another installed server; it is not limited
-  to the built-in entries. Choose a unique ID, executable, arguments, languages,
-  and optional project-root markers.
-- Select a server in the left-hand list to edit it alongside the list.
-  Every server has its own enabled checkbox and live status.
-- Edit the executable (or
-  Browse for it), arguments, initialization options, and server settings.
-  **Save** saves that server's configuration and rebinds matching open
-  documents. If language assignments change, the affected previous servers are
-  also restarted; unrelated servers are left alone. Cancel restores the saved
-  record without leaving the editor. Escape discards a modified draft, then
-  closes Settings when the draft is clean. A failed save leaves
-  the running configuration unchanged.
-- Edit **Server ID** to rename any entry, including a preset-created one.
-  **Remove** asks for confirmation before saving the removal. Removed entries
-  do not return on restart. Save, Cancel and Remove remain in the footer while
-  the fields scroll.
+Two commands change the switches without editing the file:
 
-The page-wide enable switch saves immediately; controls inside the record editor
-are applied with **Save**. **Advanced** reveals root markers, initialization
-options and server-specific settings. Status is updated live: **Not started** means no
-process has started, **Missing** means its executable could not be found, and
-**Failed** means startup or repeated restart failed. **Ready** means the server
-initialized; project indexing can still take time.
+- **Toggle LSP** turns all language servers on or off (`lsp.enabled`).
+- **Language Servers...** lists every configured server with its live status and
+  toggles one server's `enabled` switch.
 
-In the configuration form, Tab/Shift+Tab moves between controls. Text fields use
-the code font and support selection, clipboard operations, undo, and multiline
-editing. Arguments are a JSON/YAML list of strings, for example `["--stdio"]`;
-`[]` and an empty field both mean no arguments.
-Initialization options accept JSON-compatible JSON/YAML; server settings require
-an object. Empty advanced fields send `null`. Syntax is checked before applying,
-but only the server can validate the meaning of its own options.
-
-The form shows the executable found using the application's PATH and the live
-server state. **Open log** opens Token's log for startup details and retains the
-draft; reopen Settings to return to it. Applying retries a previously missing
-server for matching open files, and turning its form switch off stops it. No
-installer is run automatically.
+Status values: **Not started** means no process has started, **Missing** means
+its executable could not be found, and **Failed** means startup or repeated
+restart failed. **Ready** means the server initialized; project indexing can
+still take time. No installer is run automatically.
 
 ## Initial server presets
 
-New configurations start with these entries. They are ordinary editable records,
-not a separate class of privileged servers or a runtime fallback.
+New configurations start with these entries. They are ordinary records in
+`config.yaml`, not a separate class of privileged servers or a runtime fallback.
 
 | Files                            | Configuration ID             | Default executable and arguments     | Project markers     |
 | -------------------------------- | ---------------------------- | ------------------------------------ | ------------------- |
@@ -68,10 +41,9 @@ not a separate class of privileged servers or a runtime fallback.
 
 Python uses [ty](https://docs.astral.sh/ty/editors/) for language services and
 [Ruff](https://docs.astral.sh/ruff/formatter/) for formatting. Install both tools
-separately and make them available on PATH, or configure their executable paths in
-Settings. Existing saved server catalogs are unchanged; switch an existing Python
-server to ty through Settings when desired. See [Formatting](config-editor.md#formatting)
-for command formatter configuration.
+separately and make them available on PATH, or set their `command` to an absolute
+path. Existing saved server catalogs are unchanged. See
+[Formatting](config-editor.md#formatting) for command formatter configuration.
 
 For files inside the open workspace, that workspace is the project root. For
 other files, Token searches upward for the server's project markers, then falls
@@ -80,41 +52,24 @@ Server IDs, not language names, are the keys under `lsp.servers`.
 
 ## Add a custom server
 
-The **Start from** selector in a new server form also offers optional clangd,
-HTML, CSS/SCSS, JSON, YAML, Marksman, Lua and Bash presets. Selecting one fills an
-editable draft; it does not install the server or change existing configurations.
-The form shows prerequisites, copyable installation commands, an upstream guide,
-and Recheck for executable availability. Installation guidance is filtered by OS;
-package-manager availability is not checked automatically.
+Add a record under `lsp.servers`:
 
-Settings → Formatting offers Ruff, Prettier, rustfmt, gofmt, clang-format and
-shfmt presets with the same guidance. Save configures one language per record;
-add another record to use the same formatter for another language. Prefer a
-project's pinned Prettier executable when available. The rustfmt preset uses
-edition 2021; change its arguments if your project uses another edition.
-
-In **Settings → Language servers → + Add**:
-
-1. Choose an unused ID such as `clangd` or `lua-language-server`.
-2. Choose the installed executable and its argument list. Token communicates over
-   standard input/output; add a server's stdio argument when it requires one.
-3. Enter comma-separated **Languages**, such as `C, C++` or `Lua`. The form accepts
-   supported language names and code-fence aliases; unknown names are rejected.
-4. Optionally supply **Root markers**, a JSON/YAML list of file or directory names,
-   for example `[compile_commands.json, .git]`. An open workspace takes precedence;
+1. Choose an unused ID such as `clangd` or `lua-language-server` as the key.
+2. Set `command` to the installed executable and `args` to its argument list.
+   Token communicates over standard input/output; add a server's stdio argument
+   when it requires one.
+3. List its `languages` using lowercase registry names.
+4. Optionally list `root_markers`, file or directory names such as
+   `[compile_commands.json, .git]`. An open workspace takes precedence;
    otherwise the nearest matching ancestor is used, falling back to the file's
-   directory. `[]` and an empty field both mean no markers.
-5. **Save** validates and saves the entry. It then appears in the left-hand
-   list alongside the other servers. Select it to edit its fields, enabled
-   checkbox and live status in the adjacent form.
+   directory.
 
-Only one server is chosen per language; Settings rejects overlapping enabled
-assignments. Disable the previous server or remove its language assignment
-before replacing it. All records participate equally, including preset-created
-ones. For conflicting hand-written YAML, the alphabetically first enabled
-server ID wins. This does not add new syntax grammars or install server binaries.
+Only one server is chosen per language. When two enabled records claim the same
+language, the alphabetically first server ID wins, and the Language Servers
+picker refuses to enable a server whose languages overlap an enabled one.
+Adding a record does not add syntax grammars or install server binaries.
 
-Equivalent YAML for an installed C/C++ server:
+YAML for an installed C/C++ server:
 
 ```yaml
 lsp:
@@ -128,14 +83,14 @@ lsp:
 ```
 
 YAML language identifiers are lowercase registry names, such as `rust`, `cpp`,
-`python`, `typescript`, `tsx`, `lua`, and `markdown`. The form writes these names
-for you. This complete-catalog example contains only clangd; merge the entry into
+`python`, `typescript`, `tsx`, `lua`, and `markdown`. This complete-catalog example contains only clangd; merge the entry into
 your existing `servers` map if you want to keep the other servers.
 
 `catalog_version: 1` marks a complete, authoritative catalog. An empty `servers`
 map stays empty. Older configurations without this marker are migrated once:
 preset values and the old explicit-routing precedence are materialized into
-ordinary records. Settings saves the version marker automatically.
+ordinary records in memory; the marker is written the next time Token saves
+the file.
 
 ## Configure paths and server options
 
@@ -173,11 +128,12 @@ in the `args` list. Missing argument and root-marker lists are empty in a comple
 catalog, so include required arguments such as `--stdio`. Use an absolute path if an app launched from Finder
 does not see a program that is available in your terminal.
 
-After editing YAML, **save**, run **Reload Configuration**, then return to a file
-of the affected language and run **Restart Language Server**. Reload reads the
-preferences; it does not replace already-running server processes. After enabling
-a server, opening or editing a matching file permits startup. Use the Settings
-switches to stop running servers immediately.
+After saving the file in Token (or running **Reload Configuration** after an
+external edit), return to a file of the affected language and run
+**Restart Language Server**. Reloading reads the preferences; it does not replace
+already-running server processes. After enabling a server, opening or editing a
+matching file permits startup. Use **Language Servers...** or **Toggle LSP** to
+stop running servers immediately.
 
 Each server also accepts:
 
@@ -190,14 +146,14 @@ Each server also accepts:
 For example, a server asking for `rust-analyzer` reads from
 `lsp.servers.rust-analyzer.settings.rust-analyzer`. These options are
 server-specific, not universal editor preferences. Consult that server's own
-configuration reference and restart it after changing them. Token's Settings
-switches preserve unrelated YAML keys, but saving through Settings does not
-preserve YAML comments or formatting.
+configuration reference and restart it after changing them. The two switch
+commands preserve unrelated YAML keys when they save, but not YAML comments or
+formatting.
 
 ## Troubleshooting
 
-1. Check **Settings → Language servers** for the master switch, server switch, executable,
-   and status. Installing a server alone does not override a disabled switch.
+1. Run **Language Servers...** and check the server's switch and status, and
+   `lsp.enabled` in `config.yaml`. Installing a server alone does not override a disabled switch.
 2. Open the project's directory, not just an unrelated file, and allow indexing
    to finish. Verify the executable runs from your terminal.
 3. If it is **Missing**, use an absolute executable path, reload configuration,
@@ -207,27 +163,5 @@ preserve YAML comments or formatting.
    diagnostics can appear in logs; review them before sharing.
 
 Configuration files written by earlier versions may contain `completion:`,
-`hover_on_mouse`, `hover_delay_ms` or `lsp.inlay_hints`. Token ignores these
+`hover_on_mouse`, `hover_delay_ms`, `lsp.inlay_hints` or `preset_id`. Token ignores these
 keys and leaves them in the file when it saves.
-
-## Presets and installation
-
-In Settings → Language Servers, choose Add language server and use **Start from**
-to select a preset or **Custom**. Presets fill the editable executable, arguments,
-languages, and root markers. The bundled choices are the six initial presets
-(rust-analyzer, TypeScript Language Server, ty, gopls, PHPantom, and Sema) plus
-clangd, HTML, CSS/SCSS, JSON, YAML, Marksman, Lua and Bash. Settings → Formatting
-has the same workflow, offering Ruff, Prettier, rustfmt, gofmt, clang-format and
-shfmt.
-
-The Installation section shows prerequisites, copyable commands where available,
-and links to upstream instructions. Run the copied command in your terminal, then
-choose **Check executable again**. Token does not execute installation commands.
-The application's PATH may differ from your terminal's; you can also choose an
-absolute executable path.
-
-Saved entries retain an optional `preset_id` so installation guidance remains
-available after renaming or editing them. This is only a reference for guidance:
-saved commands and arguments remain authoritative. An unknown or retired preset
-ID does not prevent the configuration from working. Existing saved entries are
-not assigned a preset reference automatically.

@@ -331,10 +331,7 @@ pub(super) fn update_lsp(model: &mut AppModel, msg: LspMsg) -> Option<Cmd> {
             Some(
                 if matches!(
                     model.ui.active_modal,
-                    Some(
-                        crate::model::ModalState::Settings(_)
-                            | crate::model::ModalState::LspServers(_)
-                    )
+                    Some(crate::model::ModalState::LspServers(_))
                 ) {
                     Cmd::Redraw
                 } else {

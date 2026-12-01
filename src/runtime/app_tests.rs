@@ -6,6 +6,7 @@
 use super::*;
 use crate::automation::OpenPath;
 use token::cli::{StartupConfig, StartupMode};
+use token::keymap::Keymap;
 use token::messages::DocumentMsg;
 use token::outline::{OutlineData, OutlineKind, OutlineNode, OutlineRange};
 
@@ -3895,8 +3896,7 @@ fn resync_uses_the_stored_server_and_root_not_a_re_resolved_one() {
     configure_fake_rust_analyzer(&mut app, dir.path(), &transcript_path);
 
     let server_id = LspServerId::from("rust-analyzer");
-    let def = lsp::server_def_by_id(&server_id.0).unwrap();
-    let resolved = lsp::resolve_server(def.id, &app.model.config.lsp).unwrap();
+    let resolved = lsp::resolve_server(&server_id.0, &app.model.config.lsp).unwrap();
     app.spawn_lsp_server_at(&resolved, &resolving_root);
 
     let doc_id = token::model::editor_area::DocumentId(1);

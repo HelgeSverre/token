@@ -116,39 +116,6 @@ fn modal_caret_rect(
     // Header inputs get the exact painted text box (no further inset);
     // field inputs keep the modal field padding.
     let (content, options): (&dyn super::TextFieldContent, TextFieldOptions) = match modal {
-        ModalState::Settings(state) => {
-            if let Some(form) = &state.form {
-                let field = form.focused?;
-                if form.saving {
-                    return None;
-                }
-                return super::modal::with_modal_overlay_layout(
-                    model,
-                    width,
-                    height,
-                    scale_factor,
-                    |spec, layout| {
-                        let opts = super::overlay_surface::settings_field_options(
-                            spec,
-                            layout,
-                            state.selected_index,
-                        )?;
-                        let caret =
-                            super::TextFieldRenderer::caret_rect(&form.fields[field].input, &opts)?;
-                        let viewport = layout.settings_viewport?.rect();
-                        viewport
-                            .contains(caret.x as f32, caret.y as f32)
-                            .then_some(caret)
-                    },
-                )
-                .flatten();
-            }
-            let rect = header(model)?;
-            (
-                &state.editable,
-                TextFieldOptions::for_text_box(&state.editable, &rect, line_height, char_width),
-            )
-        }
         ModalState::CommandPalette(state) => {
             let rect = header(model)?;
             (
@@ -267,13 +234,12 @@ mod tests {
         // painted caret sits at pad + glyph + pad/2 from the header edge.
         // The IME rect must land there too — not pad + input_pad (the old
         // double inset), and not before the glyph.
-        use crate::model::ui::CommandPaletteState;
         use crate::view::overlay_surface::header_pad_x;
 
         let mut model = AppModel::new(800, 600, 1.0);
         model
             .ui
-            .open_modal(ModalState::CommandPalette(CommandPaletteState::default()));
+            .open_modal(ModalState::CommandPalette(Box::default()));
         let char_width = 8.0;
         let rect = active_text_input_rect(&model, char_width, 20).expect("modal caret");
         let header =

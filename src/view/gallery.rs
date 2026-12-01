@@ -1,17 +1,14 @@
 //! Native component specimens, using the same painters as application controls.
 use super::button::{render_button, ButtonState, ButtonStyle};
-use super::controls::{
-    choice_group_rects, render_checkbox, render_disclosure, render_field_surface, render_select,
-};
+use super::controls::{render_field_surface, render_select};
 use super::frame::RoundedRectMaskCache;
 use super::geometry::WidgetRect;
 use super::overlay_surface::{
-    self, Accessory, Anchor, Body, ChoicePresentation, Field, FlatIndex, Header, OverlaySpec, Row,
-    RowIcon, Section, WidthRule,
+    self, Accessory, Anchor, Body, FlatIndex, Header, OverlaySpec, Row, RowIcon, Section, WidthRule,
 };
 use super::scrollbar::{render_scrollbar, ScrollbarColors, ScrollbarGeometry, ScrollbarState};
 use super::{FontRole, Frame, GlyphCache, TextFieldOptions, TextFieldRenderer, TextPainter};
-use crate::editable::{EditConstraints, EditableState, Position, StringBuffer};
+use crate::editable::{EditConstraints, EditableState, StringBuffer};
 use crate::model::gallery::{GalleryFocus, GalleryState, Preview, Specimen, CATEGORIES};
 use crate::model::Rect;
 use crate::theme::Theme;
@@ -80,13 +77,7 @@ const STACKED_ROW_EXTRA: f32 = 144.0;
 const DIVIDER_BOTTOM_INSET: f32 = 16.0;
 
 fn preview_pad_x(preview: Preview) -> f32 {
-    if matches!(
-        preview,
-        Preview::SettingsForm
-            | Preview::SettingsRecords(_)
-            | Preview::SearchCollection(_)
-            | Preview::Editor(_)
-    ) {
+    if matches!(preview, Preview::SearchCollection(_) | Preview::Editor(_)) {
         48.0
     } else {
         PREVIEW_PAD
@@ -94,13 +85,7 @@ fn preview_pad_x(preview: Preview) -> f32 {
 }
 
 fn metadata_above(preview: Preview) -> bool {
-    matches!(
-        preview,
-        Preview::SettingsForm
-            | Preview::SettingsRecords(_)
-            | Preview::SearchCollection(_)
-            | Preview::Editor(_)
-    )
+    matches!(preview, Preview::SearchCollection(_) | Preview::Editor(_))
 }
 
 fn row_extra(preview: Preview) -> f32 {
@@ -131,22 +116,15 @@ pub(super) fn specimen_size(preview: Preview, compact: bool) -> (f32, f32) {
         | Preview::Panel
         | Preview::Secondary
         | Preview::Recessed => (field_width, 34.0),
-        Preview::FieldMultiline => (if compact { 220.0 } else { 320.0 }, 100.0),
-        Preview::Checkbox(_) => (field_width, 14.0),
         Preview::Select { .. } => (field_width, 29.0),
         Preview::SelectOptions => (field_width, 171.0),
-        Preview::ChoiceGroup => (field_width, if compact { 74.0 } else { 48.0 }),
         Preview::InteractiveSelection => (popup_width, 70.0),
         Preview::PaneChrome(
             crate::model::gallery::PaneChromePreview::Overflow
             | crate::model::gallery::PaneChromePreview::NarrowFooter,
         ) => (130.0, 140.0),
         Preview::PaneChrome(_) => (popup_width, 140.0),
-        Preview::Disclosure { .. } => (field_width, 22.0),
         Preview::SearchField => (popup_width, 184.0),
-        Preview::FormValidation => (popup_width, 96.0),
-        Preview::SettingsForm => (if compact { 400.0 } else { 580.0 }, 600.0),
-        Preview::SettingsRecords(_) => (if compact { 500.0 } else { 580.0 }, 600.0),
         Preview::SearchCollection(crate::model::gallery::SearchCollectionPreview::Grouped) => {
             (if compact { 500.0 } else { 580.0 }, 420.0)
         }
@@ -606,21 +584,12 @@ fn paint_field(
     let inset = (painter.char_width() * 0.8) as usize;
     inner.x += inset;
     inner.w = inner.w.saturating_sub(2 * inset);
-    let mut opts = if content.constraints.allow_multiline {
-        TextFieldOptions::for_text_area(
-            content,
-            Rect::new(
-                inner.x as f32,
-                inner.y as f32,
-                inner.w as f32,
-                inner.h as f32,
-            ),
-            painter.line_height(),
-            painter.char_width(),
-        )
-    } else {
-        TextFieldOptions::for_text_box(content, &inner, painter.line_height(), painter.char_width())
-    };
+    let mut opts = TextFieldOptions::for_text_box(
+        content,
+        &inner,
+        painter.line_height(),
+        painter.char_width(),
+    );
     opts.text_color = theme.overlay.text_primary.to_argb_u32();
     opts.selection_color = theme.editor.selection_background.to_argb_u32();
     opts.cursor_color = theme.editor.cursor_color.to_argb_u32();
@@ -707,47 +676,7 @@ fn paint_search_collection(
             ));
         }
     }
-    model.ui.active_modal = Some(ModalState::CommandPalette(state));
-    super::modal::render_modals(frame, painter, &model, size.0, size.1, masks);
-}
-
-fn paint_settings_records(
-    frame: &mut Frame,
-    painter: &mut TextPainter,
-    masks: &mut RoundedRectMaskCache,
-    theme: &Theme,
-    size: (usize, usize),
-    scale: f64,
-    preview: crate::model::gallery::SettingsRecordsPreview,
-) {
-    use crate::model::gallery::SettingsRecordsPreview;
-    use crate::model::ModalState;
-
-    let mut model = gallery_modal_model(theme, painter, size, scale);
-    if !matches!(preview, SettingsRecordsPreview::Selected) {
-        model.config.lsp.servers.clear();
-    }
-    let selected = match preview {
-        SettingsRecordsPreview::Selected => Some("rust-analyzer"),
-        SettingsRecordsPreview::Empty | SettingsRecordsPreview::TemplatesOpen => None,
-    };
-    let mut state = crate::settings::SettingsState::new(&model.config);
-    state.category = crate::settings::CategoryId::LanguageServers;
-    state.form = Some(crate::settings::forms::SettingsForm::language_server(
-        selected,
-        &model.config,
-    ));
-    state.refresh_entries(&model.config);
-    if matches!(preview, SettingsRecordsPreview::TemplatesOpen) {
-        let index = state.rows.iter().position(|&index| {
-            matches!(
-                state.entries[index].kind,
-                crate::settings::RowKind::FormPreset
-            )
-        });
-        state.form.as_mut().unwrap().open_select = index;
-    }
-    model.ui.active_modal = Some(ModalState::Settings(state));
+    model.ui.active_modal = Some(ModalState::CommandPalette(Box::new(state)));
     super::modal::render_modals(frame, painter, &model, size.0, size.1, masks);
 }
 
@@ -884,9 +813,6 @@ fn paint_specimen(
         }
         Preview::SearchCollection(preview) => {
             paint_search_collection(frame, painter, masks, theme, size, scale, preview)
-        }
-        Preview::SettingsRecords(preview) => {
-            paint_settings_records(frame, painter, masks, theme, size, scale, preview)
         }
         Preview::Chrome(kind) => {
             super::gallery_chrome::render(frame, painter, theme, rect, scale, kind)
@@ -1102,14 +1028,6 @@ fn paint_specimen(
                 !matches!(spec.preview, Preview::FieldUnfocused),
             );
         }
-        Preview::FieldMultiline => {
-            let mut content = EditableState::new(
-                StringBuffer::from_text("{\n  \"check\": true,\n  \"command\": \"clippy\"\n}"),
-                EditConstraints::editor(),
-            );
-            content.set_cursor_position(Position::new(0, 0), false);
-            paint_field(frame, painter, theme, rect, &content, true);
-        }
         Preview::SearchField => {
             let rows = [
                 ("serde_json::Value", "crate"),
@@ -1150,156 +1068,6 @@ fn paint_specimen(
                 hover_row: None,
             };
             render_overlay(frame, painter, masks, theme, &overlay, size, scale);
-        }
-        Preview::FormValidation => {
-            let fields = [Field {
-                label: "Workspace folder",
-                trailing: Some("Path must be absolute"),
-                trailing_is_error: true,
-            }];
-            let overlay = OverlaySpec {
-                tabs: None,
-                anchor: menu_anchor(rect, scale),
-                header: None,
-                body: Body::Fields {
-                    fields: &fields,
-                    focused: 0,
-                },
-                footer: None,
-                hover_row: None,
-            };
-            render_overlay(frame, painter, masks, theme, &overlay, size, scale);
-            if let Some(field) = overlay_surface::layout_measured(
-                &overlay,
-                size.0,
-                size.1,
-                scale,
-                &mut crate::layout::PainterMeasure::new(painter),
-            )
-            .fields
-            .first()
-            {
-                let content = EditableState::new(
-                    StringBuffer::from_text("relative/path"),
-                    EditConstraints::single_line(),
-                );
-                paint_field(
-                    frame,
-                    painter,
-                    theme,
-                    Rect::new(
-                        field.input.x as f32,
-                        field.input.y as f32,
-                        field.input.w as f32,
-                        field.input.h as f32,
-                    ),
-                    &content,
-                    true,
-                );
-            }
-        }
-        Preview::SettingsForm => {
-            let rows = [
-                Row {
-                    icon: RowIcon::None,
-                    label: "Bracket matching",
-                    match_indices: &[],
-                    detail: Some("Highlight the paired bracket"),
-                    accessory: Accessory::Choices {
-                        labels: &["Disabled", "Enabled"],
-                        active: Some(1),
-                        presentation: ChoicePresentation::Checkbox,
-                    },
-                },
-                Row {
-                    icon: RowIcon::None,
-                    label: "Auto-save",
-                    match_indices: &[],
-                    detail: Some("When modified files are saved"),
-                    accessory: Accessory::Choices {
-                        labels: &["Off", "Focus", "Idle", "Both"],
-                        active: Some(1),
-                        presentation: ChoicePresentation::Select,
-                    },
-                },
-                Row {
-                    icon: RowIcon::None,
-                    label: "Advanced settings",
-                    match_indices: &[],
-                    detail: None,
-                    accessory: Accessory::Choices {
-                        labels: &["Reveal"],
-                        active: None,
-                        presentation: ChoicePresentation::Disclosure,
-                    },
-                },
-                Row {
-                    icon: RowIcon::None,
-                    label: "Cursor blink",
-                    match_indices: &[],
-                    detail: Some("Caret animation speed"),
-                    accessory: Accessory::Choices {
-                        labels: &["Off", "Slow", "Fast"],
-                        active: Some(2),
-                        presentation: ChoicePresentation::Buttons,
-                    },
-                },
-                Row {
-                    icon: RowIcon::None,
-                    label: "Indent guides",
-                    match_indices: &[],
-                    detail: Some("Show vertical indentation lines"),
-                    accessory: Accessory::Choices {
-                        labels: &["Hidden", "Visible"],
-                        active: Some(1),
-                        presentation: ChoicePresentation::Checkbox,
-                    },
-                },
-            ];
-            let sections = [Section {
-                title: Some("Editor"),
-                rows: &rows,
-            }];
-            let overlay = OverlaySpec {
-                tabs: None,
-                anchor: Anchor::Settings {
-                    width: WidthRule {
-                        pct: 0.0,
-                        min: rect.width / scale as f32,
-                        max: rect.width / scale as f32,
-                    },
-                    subpage: true,
-                    hovered_choice: None,
-                    actions_row: None,
-                    changed: &[],
-                    collection: None,
-                },
-                header: None,
-                body: Body::List {
-                    sections: &sections,
-                    selected: FlatIndex(1),
-                    scroll: 0,
-                    max_visible: rows.len(),
-                },
-                footer: None,
-                hover_row: None,
-            };
-            render_overlay(frame, painter, masks, theme, &overlay, size, scale);
-        }
-        Preview::Checkbox(checked) => {
-            let mut r = widget(rect);
-            r.w = (14.0 * scale) as usize;
-            r.h = r.w;
-            render_checkbox(frame, painter, theme, r, checked, scale);
-            painter.draw_sized(
-                frame,
-                r.x + (26.0 * scale) as usize,
-                r.y,
-                "Indent guides",
-                (12.0 * scale) as f32,
-                0.0,
-                theme.overlay.text_primary.to_argb_u32(),
-            );
         }
         Preview::Select { open } => {
             render_select(
@@ -1343,40 +1111,6 @@ fn paint_specimen(
             };
             select.render_anchor(frame, painter, theme);
             select.render_popup(frame, painter, masks, theme, size);
-        }
-        Preview::ChoiceGroup => {
-            let labels = ["Automatic", "On", "Off"];
-            for (index, choice) in choice_group_rects(widget(rect), &labels, scale)
-                .into_iter()
-                .enumerate()
-            {
-                render_button(
-                    frame,
-                    painter,
-                    theme,
-                    Rect::new(
-                        choice.x as f32,
-                        choice.y as f32,
-                        choice.w as f32,
-                        choice.h as f32,
-                    ),
-                    labels[index],
-                    ButtonStyle {
-                        state: if index == 0 {
-                            ButtonState::Selected
-                        } else {
-                            ButtonState::Normal
-                        },
-                        text_size: Some((11.0 * scale) as f32),
-                        ..Default::default()
-                    },
-                );
-            }
-        }
-        Preview::Disclosure { expanded } => {
-            let mut label = widget(rect);
-            label.y += (8.0 * scale) as usize;
-            render_disclosure(frame, painter, theme, label, expanded, scale);
         }
         Preview::MenuRows { hover } => {
             let keycaps = overlay_surface::binding_chips("⌘K ⌘C");
@@ -1463,7 +1197,7 @@ fn paint_specimen(
     }
 }
 
-fn menu_anchor(rect: Rect, scale: f64) -> Anchor<'static> {
+fn menu_anchor(rect: Rect, scale: f64) -> Anchor {
     Anchor::Menu {
         x: rect.x.max(0.0) as usize,
         y: rect.y.max(0.0) as usize,
@@ -1505,7 +1239,6 @@ mod tests {
                     s.preview,
                     Preview::Chrome(_)
                         | Preview::Editor(_)
-                        | Preview::SettingsRecords(_)
                         | Preview::SearchCollection(_)
                         | Preview::OverlayTabs
                         | Preview::Scrollbar { .. }
@@ -1625,15 +1358,6 @@ mod tests {
                             | Preview::FieldUnfocused
                             | Preview::FieldSelection => {
                                 assert_eq!(row.content.height, 34.0 * scale as f32)
-                            }
-                            Preview::ChoiceGroup => {
-                                let choices = choice_group_rects(
-                                    widget(row.content),
-                                    &["Automatic", "On", "Off"],
-                                    scale,
-                                );
-                                assert!(choices.iter().all(|choice| (choice.y + choice.h) as f32
-                                    <= row.content.y + row.content.height));
                             }
                             _ => {}
                         }

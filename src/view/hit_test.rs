@@ -105,11 +105,6 @@ pub enum HitTarget {
         panel: crate::panel::PanelId,
         edge: crate::model::ui::FloatingResizeEdge,
     },
-    SettingsRecordsScrollbar {
-        geometry: super::scrollbar::ScrollbarGeometry,
-    },
-    SettingsAction(crate::messages::SettingsCollectionAction),
-    ModalClose,
     FindBar {
         control: Option<super::find_bar::Control>,
     },
@@ -128,14 +123,6 @@ pub enum HitTarget {
     /// selection and activates in one step (overlay-surface.md Pointer).
     ModalRow {
         flat_index: usize,
-    },
-    ModalChoice {
-        flat_index: usize,
-        choice: usize,
-    },
-    ModalField {
-        row: usize,
-        position: crate::editable::Position,
     },
 
     /// A tab in the Search Everywhere tab bar — click switches tabs
@@ -309,37 +296,6 @@ pub enum HitTarget {
     },
 }
 
-/// Record-list wheel routing uses the same measured viewport as paint and clicks.
-pub fn settings_records_at(model: &AppModel, point: Point) -> Option<crate::layout::RowListView> {
-    super::modal::with_modal_overlay_layout(
-        model,
-        model.window_size.0 as usize,
-        model.window_size.1 as usize,
-        model.metrics.scale_factor,
-        |_, layout| layout.settings_records_viewport,
-    )
-    .flatten()
-    .filter(|viewport| viewport.rect().contains(point.x as f32, point.y as f32))
-}
-
-/// Open form dropdown under the pointer: (visible rows, option count), from
-/// the same measured popup that paint and clicks use.
-pub fn settings_select_popup_at(model: &AppModel, point: Point) -> Option<(usize, usize)> {
-    super::modal::with_modal_overlay_layout(
-        model,
-        model.window_size.0 as usize,
-        model.window_size.1 as usize,
-        model.metrics.scale_factor,
-        super::overlay_surface::settings_select_popup_extent,
-    )
-    .flatten()
-    .filter(|(panel, _, _)| {
-        let (x, y) = (point.x as usize, point.y as usize);
-        x >= panel.x && x < panel.x + panel.w && y >= panel.y && y < panel.y + panel.h
-    })
-    .map(|(_, visible, count)| (visible, count))
-}
-
 impl HitTarget {
     /// Get the appropriate mouse cursor icon for this hit target
     pub fn cursor_icon(&self) -> winit::window::CursorIcon {
@@ -347,14 +303,11 @@ impl HitTarget {
         use winit::window::CursorIcon;
 
         match self {
-            HitTarget::ModalClose => CursorIcon::Pointer,
             HitTarget::FindBar {
                 control: Some(super::find_bar::Control::Field(_)),
             } => CursorIcon::Text,
             HitTarget::FindBar { control: Some(_) } => CursorIcon::Pointer,
-            HitTarget::EditorContent { .. }
-            | HitTarget::CsvCell { .. }
-            | HitTarget::ModalField { .. } => CursorIcon::Text,
+            HitTarget::EditorContent { .. } | HitTarget::CsvCell { .. } => CursorIcon::Text,
             HitTarget::DockContent {
                 active_panel_id: crate::panel::PanelId::Terminal,
                 ..
@@ -390,14 +343,9 @@ impl HitTarget {
 
         match self {
             HitTarget::FindBar { control } => HoverRegion::FindBar(*control),
-            HitTarget::ModalField { .. } => HoverRegion::Modal,
-            HitTarget::ModalClose
-            | HitTarget::SettingsRecordsScrollbar { .. }
-            | HitTarget::SettingsAction(_)
-            | HitTarget::Modal { .. }
+            HitTarget::Modal { .. }
             | HitTarget::ModalScrollbar { .. }
             | HitTarget::ModalRow { .. }
-            | HitTarget::ModalChoice { .. }
             | HitTarget::ModalTab { .. } => HoverRegion::Modal,
             HitTarget::CursorOverlay { .. } => HoverRegion::CursorOverlay,
             HitTarget::StatusBar => HoverRegion::StatusBar,
@@ -517,34 +465,17 @@ pub fn hit_test_modal(model: &AppModel, pt: Point) -> Option<HitTarget> {
     // test the point against it.
     super::modal::with_modal_overlay_layout(model, ww, wh, sf, |spec, layout| {
         match super::overlay_surface::hit_test(spec, layout, x, y) {
-            super::overlay_surface::OverlayHit::SettingsRecordsScrollbar => layout
-                .settings_records_scrollbar
-                .map_or(HitTarget::Modal { inside: true }, |geometry| {
-                    HitTarget::SettingsRecordsScrollbar { geometry }
-                }),
-            super::overlay_surface::OverlayHit::SettingsAction(action) => {
-                HitTarget::SettingsAction(action)
-            }
-            super::overlay_surface::OverlayHit::Input { row, position } => HitTarget::ModalField {
-                row: row.0,
-                position,
-            },
             super::overlay_surface::OverlayHit::Scrollbar => layout
                 .scrollbar
                 .map_or(HitTarget::Modal { inside: true }, |geometry| {
                     HitTarget::ModalScrollbar { geometry }
                 }),
             super::overlay_surface::OverlayHit::Outside => HitTarget::Modal { inside: false },
-            super::overlay_surface::OverlayHit::Close => HitTarget::ModalClose,
             super::overlay_surface::OverlayHit::Row(flat_index) => HitTarget::ModalRow {
                 flat_index: flat_index.0,
             },
             super::overlay_surface::OverlayHit::Inside => HitTarget::Modal { inside: true },
             super::overlay_surface::OverlayHit::Tab(index) => HitTarget::ModalTab { index },
-            super::overlay_surface::OverlayHit::Choice { row, choice } => HitTarget::ModalChoice {
-                flat_index: row.0,
-                choice,
-            },
         }
     })
 }
@@ -572,18 +503,13 @@ pub fn hit_test_cursor_overlay(
         // are the rects that were painted.
         let layout = super::overlay_surface::layout_measured(spec, ww, wh, sf, measure);
         match super::overlay_surface::hit_test(spec, &layout, x, y) {
-            super::overlay_surface::OverlayHit::Outside
-            | super::overlay_surface::OverlayHit::Close => None,
+            super::overlay_surface::OverlayHit::Outside => None,
             super::overlay_surface::OverlayHit::Row(flat_index) => Some(HitTarget::CursorOverlay {
                 flat_index: Some(flat_index.0),
             }),
             super::overlay_surface::OverlayHit::Inside
-            | super::overlay_surface::OverlayHit::Input { .. }
-            | super::overlay_surface::OverlayHit::SettingsRecordsScrollbar
-            | super::overlay_surface::OverlayHit::SettingsAction(_)
             | super::overlay_surface::OverlayHit::Tab(_)
-            | super::overlay_surface::OverlayHit::Scrollbar
-            | super::overlay_surface::OverlayHit::Choice { .. } => {
+            | super::overlay_surface::OverlayHit::Scrollbar => {
                 Some(HitTarget::CursorOverlay { flat_index: None })
             }
         }

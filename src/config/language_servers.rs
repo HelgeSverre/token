@@ -27,9 +27,6 @@ impl Default for LspConfig {
 /// Missing arguments/root markers mean empty lists, not implicit preset values.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 pub struct LspServerConfig {
-    /// Optional source for installation guidance; never used to inherit settings.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub preset_id: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub languages: Option<Vec<LanguageId>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]

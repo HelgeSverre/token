@@ -33,12 +33,30 @@ preserved on the `snapshot/before-ai-removal` branch.
   that still contain them load normally; the keys are ignored and left in place
   when Token saves. Bindings in `keymap.yaml` that name a removed command or
   condition are skipped, and the rest of the file keeps working.
+- Remove the Settings page, including the Language servers, Formatting and
+  Keymap pages, the shortcut recorder, server and formatter presets with
+  installation guidance, and the Settings screenshots. Configuration is done by
+  editing `config.yaml` and `keymap.yaml`. `Cmd+,` and **Open Settings** now open
+  `config.yaml` in an editor tab. Records that contain `preset_id` still load;
+  the key is ignored. New configurations are still seeded with the six default
+  language servers and the Ruff formatter for Python.
 
 Language servers remain for diagnostics and the Problems panel, Go to
 Definition with jump history, Show Usages and Find Usages, Rename Symbol, and
 document or selection formatting. External command formatters, the Language
-servers and Formatting settings pages, and the automation and MCP interface for
-external tools are unchanged.
+Servers picker and the automation and MCP interface for external tools are
+unchanged.
+
+### Changed
+
+- Saving `config.yaml` or `keymap.yaml` inside Token applies it immediately.
+  **Reload Configuration** now reloads the keymap as well as the configuration
+  and theme.
+- A configuration or keymap file that cannot be read or parsed is no longer
+  replaced by defaults on reload. Token keeps the values it was using and the
+  status bar shows `config.yaml not applied: <error>` or
+  `keymap.yaml not applied: <error>`. At startup an invalid file falls back to
+  defaults for that run and the status bar reports the error.
 
 ### Interface
 

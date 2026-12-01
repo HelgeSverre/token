@@ -391,7 +391,7 @@ ui:
 
 ### Step 3: Select Theme
 
-In-app: open the Theme Picker from the Command Palette (Cmd+Shift+A, "Switch Theme...") or Settings > Appearance > Theme
+In-app: open the Theme Picker from the Command Palette (Cmd+Shift+A, "Switch Theme...")
 
 Or edit config directly:
 
@@ -450,13 +450,13 @@ Use a contrast checker tool for accessibility.
 3. Select "Switch Theme..."
 4. Choose from list
 
-### Via Settings
+### Via `config.yaml`
 
-Settings > Appearance > Theme
+Set `theme: "<theme id>"` and save the file.
 
 ### Via Keyboard
 
-No keyboard shortcut. The theme picker is only reachable from the Command Palette or Settings; it is not a bindable `keymap.yaml` command (see [config-keymap.md](config-keymap.md) for the commands that are).
+No keyboard shortcut. The theme picker is only reachable from the Command Palette; it is not a bindable `keymap.yaml` command (see [config-keymap.md](config-keymap.md) for the commands that are).
 
 ---
 

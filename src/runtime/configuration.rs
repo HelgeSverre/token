@@ -11,45 +11,56 @@ use std::path::{Path, PathBuf};
 use anyhow::{Context, Result};
 use token::commands::ConfigResource;
 
-/// Explain the same executable lookup used when spawning a configured server.
-/// This is read-only and never executes the selected program.
-pub(super) fn executable_status(command: &str) -> String {
-    let resolved = token::lsp::client::resolve_command(command);
-    let candidates: Vec<PathBuf> = if resolved.components().count() > 1 || resolved.is_absolute() {
-        vec![resolved]
-    } else {
-        std::env::var_os("PATH")
-            .map(|path| {
-                std::env::split_paths(&path)
-                    .map(|dir| dir.join(&resolved))
-                    .collect()
-            })
-            .unwrap_or_default()
-    };
-    for path in candidates {
-        let Ok(metadata) = fs::metadata(&path) else {
-            continue;
-        };
-        if !metadata.is_file() {
-            continue;
-        }
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            if metadata.permissions().mode() & 0o111 == 0 {
-                continue;
-            }
-        }
-        return format!("Found: {}", path.display());
-    }
-    "Not found or not executable · install the tool or choose an absolute path".into()
+/// Whether `path` is the user's `config.yaml` or `keymap.yaml`. Saving
+/// either inside the editor reloads the configuration.
+pub(super) fn is_user_configuration(path: &Path) -> bool {
+    is_one_of(
+        path,
+        [
+            token::config_paths::config_file(),
+            token::config_paths::keymap_file(),
+        ]
+        .into_iter()
+        .flatten(),
+    )
+}
+
+fn is_one_of(path: &Path, files: impl IntoIterator<Item = std::path::PathBuf>) -> bool {
+    files.into_iter().any(|file| same_file(&file, path))
+}
+
+fn same_file(a: &Path, b: &Path) -> bool {
+    a == b
+        || matches!(
+            (fs::canonicalize(a), fs::canonicalize(b)),
+            (Ok(a), Ok(b)) if a == b
+        )
 }
 
 /// Startup configuration and histories are effects, not model constructors.
 /// Called on the application preparation thread before any user input exists.
 pub(super) fn load_startup(model: &mut token::AppModel) {
     token::config_paths::ensure_all_config_dirs();
-    model.config = token::config::EditorConfig::load();
+    // An invalid file falls back to defaults for this run; say so once the
+    // window is up instead of failing silently.
+    let mut problems = Vec::new();
+    model.config = token::config::EditorConfig::reload().unwrap_or_else(|error| {
+        tracing::warn!("Failed to load config: {error}");
+        problems.push(format!("config.yaml invalid, using defaults: {error}"));
+        Default::default()
+    });
+    let bindings = token::keymap::load_user_keymap().unwrap_or_else(|error| {
+        tracing::warn!("Failed to load user keymap: {error}");
+        problems.push(format!("keymap.yaml invalid, using defaults: {error}"));
+        token::keymap::default_bindings()
+    });
+    model.ui.keymap = token::keymap::Keymap::with_bindings(bindings);
+    if !problems.is_empty() {
+        model.ui.set_status_for(
+            token::model::status_bar::truncate_status_message(&problems.join(" · ")),
+            std::time::Duration::from_secs(15),
+        );
+    }
     model.theme = token::theme::load_theme(&model.config.theme).unwrap_or_else(|error| {
         tracing::warn!(
             "Failed to load theme '{}': {error}, using default",
@@ -258,5 +269,29 @@ mod tests {
             prepare_resource(ConfigResource::Log, Some(&config)).unwrap(),
             logs.join("token.log.2026-09-06")
         );
+    }
+
+    #[test]
+    fn a_saved_path_is_matched_against_the_configuration_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let config = dir.path().join("config.yaml");
+        let keymap = dir.path().join("keymap.yaml");
+        let other = dir.path().join("notes.yaml");
+        for file in [&config, &keymap, &other] {
+            fs::write(file, "").unwrap();
+        }
+        let files = || [config.clone(), keymap.clone()];
+
+        assert!(is_one_of(&config, files()));
+        assert!(is_one_of(&keymap, files()));
+        assert!(!is_one_of(&other, files()));
+        // The editor may hold the same file under another spelling.
+        fs::create_dir(dir.path().join("sub")).unwrap();
+        let indirect = dir.path().join("sub").join("..").join("config.yaml");
+        assert!(is_one_of(&indirect, files()));
+        // A file that does not exist yet still matches by exact path.
+        let missing = dir.path().join("absent").join("keymap.yaml");
+        assert!(is_one_of(&missing, [missing.clone()]));
+        assert!(!is_one_of(&missing, files()));
     }
 }

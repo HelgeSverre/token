@@ -16,7 +16,6 @@ mod file_watch;
 mod find_worker;
 mod formatting;
 pub mod input;
-mod keymap_settings;
 mod latest_worker;
 mod lsp_slot;
 #[cfg(target_os = "macos")]

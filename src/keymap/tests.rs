@@ -23,8 +23,8 @@ fn test_embedded_yaml_parses() {
 }
 
 #[test]
-fn test_load_default_keymap() {
-    let bindings = load_default_keymap();
+fn test_default_bindings() {
+    let bindings = default_bindings();
     assert!(!bindings.is_empty(), "Default keymap should not be empty");
 }
 
@@ -170,7 +170,7 @@ fn test_numpad_bindings() {
 
 #[test]
 fn test_context_aware_tab_with_selection() {
-    let keymap = Keymap::with_bindings(load_default_keymap());
+    let keymap = Keymap::with_bindings(default_bindings());
     let tab = Keystroke::key(KeyCode::Tab);
 
     // With selection → IndentLines
@@ -218,7 +218,7 @@ fn test_move_lines_default_bindings() {
 
 #[test]
 fn test_context_aware_tab_without_selection() {
-    let keymap = Keymap::with_bindings(load_default_keymap());
+    let keymap = Keymap::with_bindings(default_bindings());
     let tab = Keystroke::key(KeyCode::Tab);
 
     // Without selection → InsertTab
@@ -237,7 +237,7 @@ fn test_context_aware_tab_without_selection() {
 
 #[test]
 fn test_context_aware_escape_multi_cursor() {
-    let keymap = Keymap::with_bindings(load_default_keymap());
+    let keymap = Keymap::with_bindings(default_bindings());
     let escape = Keystroke::key(KeyCode::Escape);
 
     // With multiple cursors → CollapseToSingleCursor
@@ -256,7 +256,7 @@ fn test_context_aware_escape_multi_cursor() {
 
 #[test]
 fn test_context_aware_escape_selection() {
-    let keymap = Keymap::with_bindings(load_default_keymap());
+    let keymap = Keymap::with_bindings(default_bindings());
     let escape = Keystroke::key(KeyCode::Escape);
 
     // Single cursor with selection → ClearSelection
@@ -275,7 +275,7 @@ fn test_context_aware_escape_selection() {
 
 #[test]
 fn test_context_aware_escape_fallback() {
-    let keymap = Keymap::with_bindings(load_default_keymap());
+    let keymap = Keymap::with_bindings(default_bindings());
     let escape = Keystroke::key(KeyCode::Escape);
 
     // No selection, single cursor → EscapeSmartClear (fallback)
@@ -318,9 +318,9 @@ bindings:
 #[test]
 fn test_dock_keybindings_exist() {
     use super::*;
-    use crate::keymap::defaults::load_default_keymap;
+    use crate::keymap::defaults::default_bindings;
 
-    let bindings = load_default_keymap();
+    let bindings = default_bindings();
     let keymap = Keymap::with_bindings(bindings.clone());
 
     // Find bindings for dock commands

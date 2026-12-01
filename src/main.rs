@@ -742,7 +742,7 @@ mod tests {
     // Verify that when a modal is active, key presses don't affect the editor
     // ========================================================================
 
-    use token::model::{CommandPaletteState, ModalState};
+    use token::model::ModalState;
 
     /// Helper to create a model with command palette open and no selection
     fn test_model_with_modal(text: &str) -> AppModel {
@@ -801,7 +801,7 @@ mod tests {
         // Open command palette
         model
             .ui
-            .open_modal(ModalState::CommandPalette(CommandPaletteState::default()));
+            .open_modal(ModalState::CommandPalette(Box::default()));
         assert!(model.ui.has_modal(), "Modal should be open");
         model
     }
@@ -1106,7 +1106,7 @@ mod tests {
         // Open modal
         model
             .ui
-            .open_modal(ModalState::CommandPalette(CommandPaletteState::default()));
+            .open_modal(ModalState::CommandPalette(Box::default()));
         assert!(model.ui.has_modal());
 
         // Editor has a selection

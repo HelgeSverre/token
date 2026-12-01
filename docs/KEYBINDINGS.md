@@ -12,7 +12,7 @@ Token uses a YAML-based keymapping system with platform-aware modifiers.
 
 - **Default bindings**: Embedded at compile time from `keymap.yaml`
 - **User overrides**: `~/.config/token-editor/keymap.yaml` (Token creates a default file if none exists; it never replaces an existing one)
-- **In-app**: Settings → Keymap lists the merged bindings and lets you edit them. Manual edits to the file take effect after reopening Settings → Keymap or restarting.
+- **In-app**: **Open Keymap** opens the user file in an editor tab. Saving it inside Token applies it; after an external edit run **Reload Configuration**. An invalid file is not applied and its error appears in the status bar.
 
 ### Modifier Keys
 
@@ -41,7 +41,7 @@ The `cmd` modifier is the recommended cross-platform modifier. It maps to Comman
 | New Tab         | Cmd+Shift+N       | `NewTab`        |
 | Close Tab       | Cmd+W             | `CloseTab`      |
 | Recent Files    | Cmd+E             | `OpenRecentFiles` |
-| Settings        | Cmd+,             | `OpenSettings`  |
+| Open `config.yaml` | Cmd+,          | `OpenSettings`  |
 
 ### Undo/Redo
 

@@ -8,9 +8,6 @@ use crate::syntax::LanguageId;
 /// A stdin/stdout formatter executable, invoked without a shell.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct FormatterConfig {
-    /// Optional source for installation guidance; never used to inherit settings.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub preset_id: Option<String>,
     #[serde(default = "super::default_true")]
     pub enabled: bool,
     pub command: String,
@@ -28,7 +25,6 @@ pub(crate) const fn default_timeout_seconds() -> u32 {
 impl Default for FormatterConfig {
     fn default() -> Self {
         Self {
-            preset_id: None,
             enabled: true,
             command: String::new(),
             args: Vec::new(),
@@ -39,7 +35,16 @@ impl Default for FormatterConfig {
 
 /// Defaults are applied only when the entire configuration field is absent.
 pub fn default_formatters() -> HashMap<LanguageId, FormatterConfig> {
-    crate::tooling::default_formatters()
+    HashMap::from([(
+        LanguageId::Python,
+        FormatterConfig {
+            command: "ruff".into(),
+            args: ["format", "--stdin-filename", "{file}", "--quiet", "-"]
+                .map(String::from)
+                .to_vec(),
+            ..Default::default()
+        },
+    )])
 }
 
 #[cfg(test)]

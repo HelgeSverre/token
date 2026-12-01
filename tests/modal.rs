@@ -5,8 +5,6 @@
 mod common;
 #[path = "modal/find_async.rs"]
 mod find_async;
-#[path = "modal/settings.rs"]
-mod settings;
 
 use common::test_model;
 
@@ -20,8 +18,8 @@ use token::theme::ThemePickerState;
 use token::update::update;
 
 // Helper to create a CommandPaletteState with initial text
-fn command_palette_with_input(text: &str, selected_index: usize) -> CommandPaletteState {
-    let mut state = CommandPaletteState::default();
+fn command_palette_with_input(text: &str, selected_index: usize) -> Box<CommandPaletteState> {
+    let mut state = Box::<CommandPaletteState>::default();
     state.set_input(text);
     state.selected_index = selected_index;
     state
@@ -106,7 +104,7 @@ fn test_modal_close_message() {
 
     model
         .ui
-        .open_modal(ModalState::CommandPalette(CommandPaletteState::default()));
+        .open_modal(ModalState::CommandPalette(Box::default()));
     assert!(model.ui.active_modal.is_some());
 
     update(&mut model, Msg::Ui(UiMsg::Modal(ModalMsg::Close)));
@@ -122,7 +120,7 @@ fn test_command_palette_insert_char() {
     let mut model = test_model("hello\n", 0, 0);
     model
         .ui
-        .open_modal(ModalState::CommandPalette(CommandPaletteState::default()));
+        .open_modal(ModalState::CommandPalette(Box::default()));
 
     update(&mut model, Msg::Ui(UiMsg::Modal(ModalMsg::InsertChar('s'))));
     update(&mut model, Msg::Ui(UiMsg::Modal(ModalMsg::InsertChar('a'))));
@@ -183,7 +181,7 @@ fn test_command_palette_select_next() {
     let mut model = test_model("hello\n", 0, 0);
     model
         .ui
-        .open_modal(ModalState::CommandPalette(CommandPaletteState::default()));
+        .open_modal(ModalState::CommandPalette(Box::default()));
 
     update(&mut model, Msg::Ui(UiMsg::Modal(ModalMsg::SelectNext)));
     update(&mut model, Msg::Ui(UiMsg::Modal(ModalMsg::SelectNext)));
@@ -221,7 +219,7 @@ fn test_command_palette_select_previous_at_zero_wraps_to_last() {
     let mut model = test_model("hello\n", 0, 0);
     model
         .ui
-        .open_modal(ModalState::CommandPalette(CommandPaletteState::default()));
+        .open_modal(ModalState::CommandPalette(Box::default()));
     let total = if let Some(ModalState::CommandPalette(state)) = &model.ui.active_modal {
         state.matches.len()
     } else {
@@ -242,7 +240,7 @@ fn test_command_palette_select_next_at_end_wraps_to_zero() {
     let mut model = test_model("hello\n", 0, 0);
     model
         .ui
-        .open_modal(ModalState::CommandPalette(CommandPaletteState::default()));
+        .open_modal(ModalState::CommandPalette(Box::default()));
     let total = if let Some(ModalState::CommandPalette(state)) = &model.ui.active_modal {
         state.matches.len()
     } else {
@@ -265,7 +263,7 @@ fn test_command_palette_page_down_then_page_up_returns_to_start() {
     let mut model = test_model("hello\n", 0, 0);
     model
         .ui
-        .open_modal(ModalState::CommandPalette(CommandPaletteState::default()));
+        .open_modal(ModalState::CommandPalette(Box::default()));
 
     update(&mut model, Msg::Ui(UiMsg::Modal(ModalMsg::PageDown)));
     let after_page_down = if let Some(ModalState::CommandPalette(state)) = &model.ui.active_modal {
@@ -581,7 +579,7 @@ fn test_set_input_command_palette() {
     let mut model = test_model("hello\n", 0, 0);
     model
         .ui
-        .open_modal(ModalState::CommandPalette(CommandPaletteState::default()));
+        .open_modal(ModalState::CommandPalette(Box::default()));
 
     update(
         &mut model,

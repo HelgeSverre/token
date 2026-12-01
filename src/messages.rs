@@ -245,8 +245,6 @@ pub enum ModalMsg {
     Confirm,
     /// Set selection to a specific row and confirm in one step (row click).
     ActivateRow(usize),
-    /// Select a preset on a settings row in the shared filtered order.
-    ChooseSetting { row: usize, choice: usize },
     /// Toggle the pinned flag on the selected row (Recent Files, Commands
     /// tab: `⌘.`).
     TogglePin,
@@ -258,8 +256,7 @@ pub enum ModalMsg {
     /// Search Everywhere: switch to tab `index` (`SearchTab::ORDER` order) —
     /// a no-op if that tab is `Unavailable` (tab click).
     ActivateTab(usize),
-    /// Move the viewport without moving selection: rows for lists, physical
-    /// pixels for the Settings form.
+    /// Move the list viewport by rows without moving selection.
     Scroll(isize),
 
     // === Find/Replace Specific ===
@@ -283,66 +280,6 @@ pub enum ModalMsg {
     ReplaceAll,
 }
 
-#[derive(Debug, Clone)]
-pub enum SettingsMsg {
-    CollectionAction(SettingsCollectionAction),
-    ScrollRecords {
-        delta: isize,
-        max: usize,
-    },
-    /// Wheel over an open form dropdown: move its window by `rows` and keep
-    /// the keyboard cursor inside the `visible` rows of `count` options.
-    ScrollSelect {
-        rows: isize,
-        visible: usize,
-        count: usize,
-    },
-    EndFieldSelection,
-    FieldPointer {
-        row: usize,
-        position: crate::editable::Position,
-        extend: bool,
-    },
-    MoveFieldCursor {
-        down: bool,
-        extend: bool,
-    },
-    UndoField {
-        redo: bool,
-    },
-    FileChosen {
-        session: std::sync::Arc<()>,
-        field: usize,
-        path: Option<std::path::PathBuf>,
-    },
-    ExecutableChecked {
-        session: std::sync::Arc<()>,
-        command: String,
-        status: String,
-    },
-    FormApplied {
-        session: std::sync::Arc<()>,
-        change: Box<crate::settings::forms::SettingsChange>,
-        result: Result<(), String>,
-    },
-    CaptureKey(crate::keymap::Keystroke),
-    CaptureRejected(String),
-    KeymapResult {
-        session: std::sync::Arc<()>,
-        saved: bool,
-        result: Result<Box<crate::keymap::preferences::KeymapSnapshot>, String>,
-    },
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum SettingsCollectionAction {
-    ToggleMaster,
-    ToggleSelect(usize),
-    CloseSelect,
-    Select(usize),
-    Add,
-}
-
 /// UI-specific messages (status bar, cursor blink, modals)
 #[derive(Debug, Clone)]
 pub enum UiMsg {
@@ -361,7 +298,6 @@ pub enum UiMsg {
         clicks: u8,
     },
     EndFindSelection,
-    Settings(SettingsMsg),
     FindSearchCompleted {
         request: std::sync::Arc<crate::model::ui::FindSearchRequest>,
         result: Result<std::sync::Arc<crate::model::ui::FindResults>, String>,
@@ -569,10 +505,10 @@ pub enum AppMsg {
     /// Reload configuration from disk
     ReloadConfiguration,
     /// Runtime result of loading configuration and its theme.
+    /// A failed part keeps its current in-memory value.
     ConfigurationLoaded {
-        config: Box<crate::config::EditorConfig>,
-        theme: Box<crate::theme::Theme>,
-        result: crate::config::ReloadResult,
+        config: Result<(Box<crate::config::EditorConfig>, Box<crate::theme::Theme>), String>,
+        keymap: Result<Vec<crate::keymap::Keybinding>, String>,
     },
     /// Runtime result of saving configuration.
     ConfigurationSaved(Result<(), String>),

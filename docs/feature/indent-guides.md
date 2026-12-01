@@ -25,7 +25,7 @@ are viewport-clipped, underneath selections and glyphs, and omitted on
 wrapped continuation rows. Whitespace-only
 rows use literal indentation; empty rows do not infer surrounding scope.
 
-`indent_guides` defaults to true and is editable through Settings → Appearance.
+`indent_guides` defaults to true and is set in `config.yaml`.
 `ui.editor.indent_guide` supports RGB/RGBA overrides. All bundled themes define
 it; older themes derive a subdued color from their editor foreground/background.
 This supersedes the old no-custom-colors non-goal and avoids introducing the
@@ -500,7 +500,7 @@ fn guide_color(depth: usize, config: &IndentGuideConfig) -> Color {
 
 | Action | Mac | Windows/Linux | Message |
 |--------|-----|---------------|---------|
-| Toggle indent guides | (via Settings → Appearance `indent_guides`) | (via Settings → Appearance `indent_guides`) | - |
+| Toggle indent guides | (`indent_guides` in `config.yaml`) | (`indent_guides` in `config.yaml`) | - |
 | Cycle color strategy | (via settings) | (via settings) | - |
 
 ---
