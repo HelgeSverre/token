@@ -749,7 +749,6 @@ impl PerfStats {
     }
 
     #[inline(always)]
-    #[inline(always)]
     pub fn time_stage(&mut self, _stage: PerfStage) -> TimerGuard {
         #[cfg(feature = "profile-tracing")]
         return TimerGuard {

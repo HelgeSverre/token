@@ -290,6 +290,22 @@ pub(crate) fn apply_language(
     Some(cmds)
 }
 
+/// Re-plan the focused document's highlight window once the view has scrolled
+/// out of it.
+pub(super) fn follow_highlight_window(model: &AppModel) -> Option<Cmd> {
+    let doc = model.editor_area.focused_document()?;
+    let document_id = doc.id?;
+    let window = doc.syntax_highlights.as_ref()?.window.as_deref()?;
+    let visible = crate::syntax::window::visible_lines_of(model, document_id);
+    crate::syntax::window::needs_replan(window, &visible, doc.buffer.len_lines()).then_some(
+        Cmd::DebouncedSyntaxParse {
+            document_id,
+            revision: doc.revision,
+            delay_ms: 0,
+        },
+    )
+}
+
 /// Schedule a syntax parse for a document (call after document edits)
 ///
 /// This returns a `Cmd::DebouncedSyntaxParse` that should be included
@@ -777,5 +793,31 @@ mod tests {
                 .any(|c| matches!(c, Cmd::DebouncedSyntaxParse { .. })),
             "plain text still needs indentation folding: {cmds:?}"
         );
+    }
+
+    #[test]
+    fn scrolling_out_of_the_highlight_window_requests_a_new_one() {
+        let mut model = AppModel::new(800, 600, 1.0);
+        let document_id = model.document().id.unwrap();
+        {
+            let doc = model.document_mut();
+            doc.language = LanguageId::Sql;
+            doc.buffer = ropey::Rope::from_str(&"select 1;\n".repeat(900_000));
+        }
+        let plan = crate::syntax::window::plan_for(&model, document_id).expect("windowed");
+        assert_eq!(plan.window.anchor, 0);
+        let covered = plan.window.lines.clone();
+        let mut highlights = SyntaxHighlights::new(LanguageId::Sql, 0);
+        highlights.window = Some(Box::new(plan.window));
+        model.document_mut().syntax_highlights = Some(highlights);
+        assert!(follow_highlight_window(&model).is_none(), "view is covered");
+
+        model.editor_mut().viewport.top_line = covered.end + 10;
+        assert!(matches!(
+            follow_highlight_window(&model),
+            Some(Cmd::DebouncedSyntaxParse { delay_ms: 0, .. })
+        ));
+        let replanned = crate::syntax::window::plan_for(&model, document_id).unwrap();
+        assert!(replanned.window.lines.contains(&(covered.end + 10)));
     }
 }

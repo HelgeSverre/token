@@ -92,6 +92,8 @@ pub struct SyntaxHighlights {
     pub revision: u64,
     /// Primary language of document
     pub language: LanguageId,
+    /// Set when only part of the document was parsed (see `syntax::window`).
+    pub window: Option<Box<super::window::HighlightWindow>>,
 }
 
 impl Default for SyntaxHighlights {
@@ -100,6 +102,7 @@ impl Default for SyntaxHighlights {
             lines: HashMap::new(),
             revision: 0,
             language: LanguageId::PlainText,
+            window: None,
         }
     }
 }
@@ -111,6 +114,7 @@ impl SyntaxHighlights {
             lines: HashMap::new(),
             revision,
             language,
+            window: None,
         }
     }
 

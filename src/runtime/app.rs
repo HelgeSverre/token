@@ -62,6 +62,8 @@ struct SyntaxParseRequest {
     snapshot_ms: f64,
     queued_at: Instant,
     extract_outline: bool,
+    /// Parse only this part of the document (see `token::syntax::window`).
+    window: Option<token::syntax::window::WindowPlan>,
 }
 
 enum SyntaxWorkerRequest {
@@ -2566,6 +2568,7 @@ impl App {
                     queued_at: Instant::now(),
                     extract_outline: is_outline_panel_open(&self.model)
                         && self.model.document().id == Some(document_id),
+                    window: token::syntax::window::plan_for(&self.model, document_id),
                 })) {
                     tracing::warn!("Failed to send syntax parse request: {}", e);
                 }
@@ -5469,6 +5472,52 @@ fn syntax_worker_loop(
 
             let worker_started = Instant::now();
             let queue_ms = req.queued_at.elapsed().as_secs_f64() * 1000.0;
+            if let Some(plan) = req.window {
+                // Windowed documents never hold a whole-document tree.
+                parser_state.clear_doc_cache(req.document_id);
+                let snapshot_started = Instant::now();
+                let text: Arc<str> = req.source.byte_slice(plan.bytes).to_string().into();
+                let snapshot_ms =
+                    req.snapshot_ms + snapshot_started.elapsed().as_secs_f64() * 1000.0;
+                let parse_started = Instant::now();
+                let mut highlights = parser_state.highlight_fragment(
+                    text,
+                    req.language,
+                    plan.window.lines.start,
+                    req.revision,
+                );
+                highlights.window = Some(Box::new(plan.window));
+                let parse_highlight_ms = parse_started.elapsed().as_secs_f64() * 1000.0;
+                let parser_timing = parser_state.last_timing();
+                let sent = msg_tx.send(Msg::Syntax(SyntaxMsg::ParseCompleted {
+                    document_id: req.document_id,
+                    revision: req.revision,
+                    timing: Box::new(token::messages::SyntaxWorkerTiming {
+                        snapshot_ms,
+                        queue_ms,
+                        parse_highlight_ms,
+                        parse_ms: parser_timing.parse_ms,
+                        highlight_ms: parser_timing.highlight_ms,
+                        outline_ms: 0.0,
+                        worker_total_ms: worker_started.elapsed().as_secs_f64() * 1000.0,
+                        outline_extracted: false,
+                        highlighted_line_count: highlights.lines.len(),
+                        replaced_range_count: 0,
+                    }),
+                    highlights,
+                    syntax_tree: None,
+                    outline: req
+                        .extract_outline
+                        .then(|| token::outline::OutlineData::empty(req.revision)),
+                    folds: None,
+                    replace_line_ranges: None,
+                }));
+                if let (Ok(()), Some(proxy)) = (sent, &event_proxy) {
+                    let _ = proxy.send_event(());
+                }
+                continue;
+            }
+
             let snapshot_started = Instant::now();
             let source: Arc<str> = req
                 .shared_source
@@ -5598,6 +5647,7 @@ mod syntax_worker_tests {
             snapshot_ms: 0.0,
             queued_at: Instant::now(),
             extract_outline: false,
+            window: None,
         }
     }
 

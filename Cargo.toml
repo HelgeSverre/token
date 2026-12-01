@@ -27,6 +27,10 @@ name = "profile_render"
 path = "src/bin/profile_render.rs"
 
 [[bin]]
+name = "profile_open"
+path = "src/bin/profile_open.rs"
+
+[[bin]]
 name = "fake-lsp-server"
 path = "src/bin/fake_lsp_server.rs"
 

@@ -55,6 +55,42 @@ fn byte_to_char_col(text: &str, byte_col: usize) -> usize {
     text[..valid_byte].chars().count()
 }
 
+/// Byte→char column conversion for captures that arrive in document order.
+/// Remembers where the previous start landed so a line is scanned once, not
+/// once per token: a 1 MiB line with 100,000 tokens would otherwise cost
+/// 10^11 byte visits.
+#[derive(Default)]
+struct ColumnCursor {
+    row: usize,
+    byte: usize,
+    chars: usize,
+}
+
+impl ColumnCursor {
+    /// Char columns of `start..end` (byte columns) on `line`.
+    fn span(&mut self, row: usize, line: &str, start: usize, end: usize) -> (usize, usize) {
+        let floor = |mut byte: usize| {
+            byte = byte.min(line.len());
+            while !line.is_char_boundary(byte) {
+                byte -= 1;
+            }
+            byte
+        };
+        let (start, end) = (floor(start), floor(end));
+        if row != self.row || start < self.byte {
+            *self = Self {
+                row,
+                byte: 0,
+                chars: 0,
+            };
+        }
+        self.chars += line[self.byte..start].chars().count();
+        self.byte = start;
+        let width = line.get(start..end).map_or(0, |text| text.chars().count());
+        (self.chars, self.chars + width)
+    }
+}
+
 #[derive(Debug, Clone)]
 pub(crate) struct InjectionRegion {
     pub language: LanguageId,
@@ -839,6 +875,30 @@ impl ParserState {
         self.last_highlight_patch.take()
     }
 
+    /// Highlight `text`, a fragment of a larger document that starts at line
+    /// `first_line`. Nothing is cached: the fragment is parsed standalone and
+    /// its line numbers are shifted into document coordinates.
+    pub fn highlight_fragment(
+        &mut self,
+        text: Arc<str>,
+        language: LanguageId,
+        first_line: usize,
+        revision: u64,
+    ) -> SyntaxHighlights {
+        const FRAGMENT: DocumentId = DocumentId(u64::MAX);
+        self.clear_doc_cache(FRAGMENT);
+        let mut highlights = self.parse_and_highlight_shared(text, language, FRAGMENT, revision);
+        self.clear_doc_cache(FRAGMENT);
+        self.last_changed_line_ranges = None;
+        self.last_highlight_patch = None;
+        highlights.lines = highlights
+            .lines
+            .into_iter()
+            .map(|(line, tokens)| (line + first_line, tokens))
+            .collect();
+        highlights
+    }
+
     /// Remove cached parse state for a document (call when document is closed)
     pub fn clear_doc_cache(&mut self, doc_id: DocumentId) {
         self.doc_cache.remove(&doc_id);
@@ -865,6 +925,7 @@ impl ParserState {
         // Pre-split into lines for byte→char column conversion
         let lines: Vec<&str> = source.lines().collect();
 
+        let mut columns = ColumnCursor::default();
         let mut extract_range = |line_range: Range<usize>| {
             cursor.set_point_range(Point::new(line_range.start, 0)..Point::new(line_range.end, 0));
             let mut captures = cursor.captures(query, tree.root_node(), source_bytes);
@@ -887,8 +948,7 @@ impl ParserState {
                     // Single line token
                     let row = start.row;
                     let line = lines.get(row).copied().unwrap_or("");
-                    let start_char = byte_to_char_col(line, start.column);
-                    let end_char = byte_to_char_col(line, end.column);
+                    let (start_char, end_char) = columns.span(row, line, start.column, end.column);
 
                     if start_char < end_char {
                         let line_highlights = highlights.lines.entry(row).or_default();

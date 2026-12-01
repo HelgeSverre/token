@@ -26,6 +26,7 @@ mod languages;
 mod parser;
 pub(crate) mod registry;
 mod selection;
+pub mod window;
 
 pub use highlights::{
     highlight_id_for_name, HighlightId, HighlightToken, LineHighlights, SyntaxHighlights,

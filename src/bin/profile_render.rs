@@ -334,7 +334,19 @@ fn create_model(args: &Args) -> Result<token::model::AppModel> {
     // for code files, as the running editor does once its worker has finished.
     let mut parser = token::syntax::ParserState::new();
     for (&id, doc) in &mut model.editor_area.documents {
-        if doc.language.has_highlighting() {
+        if token::syntax::window::is_windowed(doc) {
+            // Same policy as the editor: large documents are parsed by window.
+            let plan = token::syntax::window::plan(&doc.buffer, 0..200);
+            let text: std::sync::Arc<str> = doc.buffer.byte_slice(plan.bytes).to_string().into();
+            let mut highlights = parser.highlight_fragment(
+                text,
+                doc.language,
+                plan.window.lines.start,
+                doc.revision,
+            );
+            highlights.window = Some(Box::new(plan.window));
+            doc.syntax_highlights = Some(highlights);
+        } else if doc.language.has_highlighting() {
             doc.syntax_highlights = Some(parser.parse_and_highlight(
                 &doc.buffer.to_string(),
                 doc.language,
