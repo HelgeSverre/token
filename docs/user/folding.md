@@ -40,8 +40,10 @@ overview marks include hidden text.
 Supported embedded languages in Markdown fences and HTML are included. Malformed
 syntax falls back to indentation. Blank lines do not create or close indentation
 blocks, and trailing blank lines remain visible. Candidate detection is asynchronous;
-a freshly opened or changed file may briefly wait for updated chevrons. Files above
-32 MiB currently have no fold candidates.
+a freshly opened or changed file may briefly wait for updated chevrons. Plain-text files
+above 256 MiB have no fold candidates, and files above 8 MiB in a highlighted
+language have no syntax folds because only the text around the viewport is
+parsed.
 
 ## Reopening and restarting
 

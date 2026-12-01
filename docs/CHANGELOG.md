@@ -9,46 +9,35 @@ All notable changes to Token are documented in this file.
 ### Removed
 
 Token returns to being a text editor: multi-cursor editing, Tree-sitter syntax
-highlighting, split views and fast rendering. The features below are gone from
-the application, not hidden behind a setting. The previous implementation is
-preserved on the `snapshot/before-ai-removal` branch.
+highlighting, split views and fast rendering. The features below shipped in
+v0.6.0 and are gone from the application, not hidden behind a setting. The
+previous implementation is preserved on the `snapshot/before-ai-removal` branch.
 
-- Remove AI inline suggestions: ghost text, partial and full acceptance,
-  alternative cycling, the llama.cpp, Ollama, OpenAI-compatible, Mistral and
-  Tabby providers, the managed local server, prompt and context collection,
-  local suggestion statistics, and the **AI Providers** settings page.
 - Remove the completion menu and every source behind it: language-server
-  completion, buffer words, snippets and file-path suggestions, together with
-  the **Completion** settings page.
-- Remove language-server hover cards (keyboard and mouse), signature help, code
-  actions, code lens, semantic tokens, inlay hints and Sema evaluation output.
-- Remove workspace-symbol search. Search Everywhere now has the All, Commands
-  and Files tabs; the `@` prefix is no longer special.
-- Remove the related commands and default shortcuts: Ctrl+Space, Alt+\,
-  Cmd+Shift+D (Show Hover), Cmd+P (Signature Help), Alt+Enter (Code Actions),
-  and the Tab, Escape, Cmd+Right, Alt+[ and Alt+] bindings that applied while
-  a suggestion or menu was visible.
-- Remove the `completion` configuration block and the `hover_on_mouse`,
-  `hover_delay_ms` and `lsp.inlay_hints` settings. Existing `config.yaml` files
-  that still contain them load normally; the keys are ignored and left in place
-  when Token saves. Bindings in `keymap.yaml` that name a removed command or
-  condition are skipped, and the rest of the file keeps working.
-- Remove the Settings page, including the Language servers, Formatting and
-  Keymap pages, the shortcut recorder, server and formatter presets with
-  installation guidance, and the Settings screenshots. Configuration is done by
-  editing `config.yaml` and `keymap.yaml`. `Cmd+,` and **Open Settings** now open
-  `config.yaml` in an editor tab. Records that contain `preset_id` still load;
-  the key is ignored. New configurations are still seeded with the six default
-  language servers and the Ruff formatter for Python.
+  completion (Rust, TypeScript/JavaScript, Python and PHP), buffer words and
+  snippets, together with the completion documentation card and the
+  **Trigger Completion** (Ctrl+Space) and **Toggle Autocomplete** commands.
+- Remove language-server hover cards (**Show Hover**, Cmd+Shift+D, and hover on
+  mouse rest), signature help (**Show Signature Help**, Cmd+P) and code actions
+  (**Show Code Actions**, Alt+Enter). Ctrl+Space, Cmd+Shift+D, Cmd+P and
+  Alt+Enter are unbound by default.
+- Remove the `completion` configuration block (`completion.enabled`,
+  `completion.words`) and the `hover_on_mouse` and `hover_delay_ms` settings.
+  Existing `config.yaml` files that still contain them load normally; the keys
+  are ignored and left in place when Token saves. Bindings in `keymap.yaml`
+  that name `TriggerCompletionMenu`, `ShowHover`, `ShowSignatureHelp` or
+  `ShowCodeActions` are skipped, and the rest of the file keeps working.
 
 Language servers remain for diagnostics and the Problems panel, Go to
 Definition with jump history, Show Usages and Find Usages, Rename Symbol, and
-document or selection formatting. External command formatters, the Language
-Servers picker and the automation and MCP interface for external tools are
-unchanged.
+document or selection formatting. The Language Servers picker and the
+automation and MCP interface for external tools are unchanged.
 
-### Changed
+### Configuration
 
+- Add **Open Settings** (`Cmd+,`, `Ctrl+,` on Windows/Linux), which opens
+  `config.yaml` in an editor tab and creates it with defaults if it does not
+  exist. Configuration is done by editing `config.yaml` and `keymap.yaml`.
 - Saving `config.yaml` or `keymap.yaml` inside Token applies it immediately.
   **Reload Configuration** now reloads the keymap as well as the configuration
   and theme.
@@ -57,31 +46,254 @@ unchanged.
   status bar shows `config.yaml not applied: <error>` or
   `keymap.yaml not applied: <error>`. At startup an invalid file falls back to
   defaults for that run and the status bar reports the error.
+- Add portable mode: a `data` directory beside the executable keeps
+  configuration, themes, recent files, logs and session state there instead of
+  the user profile. `TOKEN_CONFIG_DIR` overrides the configuration directory on
+  every platform.
+- Configuration saves made by Token (the theme picker and the Language Servers
+  picker's switches) preserve unknown YAML keys, including nested keys, without
+  restoring deliberately removed known settings. Invalid or unreadable existing
+  files are left untouched, and save failures are reported in the status bar.
+  YAML comments and formatting are not retained.
+- Opening keybindings or logs now opens or reuses a normal tab, preserving the
+  previously focused buffer and unsaved edits in an already-open resource.
+  Default keymap creation uses exclusive creation and never replaces an
+  existing file, including an empty keymap or a symlink to a custom keymap.
+- Keyboard and palette log actions follow the same path as the other
+  configuration-opening actions; preparation failures appear in the status
+  bar. Log selection ignores backup files and directories and reports when no
+  log is available.
 
-### Performance
+### Editing
 
-- Open very large source and SQL files without parsing them whole. A document
-  over 8 MiB in a highlighted language is now highlighted around the viewport
-  and re-highlighted as you scroll, instead of building a syntax tree for the
-  entire file. A 147 MiB SQL dump went from about 45 s of background work and
-  8 GiB of memory to about 0.2 s and 0.2 GiB; a 4.4 GiB dump opens in about
-  4 s. Outline, syntax folds and syntax-aware selection are not available for
-  such documents.
-- Fix highlight extraction rescanning a line from its start for every token.
-  A 7.8 MiB file with megabyte-long lines took 25 s to highlight; it now takes
-  0.75 s.
-- Compare an open file with its copy on disk a chunk at a time, so regaining
-  focus with a multi-gigabyte file open no longer re-reads it byte by byte.
+- Add code folding. Collapse blocks using gutter chevrons, hidden-line badges,
+  or the **Toggle Fold**, **Collapse Fold**, **Expand Fold**, **Collapse All
+  Folds** and **Expand All Folds** commands. Folding composes with soft wrap,
+  pixel scrolling, selection, navigation, and diagnostic/Find overview marks.
+- Detect structural fold regions in Rust, JavaScript/TypeScript/JSX/TSX,
+  Python, Sema, JSON/YAML, HTML/CSS, and Markdown, including supported
+  embedded languages. Other text and malformed syntax use indentation folding.
+  Documents over 256 MiB have no fold candidates.
+- Keep collapse choices independent across split panes, preserve unaffected
+  folds through edits and undo, and restore matching folds from saved-file
+  sessions and recent close/reopen metadata.
+- Add per-pane soft wrap: Alt+Z or **Toggle Soft Wrap** wraps at whitespace
+  without changing document text. Rendering, selection, mouse placement, caret
+  anchors, arrow/page movement, and scrolling use the shared visual-row
+  mapping. Continuation rows have gutter markers; wrapped panes disable
+  horizontal scrolling.
+- Scroll plain-text panes vertically and horizontally by pixels, including
+  partially visible rows and characters. Text, gutter, selections,
+  decorations, pointer hit testing and scrollbar interaction share the
+  viewport offsets. Discrete mouse-wheel steps ease toward their target;
+  trackpad pixel events and scrollbar dragging remain direct. Navigation,
+  edits and layout changes cancel pending animation. Terminal and
+  special-document scrolling retain their existing behaviour.
+- Apply per-file EditorConfig rules (`indent_style`, `indent_size`,
+  `tab_width`, `end_of_line`, `trim_trailing_whitespace`,
+  `insert_final_newline`) with live reload. `editorconfig: false` turns this
+  off, and the `text` block in `config.yaml` sets the user defaults.
+  **Show File Text Settings** reports the resolved values and their sources.
+- Apply trailing-whitespace, line-ending and final-newline rules as undoable
+  save cleanup. Support CR-only files and resolve destination rules for Save
+  As.
+- Keep tab geometry consistent across wrapping, drawing and navigation;
+  formatting requests use the same indentation preferences instead of always
+  requesting four spaces.
+- Add indentation guides (`indent_guides`, enabled by default). Spaces and
+  tabs use the existing text-column geometry, with horizontal clipping and no
+  guides on soft-wrap continuation rows. Guide spacing follows common
+  indentation increases, including two-space Lisp/YAML, instead of assuming
+  every document uses four-space indentation.
+- Move the current or selected lines up and down with Alt+Shift+Up/Down.
+- Undo and Redo restore each existing pane's exact selections, cursor order,
+  active cursor and desired columns, including positions clipped by deletions
+  and overlapping selections merged while typing. History is tied to editor
+  identity rather than whichever split invokes Undo. Newly opened panes keep
+  mapped live positions; closed panes are not recreated.
+- Typing, newline insertion and paste share one multi-cursor edit planner.
+  They replace each selection, keep same-line sibling carets aligned, and
+  apply a batch as one undo step. Surround preserves peer positions inside the
+  selected text and places the accepting caret correctly after Unicode text.
+- Character/word deletion, cut, line deletion, duplication and indentation
+  use the same edit transaction. Overlapping removals delete text once; all
+  carets follow same-line and multiline edits, and no-op deletes add no undo
+  entry. Backspace/Delete join CRLF lines in one operation. Non-contiguous
+  line deletion retains the active caret, and duplication captures every
+  source before editing so one cursor cannot change another's copied text.
+- Copy and cut preserve per-selection clipboard order, and copy, cut and paste
+  report character counts rather than UTF-8 bytes.
+- Ordinary edits now map other split panes' cursors and selection endpoints
+  from the actual edit operations. This fixes multiline paste columns, newline
+  joins, selection replacement and batch edits leaving peer positions behind.
+  No-op edits preserve peer navigation state.
+- Resize and font changes now size split-pane viewports from their actual
+  group rectangles.
+
+### Find and Replace
+
+- Find and Replace now open beneath the active editor pane's tabs instead of
+  in a modal. The editor remains available for clicking, editing and
+  scrolling.
+- Cmd+F focuses Find; Cmd+R opens Replace (Ctrl on Windows/Linux). The bar has
+  previous/next navigation, search-option toggles and replacement actions,
+  with a stacked layout in narrow panes. Escape closes it.
+- Show "3 of 42", "No matches", or the regex error in the bar, with case,
+  whole-word, regex, and selection-scope controls. Selection scope captures
+  the primary selection when switched on and restricts navigation,
+  highlights, replace, and replace-all to it.
+- Find replacements share ordinary editing's undo transaction and position
+  mapping. Replace All is one undo step, keeps split-pane carets aligned and
+  places the primary caret at the actual first replacement, including
+  multiline Unicode text. Selection-only bounds track edits and undo/redo, and
+  Replace-and-Find no longer skips adjacent matches. Identical replacements
+  preserve dirty state and redo history.
+- Search inputs share the existing text-editing and caret primitives,
+  including selection, clipboard shortcuts and pointer selection. Queries are
+  remembered when closing; captured selection scopes reset when switching
+  documents.
+- Find display scans for documents of at least 256 KiB run on a coalescing
+  background worker. Pending searches show “Searching…” and hide stale marks;
+  replies are checked against the document, buffer revision, query and scope.
+  Explicit navigation and replacement retain a fresh synchronous fallback when
+  current results are not ready.
+
+### Files and saving
+
+- Ask to Save, Discard or Cancel before closing unsaved tabs, split groups or
+  the application. Closing waits for successful saves, including Save As for
+  untitled files and pending CSV cell edits. Failed/cancelled saves keep tabs
+  open, and closing one split view does not prompt when another view retains
+  the document.
+- Save opens a Save As dialog for untitled documents.
+- Ordinary saves now check the file's bytes against the last loaded/saved
+  snapshot before overwriting it. Outside edits, deletion, and another program
+  creating a previously missing file cancel the save without replacing either
+  version. Ordered saves from Token remain supported. Save As can replace a
+  different destination chosen in the native dialog; symlink aliases of the
+  original file retain its conflict check.
+- Open text files are checked after filesystem changes and window refocus,
+  including files outside the workspace, comparing a chunk at a time. Clean
+  buffers reload by default; `auto_reload: false` disables silent reload. CSV
+  grids retain their view mode, and in-progress cell edits are not replaced.
+- External conflicts show a persistent `!` in the tab title. The resolution
+  dialog defaults to Keep Editing and offers explicit Reload, Overwrite,
+  Recreate (for deleted files), or Save As actions as appropriate. Save and
+  the **Resolve External File Change** command reopen deferred conflicts.
+  Overwrite rechecks the approved disk version before replacing it.
+- Add optional auto-save when the window loses focus, after each document's
+  idle delay, or both, configured under `auto_save` (`mode`, `delay_ms`,
+  `format_on_save`). Background tabs share the same guarded, ordered save
+  pipeline as manual saves. Untitled and image/binary tabs are excluded, and
+  unfinished CSV cell edits defer saving.
+- Failed saves retain dirty state and show a persistent failure indicator;
+  automatic retries wait for new edits or a successful manual save.
+- Save, Save As and explicit reload replies are tied to the initiating
+  document. Switching tabs cannot apply them to another buffer, and a stale
+  reload cannot replace intervening edits. Save As keeps the document selected
+  when its dialog opened and changes its path only after a successful write.
+- Save and Save As share an ordered background writer, preventing older writes
+  from overtaking newer ones within a window. Save completion and undo/redo
+  use the saved text snapshot, preserving edits made during a save and
+  distinguishing different undo branches at the same history depth. LSP save
+  notifications carry the actual saved text.
+- Save and Save As reject image and binary placeholders instead of writing
+  their placeholder text buffer over the file. Text-backed CSV editing remains
+  savable.
+- Remove the 50 MiB text-opening limit; text loads into ropes without a
+  full-file string copy.
+- Remove the encoded-image file-size cap; decoder allocations and final RGBA
+  buffers are bounded to 512 MiB instead.
+- New-tab file reads, validation, alias lookup and image decoding run on an
+  ordered background file worker. Delayed opens retain their requesting split;
+  navigation converts and clamps coordinates only after the destination loads.
+  Newer tab/cursor choices are not displaced by an older open reply. Reusing
+  an image or binary file in another split preserves its viewer/placeholder
+  mode.
+- Native file-dialog selections open in their original group, even if focus
+  moves while the dialog is open.
+- Startup files use the same preparation and tab installation as later opens:
+  images get image tabs, binaries get placeholders, and duplicate/symlink
+  paths reuse one document. Successful tabs keep CLI order; failed paths
+  remain visible in the status message. CLI cursor positions clamp to the
+  first successful file. Workspace startup also records the workspace with
+  recent files.
+- Open documents share a boundary-resolved file identity across tab reuse,
+  navigation, LSP diagnostics and Problems scope. Differently named symlinks
+  no longer lose current-file Problems. Successful saves/reloads refresh
+  identity; stale replies and path changes cannot keep using aliases belonging
+  to an old file.
+
+### Workspace and session
+
+- Restore saved-file tabs, split layout and ratios, focused tabs, selections,
+  multiple cursors and per-pane scroll positions on startup. Each workspace
+  has separate session metadata; windows without a workspace use a default
+  session.
+- Files are loaded from current disk contents. Missing or unreadable files are
+  skipped, empty split branches collapse, and positions clamp to changed
+  files. Wrapped viewports retain a document anchor across window-size
+  changes, and within-row/column scroll positions survive display metric
+  changes.
+- `session.restore` and `session.save_on_exit` independently control restore
+  and saving on exit. `--new` skips restoration; explicit command-line files
+  take focus after restoration. Metadata is written atomically after queued
+  saves finish. Unsaved text, undo history, terminal sessions and preview
+  panes are not persisted.
+- Automatically reveal the active file in File Explorer when navigating,
+  without moving keyboard focus or opening a hidden explorer. Disable this
+  with `explorer_auto_reveal: false`.
+- Add **File Tree: Toggle Gitignored Files** to the command palette (bindable
+  as `ToggleGitignoredFiles`). Gitignored files are shown by default; the
+  toggle hides entries matched by `.gitignore` files and `.git/info/exclude`.
+- Opening a workspace shows File Explorer and refreshes the full window so the
+  command palette disappears after using Open Folder.
 
 ### Interface
 
+- Separate `editor_font` and `ui_font` preferences. Code and terminal grids
+  default to JetBrains Mono, as do file explorer text, tab titles and all text
+  inputs; the remaining application UI now defaults to bundled Inter.
+  Installed families can be selected in configuration. Invalid choices retain
+  safe bundled fallbacks.
 - Replace the debug F2 performance overlay with a Performance panel (debug
   builds only). It opens docked on the right and can float inside the window,
   be dragged and resized, closed, reopened, and returned to its dock slot, and
   the layout is restored with the session. Its compact body shows one summary
   line (latest, mean and p95 frame time), then one row per render stage with
-  its history, latest and mean time, and the glyph-cache rate. Floating panels
-  stay above cursor-line redraws.
+  its history, latest and mean time, and the glyph-cache rate.
+- Use the file explorer's chevrons (› and ⌄) for every collapsible row: File
+  Explorer folders (replacing plus/minus signs), Outline, Usages, Problems and
+  the editor's fold gutter.
+- Context menus size to their labels and shortcuts, up to 520 logical pixels
+  and within the window. Iconless lists no longer reserve an empty icon
+  column. Menu shortcut chips are 20% smaller and vertically centred using the
+  shared keycap geometry.
+- Context menus now highlight the row under the pointer and repaint
+  immediately when it changes or the pointer leaves, without changing keyboard
+  selection. Separators remain unselectable.
+- Give document tabs a 32-logical-pixel minimum height without increasing code
+  line spacing or dock, terminal and preview headers, and give the global
+  status bar a 22-logical-pixel minimum height. Larger fonts retain the space
+  they need, including at fractional display scales.
+- Problems panel: align file and severity icons in consistently sized cells
+  with clear spacing before diagnostic messages. Use matching error, warning,
+  information, and hint symbols, with smaller, subdued file details and
+  line/column labels.
+- List modals use the shared scrollbar geometry, standard-width hit area,
+  theme colours and renderer instead of separately painted indicators. Thumbs
+  can be dragged and tracks clicked. Drag capture ends on release, focus loss,
+  modal changes and window resizing.
+- Fix docks overflowing the status bar and window in short or narrow windows.
+  A dock now gives up space once the editor is fully collapsed, and a bottom
+  dock keeps its header.
+- Keep pane dividers at a consistent width when focus changes or the cursor
+  blinks.
+- Modal pointer actions preserve the runtime commands they return; row
+  activation and outside-click theme restoration use one path instead of
+  replacing effects with a redraw.
+
+### Outline
 
 - Show Outline rows as source text: each symbol is its declaration up to the
   name (`pub fn run`, `impl Display for Token`, `## Usage`) in the code font
@@ -98,1062 +310,289 @@ unchanged.
   type aliases and macros, Go struct fields, C typedefs and macros, C#
   properties, Kotlin classes). Variables local to a function body are not
   listed.
-- Use the file explorer's chevrons (› and ⌄) for every collapsible row:
-  Outline, Usages, Problems and the editor's fold gutter.
+- Show Sema definitions in the Outline.
 - Add `outline_follow_caret` (off by default): when enabled, the symbol
   containing the caret is selected and scrolled into view while the Outline
   panel does not have keyboard focus.
 
-- Fix docks overflowing the status bar and window in short or narrow windows.
-  A dock now gives up space once the editor is fully collapsed, and a bottom dock
-  keeps its header.
+### Language servers
 
-- Keep cursor-line, status-bar and Problems-panel redraws independent when
-  combined. Limit cursor movement and text edits to affected panes; the usages
-  popup no longer forces full-window repaints on cursor blink. Preserve popup
-  backgrounds and shadows across movement, updates and dismissal.
-- Prepare only visible Problems rows instead of copying the entire diagnostic
-  list on each repaint, and skip dock/tree layout preparation on narrow redraws.
+- Find Usages opens persistent, file-grouped results in the Usages dock panel.
+  Results stay available while navigating; Show Usages retains the transient
+  popup. The panel supports mouse and keyboard navigation, collapse/expand,
+  paging and scrolling, and can be reopened with **View: Toggle Usages**.
+  Loading, cancellation, unavailable servers, timeouts, empty results and the
+  200-result limit are shown explicitly. Late responses do not steal focus or
+  reopen a closed panel.
+- Language servers are ordinary records under `lsp.servers` in `config.yaml`.
+  Add a custom server with `command`, `args`, `languages` and `root_markers`;
+  `catalog_version: 1` marks a complete catalog, and older override
+  configurations are migrated while preserving routing. New configurations
+  are seeded with six servers: rust-analyzer, gopls,
+  typescript-language-server, ty, phpantom and sema.
+- Go files use `gopls` when installed, with `go.work`/`go.mod` project-root
+  detection and `lsp.servers.gopls` configuration overrides.
+- Default Python language services to ty instead of pyright. Existing saved
+  language-server configurations remain unchanged.
+- The Language Servers picker shows live server states. Process updates
+  refresh their status without changing the query or selection.
+- Usages previews are prepared off the event loop with replaceable work and
+  bounded file reads (1 MiB per file, 4 MiB per response). Slow or unreadable
+  previews fall back to navigable file/line entries after 250 ms. Results
+  retain unsaved-buffer previews, deduplicate identical locations before the
+  200-row limit, and discard previews from superseded queries.
+- Rename and other workspace edits prepare closed text files in the background
+  before applying edits or acknowledging success. Changed/closed targets and
+  load failures reject the deferred operation.
 
-- Add **File Tree: Toggle Gitignored Files** to the command palette (bindable
-  as `ToggleGitignoredFiles`). Gitignored files are shown by default; the
-  toggle hides entries matched by `.gitignore` files and `.git/info/exclude`.
+### Formatting
 
-- Improve muted status and inactive-tab labels in bundled dark themes so
-  status and tab text meet a 4.5:1 palette contrast floor. Preserve custom theme
-  colors, existing backgrounds, syntax colors and active-tab accents.
-
-- Give the global status bar a 22-logical-pixel minimum height, keeping its
-  existing text size and accommodating larger configured status fonts.
-
-- Give document tabs a 32-logical-pixel minimum height without increasing code
-  line spacing or dock, terminal and preview headers. Larger fonts retain the
-  space they need, including at fractional display scales.
-
-### Platform integration
-
-- Preserve Debian package metadata when adding Linux desktop and MIME registrations,
-  fixing package rebuild failures.
-- Register Token as an available editor for supported text and source files in
-  Windows Explorer and Linux file managers, without changing existing defaults.
-
-### Editing
-
-- Search regex and Unicode case-insensitive queries directly over document
-  ropes instead of copying the entire document, retaining contiguous-engine
-  fallback for patterns unsupported by the rope backend.
-
-- Halve Find match-offset storage on 64-bit systems for documents fitting
-  32-bit character offsets; larger documents retain full-width offsets without
-  truncation. Navigation, replacement and rendering share compact results.
-
-- Reuse immutable document ropes for folding detection instead of rebuilding
-  them from contiguous syntax text; preserve fold fingerprints and injections.
-
-- Refresh indexed CSV cells directly during undo/redo, retaining full reparsing
-  for arbitrary text edits, incompatible delimiters and stale views.
-
-- Make CSV cell commits undoable document transactions that map peer-pane
-  cursors and refresh other CSV views. Update record offsets logarithmically
-  instead of walking every following record. Preserve empty single-field records
-  and Unicode text containing the former internal `ú` separator.
-- Move syntax-only contiguous snapshots to the worker after coalescing pending
-  requests, retaining shared snapshots when LSP synchronization also needs text.
-- Stream case-sensitive Unicode literal Find queries and avoid retaining
-  out-of-selection matches in scoped searches.
-
-- Add bounded automation and MCP document-range reads for files of any size,
-  including Unicode character offsets and revision metadata for paged reads.
-
-- Remove the encoded-image file-size cap; bound decoder allocations and final
-  RGBA buffers to 512 MiB instead. Raise the separate preview-resource read
-  budget to 256 MiB while retaining directory containment and revocation checks.
-
-- Allow formatter output up to four times the input size, with a 50 MiB minimum
-  budget. Per-formatter `timeout_seconds` defaults to 30; zero disables the
-  timeout. Cancellation and bounded error-output capture remain active.
-
-- Stream eligible literal Find queries over rope chunks instead of copying the
-  whole document. Regex and Unicode case-insensitive searches retain full semantics.
-
-- Raise the folding scan budget from 32 MiB to 256 MiB. Skip unnecessary rope
-  allocation and fingerprinting when a document exceeds that budget.
-
-- Reuse syntax-worker document snapshots across parsing, incremental caches and
-  injection queries instead of making redundant whole-document copies.
-
-- Index CSV records during parsing so cell edits copy only one record, preserve
-  quoted multiline records, and reject stale document snapshots.
-
-- Speed up line-ending detection when opening text files by searching rope
-  chunks for newlines without scanning ordinary text byte by byte.
-
-- Reduce CSV grid parsing allocations by reading directly from the document rope
-  and building row storage without intermediate per-cell strings. Remove the
-  arbitrary 50 MiB text-opening and external-change limits; load text into ropes
-  without a full-file string copy. Image, preview-resource and formatter budgets
-  remain separate. CSV navigation now uses rendered column widths to keep the
-  selected cell visible.
-
-- Keep pane dividers at a consistent width when focus changes or the cursor
-  blinks, restoring them after partial text and scrollbar redraws.
-
-- Move the current or selected lines up and down with Alt+Shift+Up/Down.
-
-### Command line
-
-- Add `token --completions <shell>` to print shell completion scripts for bash,
-  zsh, fish, powershell and nu.
-
-- Add portable mode: a `data` directory beside the executable keeps
-  configuration, themes, recent files, logs and session state there instead of
-  the user profile. `TOKEN_CONFIG_DIR` overrides the configuration directory on
-  every platform.
+- Configure per-language formatter commands under `formatters` in
+  `config.yaml` (`enabled`, `command`, `args`, `timeout_seconds`). Commands
+  take precedence over LSP for Format Document and format-on-save, including
+  when LSP is disabled. Format Selection continues through LSP. Formatter
+  failures preserve buffer content and save unformatted with a warning.
+- Default whole-document Python formatting to Ruff.
+- Allow formatter output up to four times the input size, with a 50 MiB
+  minimum budget. Per-formatter `timeout_seconds` defaults to 30; zero
+  disables the timeout.
+- Formatting before save follows its original document after tab switches.
+  Newer saves supersede old formatter replies, and formatter shutdowns fall
+  back to saving the current buffer.
 
 ### Search
 
 - Remember the command palette query after dismissal or navigation, and select
   it when reopening Search Everywhere or its Files tab so typing replaces it.
 
-### Development
-
-- Expand the native UI gallery with a populated Outline tree and grouped
-  Problems and Search Everywhere collections.
-- Give every gallery specimen a padded, darker, dotted preview canvas; use representative
-  five-entry data sets for list-like previews. Show scrollbar states inside
-  representative content viewports and improve spacing between specimen rows.
-
-### Formatting
-
-- Default Python language services to ty and whole-document formatting to Ruff.
-  Existing saved language-server configurations remain unchanged.
-- Configure per-language formatter commands under `formatters` in `config.yaml`. Commands take
-  precedence over LSP for Format Document and format-on-save, including when LSP is
-  disabled. Format Selection continues through LSP. Formatter failures preserve
-  buffer content and save unformatted with a warning.
-
-### Workspace
-
-- Automatically reveal the active file in File Explorer when navigating, without
-  moving keyboard focus or opening a hidden explorer. Disable this with
-  `explorer_auto_reveal: false`.
-
-- Use right/down chevrons instead of plus/minus signs for File Explorer folders.
-- Opening a workspace shows File Explorer and refreshes the full window so the
-  command palette disappears after using Open Folder.
-
-### CSV
-
-- Allow manual scrolling past the selected cell without snapping back on redraw.
-  Keyboard navigation and viewport resizing still bring the selection into view.
-
-### Preview
-
-- Resolve Markdown and HTML preview images, stylesheets, fonts, and local links
-  from the source document's directory. Parent references stay within the
-  workspace (or a standalone document's folder); root-relative URLs use that
-  boundary. Support escaped and Unicode filenames, and open existing local
-  links in the attached editor group. Resource reads run on a bounded worker,
-  reject special files and escaping symlinks, and enforce the 50 MiB limit.
-
-- Keep live previews clear of pane dividers and borders, using the same bounds
-  as their overlay snapshots and accounting for native view rounding.
-
-- Keep Markdown and HTML previews visible as frozen snapshots behind command
-  palettes and modals on macOS, Windows, and Linux, with a native text fallback
-  when capture fails or times out.
-
-- Refresh Markdown and HTML previews when switching to unedited documents,
-  opening or reactivating files, and moving tabs between groups. Explicit Refresh
-  now reloads unchanged content; failed webview updates remain eligible for retry.
-
-### Theming
-
-- Add the built-in Study theme: a cool graphite palette with restrained teal
-  accents, adapted from the performance-panel visual study and available in the
-  editor and website theme gallery.
-- Allow themes to style selected buttons independently of pressed buttons with
-  `ui.button.background_selected`, and disabled labels with
-  `ui.button.foreground_disabled`. Existing themes retain their selected styling.
-
-## v0.7.0 - 2026-09-11
-
-This release introduces language-server code assistance and optional AI inline
-completions, with editable server/provider configuration in Settings. It adds
-code folding, pixel scrolling, docked Find and Replace, EditorConfig, auto-save,
-saved-file session restore, and protection for unsaved or externally changed
-files. Terminal tabs, selection and links, themed documentation cards, separate
-UI/code fonts, Go/Sema support, and offline Mermaid previews are included.
-
-### Completion
-
-- Refresh bracket highlights after accepting completions and applying text edits,
-  including split views, so stale highlights do not appear as selected letters.
-
-### Settings polish
-
-- Organize language servers and AI providers into a two-pane list and editor,
-  with Add/preset creation, compact dropdowns, collapsed advanced fields,
-  independent list scrolling, and fixed Save/Cancel actions.
-- Make Settings more compact, with matching full-width header/footer bars,
-  breadcrumb navigation for configuration subpages, and shared square buttons
-  with pointer-hover feedback. Remove the header Close button; Escape still
-  closes Settings. Long option groups wrap instead of squeezing their labels.
-
-### Language-server setup
-
-- Sema parameter hints are opt-in through the Inlay hints switch in Settings
-  (`lsp.inlay_hints`). Explicit Run results remain visible independently.
-
-- Treat preset language servers as ordinary saved entries: their IDs can be
-  edited and entries removed without hidden defaults restoring them. Migrate
-  older override configurations to a complete catalog while preserving routing.
-- Rename and remove AI providers in Settings, preserving the selected provider
-  on rename and disabling inline suggestions when that provider is removed.
-- Keep configuration-form actions in a fixed footer while fields scroll, and
-  use compact aligned labels and inputs when the window has room.
-
-- Add custom language servers from Settings, with language associations and
-  project-root markers. Apply changes to matching open files, use custom servers
-  throughout completion/navigation/status, and reject conflicting assignments.
-
-- Configure language-server executables, arguments, initialization options and
-  server settings directly in the separate Settings page. Drafts support native
-  file browsing, multiline JSON/YAML validation, executable lookup, live status
-  and a Save action that reconfigures affected servers; failed saves leave
-  running settings unchanged.
-
-### Completion preferences
-
-- Add and configure AI providers directly in Settings, including transport,
-  endpoint, model, credential-variable name, generation limits, prompt format,
-  extra source context, and managed local llama-server paths/options. Save & Use
-  selects a provider without enabling inline suggestions; invalid drafts or
-  failed saves leave live configuration unchanged.
-
-- Add Settings controls for the completion master switch, automatic dropdown,
-  local word policy and minimum candidate length, AI inline suggestions, request
-  delay, and allowed text after the cursor. Defaults are unchanged; AI suggestions
-  still require a configured provider and remain disabled initially.
-
-### Unsaved-change protection
-
-- Ask to Save, Discard or Cancel before closing unsaved tabs, split groups or the
-  application. Closing waits for successful saves, including Save As for untitled
-  files and pending CSV cell edits. Failed/cancelled saves keep tabs open, and
-  closing one split view does not prompt when another view retains the document.
-- Save opens a Save As dialog for untitled documents.
-
-### Offline Markdown preview
-
-- Bundle Mermaid and Markdown code highlighting with the application. Diagrams
-  and syntax-highlighted code no longer require a CDN connection; ordinary prose
-  previews omit the unused libraries. Invalid diagrams still show their source
-  and an explanation.
-
-### Windows packaging
-
-- Build Windows installers with WiX instead of the experimental MSI generator,
-  with a standard install-directory dialog, Start menu shortcut, and bundled
-  application/font licenses. Resize the Windows executable icon to the ICO
-  format's supported dimensions so its icon and version resources are embedded.
-
-### Automation
-
-- Add window-local focus, pointer and pixel/line wheel input to the automation
-  bridge, CLI and MCP. State reports shared editor/scrollbar geometry for targeting
-  input without moving the system cursor.
-
-### Problems panel
-
-- Align file and severity icons in consistently sized cells with clear spacing
-  before diagnostic messages. Use matching error, warning, information, and hint
-  symbols, with smaller, subdued file details and line/column labels.
-
-### Sema language support
-
-- Parse Unicode identifiers and numeric-tower literals, and refresh builtin and
-  macro highlighting from the current Sema documentation and prelude.
-- Show Sema definitions in Outline and fold balanced forms without indentation.
-- Use `sema lsp` semantic colors, line-end parameter hints, and code-lens actions
-  through Code Actions (Alt+Enter). Explicit Run actions show evaluation results.
-- Keep Run actions in Code Actions without repeating inline labels beside every
-  top-level Sema form.
-- Discard stale annotations and action menus after edits or server restarts.
-
-### Go language server
-
-- Go files automatically use `gopls` when installed, with `go.work`/`go.mod`
-  project-root detection and the standard Language Servers settings and
-  `lsp.servers.gopls` configuration overrides.
-- Synchronize open Go buffers with the server so hover and completion work after
-  initialization instead of silently returning no results.
-
-### Code folding
-
-- Collapse blocks using gutter chevrons, hidden-line badges, or command-palette
-  actions. Folding composes with soft wrap, pixel scrolling, selection, navigation,
-  inline suggestions, and diagnostic/Find overview marks.
-- Detect structural regions in Rust, JavaScript/TypeScript/JSX/TSX, Python,
-  JSON/YAML, HTML/CSS, and Markdown, including supported embedded languages.
-  Other text and malformed syntax use indentation folding.
-- Keep collapse choices independent across split panes, preserve unaffected folds
-  through edits and undo, and restore matching folds from saved-file sessions and
-  recent close/reopen metadata.
-
-### Text settings and EditorConfig
-
-- Apply per-file EditorConfig indentation and line-ending rules, with live reload
-  and user defaults in Settings.
-- Keep tab geometry consistent across wrapping, drawing, navigation and inline
-  suggestions; formatting requests use the same indentation preferences.
-- Apply trailing-whitespace, line-ending and final-newline rules as undoable save
-  cleanup. Support CR-only files and resolve destination rules for Save As.
-
-### Auto-save
-
-- Optional automatic saving when the window loses focus, after each document's
-  idle delay, or both. Configure modes, delay, and optional formatting in Settings.
-  Background tabs share the same guarded, ordered save pipeline as manual saves.
-- Formatting before save follows its original document after tab switches. Newer
-  saves supersede old formatter replies, and formatter shutdowns fall back to
-  saving the current buffer.
-- Failed saves retain dirty state and show a persistent failure indicator;
-  automatic retries wait for new edits or a successful manual save. Untitled and
-  image/binary tabs are excluded, and unfinished CSV cell edits defer saving.
-
-### Docked Find and Replace
-
-- Find and Replace now open beneath the active editor pane's tabs instead of
-  in a modal. The editor remains available for clicking, editing and scrolling.
-- Cmd+F focuses Find; Cmd+R opens Replace (Ctrl on Windows/Linux). The bar has
-  match counts, previous/next navigation, search-option toggles and replacement
-  actions, with a stacked layout in narrow panes. Escape closes it.
-- Search inputs share the existing text-editing and caret primitives, including
-  selection, clipboard shortcuts and pointer selection. Queries are remembered
-  when closing; captured selection scopes reset when switching documents.
-- Viewport sizing and pointer targets stay aligned with the Find bar at
-  fractional display scales and split-pane sizes. Clicking another split keeps
-  the clicked text position when the Find bar moves to that pane.
-
-### Pixel scrolling
-
-- Plain-text panes scroll vertically and horizontally by pixels, including
-  partially visible rows and characters. Text, gutter, selections, decorations,
-  pointer hit testing and scrollbar interaction share the viewport offsets.
-- Discrete mouse-wheel steps ease toward their target; trackpad pixel events and
-  scrollbar dragging remain direct. Navigation, edits and layout changes cancel
-  pending animation. Settings, terminal and special-document scrolling retain
-  their existing behavior.
-- Saved sessions retain within-row/column positions across display metric
-  changes; older session files default to aligned positions.
-- Dismissing a wide inline suggestion clamps horizontal scrolling back to the
-  source text while retaining the vertical pixel offset.
-
-### Session restore
-
-- Restore saved-file tabs, split layout and ratios, focused tabs, selections,
-  multiple cursors and per-pane scroll positions on startup. Each workspace has
-  separate session metadata; windows without a workspace use a default session.
-- Files are loaded from current disk contents. Missing or unreadable files are
-  skipped, empty split branches collapse, and positions clamp to changed files.
-  Wrapped viewports retain a document anchor across window-size changes.
-- Session settings independently control restore and saving on exit. `--new`
-  skips restoration; explicit command-line files take focus after restoration.
-  Metadata is written atomically after queued saves finish. Unsaved text, undo
-  history, terminal sessions and preview panes are not persisted.
-
-### External-file protection
-
-- Ordinary saves now check the file's bytes against the last loaded/saved
-  snapshot before overwriting it. Outside edits, deletion, and another program
-  creating a previously missing file cancel the save without replacing either
-  version. Ordered saves from Token remain supported.
-- Save As can replace a different destination chosen in the native dialog;
-  symlink aliases of the original file retain its conflict check.
-- Open text files are checked after filesystem changes and window refocus,
-  including files outside the workspace. Clean buffers reload by default;
-  `auto_reload` in Settings → Editor disables silent reload. CSV grids retain
-  their view mode, and in-progress cell edits are not replaced.
-- External conflicts show a persistent `!` in the tab title. The resolution
-  dialog defaults to Keep Editing and offers explicit Reload, Overwrite,
-  Recreate (for deleted files), or Save As actions as appropriate. Save and the
-  Resolve External File Change command reopen deferred conflicts. Overwrite
-  rechecks the approved disk version before replacing it.
-
-### Documentation cards
-
-- Hover and completion documentation use a draggable scrollbar instead of the
-  row-count/Expand footer. Click the track or use the mouse wheel to read more;
-  short cards show no scrollbar. F1 expansion and Alt+PageUp/PageDown still work.
-- Leading code snippets form a full-width header with rounded top corners and
-  balanced vertical padding; their text stays aligned with the documentation body.
-- Language-tagged code snippets in hover, completion and signature documentation
-  use the editor's syntax highlighting and current theme colors. Unknown languages
-  remain plain code, and inline identifiers retain their compact code styling.
-- Hover documentation now scrolls through the full signature and prose instead
-  of cutting off long content, without moving the editor caret.
-- Hover prose stays left-aligned at the same size with or without signatures,
-  diagnostics or inline formatting. Signature help uses the configured editor
-  font throughout, including the highlighted parameter.
-- Automatic hover targets actual text, stays stable within a word, and leaves a
-  short grace period for moving into the card. Typing, scrolling, selecting,
-  switching panes or leaving the window cancels pending mouse documentation;
-  late replies no longer reopen dismissed cards.
-- Explicit Show Hover opens immediately and survives incidental pointer
-  movement. Completion documentation takes visual priority over hover and
-  signature help; automatic empty/unsupported hover results no longer flash
-  status messages.
-- Hover cards have a wider responsive layout and an opaque reading surface;
-  completion documentation side cards are opaque too.
-- Documentation code spans use the configured editor font at a slightly smaller
-  size, while prose keeps the UI font. Shared wrapping measures the same font
-  roles used for painting, and inline backgrounds no longer spill into nearby
-  prose. Standalone code avoids stacked backgrounds, and signatures have balanced
-  vertical padding. Screenshot fixtures use both bundled fonts and the native
-  cursor-overlay renderer.
-- Markdown paragraphs reflow across source soft breaks, while explicit hard
-  breaks and code-block newlines remain intact.
-
-### Indent guides
-
-- Added indentation guides with an Appearance toggle (`indent_guides`, enabled
-  by default). Spaces and tabs use the existing text-column geometry, with
-  horizontal clipping and no guides on soft-wrap continuation rows. Guide
-  spacing follows common indentation increases, including two-space Lisp/YAML,
-  instead of assuming every document uses four-space indentation.
-- Added `ui.editor.indent_guide` to theme definitions, with subdued colors in
-  all 14 bundled themes and a foreground/background-derived fallback for older
-  custom themes. RGB and translucent RGBA overrides are supported.
-
-### Internal cleanup
-
-- Rendering and editing now share tab-column conversion, and split-pane layout,
-  hit testing and resize handling share child-rectangle calculations.
-- Removed the duplicate navigation command-merging helper. Problems-panel
-  grouping uses borrowed traversal without temporary group lists, and opening
-  a diagnostic no longer clones its full payload.
-- UI labels, Settings controls and overlay text now share one UTF-8-safe
-  truncation routine with matching font measurements. Text that fits stays
-  borrowed where possible; widths too small for an ellipsis produce empty text
-  instead of overflowing.
-
-### Context menus
-
-- Context menus size to their labels and shortcuts, up to 520 logical pixels
-  and within the window. Iconless lists no longer reserve an empty icon column.
-- Menu shortcut chips are 20% smaller and vertically centered using the shared
-  keycap geometry. Rendering and pointer hit targets use the same measured width.
-
-### Fonts
-
-- Separate `editor_font` and `ui_font` preferences. Code and terminal grids
-  default to JetBrains Mono, as do file explorer text, tab titles and all text inputs; the
-  remaining application UI now defaults to bundled Inter.
-  Installed families can be selected in configuration and applied through
-  Reload Configuration. Invalid choices retain safe bundled fallbacks.
-- Code and UI share the text painter with independent glyph caches. UI labels
-  use measured glyph advances; inputs retain matching text, selection and caret
-  metrics in the editor font.
-- Cursor redraws, text fields and mixed code/UI surfaces retain the correct
-  font and baseline.
-
-### Linux builds
-
-- Fixed missing Janet and AppleScript scanner symbols when linking with GNU ld.
-  Their shared compatibility build now retains the scanner objects independently
-  of archive order.
-- Gate the macOS-only open-file sender to its platform, keeping Linux builds
-  free of unused-code warnings while retaining the shared automation tests.
-
-### Clipboard
-
-- Keep copied text available on Linux desktops without a clipboard manager.
-  Copy and paste now share a persistent, ordered background worker instead of
-  dropping clipboard ownership after each operation. This applies to editor,
-  terminal and other surfaces using the existing clipboard commands.
-
-### Keyboard shortcuts
-
-- Settings shortcuts now work from terminals, docks and other dialogs. Chords
-  for global commands work in those contexts too; editor-only bindings are
-  filtered before matching so they cannot capture input or block an eligible
-  global binding.
+### Keymap
+
+- User keymaps accept space-separated chords such as `ctrl+k ctrl+c`. Editor
+  dispatch resolves each keystroke once, fixing lost non-global chord
+  completions.
+- Add an optional `base: conventional` line to `keymap.yaml`. It changes
+  `cmd+p` (file finder), `cmd+shift+p` (command palette) and `cmd+d` (select
+  next occurrence); user entries still win.
+- Key names support Unicode character keys, the literal `plus` and
+  `literal_space` aliases and F1–F24. Keymap-file reads are bounded to 1 MiB.
+- Palette and context-menu shortcut hints now come from the loaded keymap,
+  respecting rebindings, unbinding, conditions and shadowed sequences. Keycaps
+  support platform modifier symbols/text.
+- Shortcuts and chords for global commands now work from terminals, docks and
+  dialogs; editor-only bindings are filtered before matching so they cannot
+  capture input or block an eligible global binding.
+- Conditional chord prefixes now check the same context rules as completed
+  bindings. Inactive branches no longer capture keys or keep a pending
+  sequence alive; eligible alternatives and existing precedence are preserved.
+  The documented `sidebar_focused` keymap condition is now accepted by YAML
+  parsing.
 - Alt-containing chord shortcuts no longer trigger the bare-Alt double-tap
   multi-cursor gesture. Actual double-tap-and-arrow navigation is preserved.
 
-### Terminal links
-
-- Hold Cmd on macOS (Ctrl elsewhere) to underline a terminal web link and show
-  a pointer cursor; modifier-click opens it in the default browser. Ordinary
-  clicks still select text. Both plain URLs and explicit OSC 8 links work,
-  including wrapped text and scrollback.
-- Preview and terminal navigation share a validated HTTP/HTTPS browser launcher;
-  terminal output cannot launch file, script or other custom URL schemes.
-
-### Terminal selection
-
-- Drag to select terminal output; double-click selects a word and triple-click
-  selects a line. Copy with Cmd+C on macOS or Ctrl+Shift+C elsewhere, without
-  changing the editor document or sending input to the shell. Plain Ctrl+C
-  still interrupts the shell.
-- Selection stays with its terminal tab. Clipboard extraction uses the terminal
-  engine's wrapped-line, scrollback and Unicode handling; painting and pointer
-  selection share cell geometry. Hidden terminal glyphs are no longer painted.
-
-### Terminal tabs
+### Terminal
 
 - Create, switch and close terminal tabs using the session strip or the
   `Terminal: New/Close/Next/Previous Tab` commands. Each tab retains its shell
   and scrollback; previous/next controls keep overflowed tabs reachable.
-- Terminal tabs share dock layout for rendering, hit testing and PTY sizing.
-  Session IDs are no longer reused after closing a tab, so late output cannot
-  land in a replacement session. Hiding a dock does not cancel a pending shell.
+- Drag to select terminal output; double-click selects a word and triple-click
+  selects a line. Copy with Cmd+C on macOS or Ctrl+Shift+C elsewhere, without
+  changing the editor document or sending input to the shell. Plain Ctrl+C
+  still interrupts the shell. Selection stays with its terminal tab.
+- Hold Cmd on macOS (Ctrl elsewhere) to underline a terminal web link and show
+  a pointer cursor; modifier-click opens it in the default browser. Ordinary
+  clicks still select text. Both plain URLs and explicit OSC 8 links work,
+  including wrapped text and scrollback.
+- Preview and terminal navigation share a validated HTTP/HTTPS browser
+  launcher; terminal output cannot launch file, script or other custom URL
+  schemes.
+- Session IDs are no longer reused after closing a terminal, so late output
+  cannot land in a replacement session. Hiding a dock does not cancel a
+  pending shell. Hidden terminal glyphs are no longer painted.
 
-### Performance investigation
+### Preview
 
-- Shared edit transactions reuse coordinate conversions when a caret and its
-  selection endpoints coincide, reducing repeated Rope lookups for multi-cursor
-  edits across split panes without changing selection or Undo/Redo semantics.
-  [Before/after profiling](benchmark/2026-09-08-multicursor.md) measured
-  two-pane line duplication at 1,000 cursors about one-third faster.
-- Recency context reuses an unchanged snippet's token index instead of repeating
-  whole-ring similarity checks. It still captures current text, refreshes recency
-  order and region metadata, and fully deduplicates changed snippets.
-  [Optimized profiling](benchmark/2026-09-08-recency-refresh.md) measured the
-  unchanged 32-snippet refresh at 0.66–0.67 ms, down from 4.54 ms; edited
-  refresh remains about 4.6 ms.
-- Plain Find queries can use a non-overlapping literal matcher when both query
-  and document are ASCII. Unicode, regex and whole-word queries retain the
-  existing engine and character-offset semantics.
-  [Profiling](benchmark/2026-09-08-find-literals.md) measured dense 100,000-line
-  cold scans at 3.4–3.5 ms, down from about 7.1 ms, with a small matcher-allocation
-  tradeoff and no document-sized case-folding copy.
-- Find overview markers reuse Rope chunk coordinates instead of constructing a
-  Rope slice for every matched line. Newline semantics and snapshot-bound,
-  lazy overview caching remain unchanged.
-  [Before/after profiling](benchmark/2026-09-08-find-overview.md) measured dense
-  100,000-line worker medians of 10.2–10.3 ms, down from 11.1–11.6 ms.
-- Added focused cold Find and worker-computation profiling modes, with
-  [dense/sparse/absent results and CPU samples](benchmark/2026-09-08-cold-find.md).
-  This adds reproducible diagnostics without changing search behavior.
+- Markdown preview renders fenced `mermaid` diagrams using the preview theme.
+  Mermaid and Markdown code highlighting are bundled with the application, so
+  diagrams and syntax-highlighted code do not require a CDN connection;
+  ordinary prose previews omit the unused libraries. Invalid diagrams show
+  their source and an explanation. See `samples/mermaid.md`.
+- Resolve Markdown and HTML preview images, stylesheets, fonts, and local
+  links from the source document's directory. Parent references stay within
+  the workspace (or a standalone document's folder); root-relative URLs use
+  that boundary. Support escaped and Unicode filenames, and open existing
+  local links in the attached editor group. Resource reads run on a bounded
+  worker, reject special files and escaping symlinks, and enforce a 256 MiB
+  limit.
+- Keep Markdown and HTML previews visible as frozen snapshots behind command
+  palettes and modals on macOS, Windows, and Linux, with a native text
+  fallback when capture fails or times out.
+- Refresh Markdown and HTML previews when switching to unedited documents,
+  opening or reactivating files, and moving tabs between groups. Explicit
+  Refresh now reloads unchanged content; failed webview updates remain
+  eligible for retry.
+- Keep live previews clear of pane dividers and borders, using the same bounds
+  as their overlay snapshots and accounting for native view rounding.
 
-### Completion efficiency
+### CSV
 
-- LSP completion rows retain the original typed protocol item through filtering
-  and resolve debouncing. JSON is built only when an actual resolve request is
-  sent, avoiding eager copies of every candidate's fields and opaque server data.
-  Snippet normalization, initial edits and resolve round-trip contents are unchanged.
-- Completion-response debug traces now report identity and item count without
-  formatting or logging the entire candidate payload.
-- The [before/after benchmark](benchmark/2026-09-08-completion-responses.md)
-  measured about 81% fewer freshly allocated bytes for 1,000-item conversion;
-  this is not an end-to-end menu-latency measurement.
+- Make CSV cell commits undoable document transactions that map peer-pane
+  cursors and refresh other CSV views. Preserve empty single-field records and
+  Unicode text containing the former internal `ú` separator.
+- Allow manual scrolling past the selected cell without snapping back on
+  redraw. Keyboard navigation and viewport resizing still bring the selection
+  into view, using rendered column widths.
+- Index CSV records during parsing so cell edits copy only one record,
+  preserve quoted multiline records, and reject stale document snapshots.
 
-### Workspace-aware inline suggestions
+### Theming
 
-- Providers can opt into `workspace_retrieval` context: bounded, background BM25
-  ranking of workspace declarations using the existing syntax/outline registry.
-  Respects ignore files, skips hidden/generated directories and symlinks, and uses
-  unsaved open buffers instead of stale disk text. Requests are revalidated before
-  provider submission. No workspace source is collected by default.
-
-### Managed local suggestions
-
-- Inline providers can opt into a window-owned llama-server using a configured
-  executable and local GGUF model. Startup is on demand and loopback-only, with
-  offline mode, health checks, a startup deadline and explicit retry after failure.
-  Canceling generation keeps the model loaded; disabling/changing its provider
-  or exiting stops the owned child. Externally managed servers are unchanged.
-
-### Theme polish
-
-- Hand-tuned the full overlay palettes for Fleet Dark, GitHub Dark/Light,
+- Add the built-in Study theme: a cool graphite palette with restrained teal
+  accents, available in the editor and website theme gallery.
+- Add `ui.editor.indent_guide` to theme definitions, with subdued colours in
+  all bundled themes and a foreground/background-derived fallback for older
+  custom themes. RGB and translucent RGBA overrides are supported.
+- Allow themes to style selected buttons independently of pressed buttons with
+  `ui.button.background_selected`, and disabled labels with
+  `ui.button.foreground_disabled`. Existing themes retain their selected
+  styling.
+- Hand-tune the full overlay palettes for Fleet Dark, GitHub Dark/Light,
   Dracula, Mocha, Nord, Tokyo Night and Gruvbox Dark: distinct selected rows,
-  readable secondary text and shortcut chips, and coordinated diagnostic colors.
-  Custom-theme fallback behavior and the opaque Settings page are unchanged.
+  readable secondary text and shortcut chips, and coordinated diagnostic
+  colours. Custom-theme fallback behaviour is unchanged.
+- Improve muted status and inactive-tab labels in bundled dark themes so
+  status and tab text meet a 4.5:1 palette contrast floor. Custom theme
+  colours, existing backgrounds, syntax colours and active-tab accents are
+  preserved.
 
-### Scrollbar consistency
+### Sema
 
-- Settings scrolls continuously in pixels, with clipped partial rows at both
-  edges. Trackpad movement and thumb dragging no longer snap to settings or
-  section headings; keyboard navigation reveals rows with minimal movement.
-
-- Settings and list modals now use the shared scrollbar geometry, standard-width
-  hit area, theme colors and renderer instead of separately painted indicators.
-  Thumbs can be dragged and tracks clicked, including to the last settings row.
-  Settings wheel scrolling preserves the incoming scroll amount instead of
-  forcing a three-row jump. Section headings are included in scroll positioning.
-- Consolidated vertical/horizontal scrollbar messages and pointer-position math.
-  Drag capture ends on release, focus loss, modal changes and window resizing.
-
-### Settings page
-
-- Settings remains a separate preferences page with category navigation, compact
-  rows, descriptions, checkboxes and choice controls. Language servers and AI
-  providers use two-pane record editors; keybindings live in the Keymap category.
+- Parse Unicode identifiers and numeric-tower literals, and refresh builtin
+  and macro highlighting from the current Sema documentation and prelude.
+- Fold balanced Sema forms without relying on indentation.
 
 ### Performance
 
-- Settings and centered overlays skip backdrop blending behind opaque panel
-  interiors. Rounded edges and translucent overlays retain correct compositing.
-- Settings is always a solid page, preserving the theme's background RGB without
-  allowing editor content to show through a translucent overlay theme.
-
-- Modal backdrop dimming now reuses the clipped rectangle-blend primitive,
-  removing repeated per-pixel clip-stack checks while preserving rendered colors.
-- Added Settings scrolling CPU probes for debug and optimized builds, with
-  separate update, hit-layout, backdrop and rendering measurements.
-
-- Usages previews are prepared off the event loop with replaceable work and
-  bounded file reads (1 MiB per file, 4 MiB per response). Slow or unreadable
-  previews fall back to navigable file/line entries after 250 ms. Results retain
-  unsaved-buffer previews, deduplicate identical locations before the 200-row
-  limit, and discard previews from superseded queries.
-
-- Forward edit batches index pristine offsets once per mapped position set,
-  replacing per-cursor scans through every edit with binary searches. Typing,
-  deletion, duplication, completion and peer-pane selections share this mapper;
-  duplication records each copy's final start instead of repeatedly scanning
-  later edits. Insertion affinity, replacement clipping and exact undo snapshots
-  are unchanged. Selection-only Find keeps its distinct boundary behavior.
-
-- Undo/Redo skips per-edit cursor mapping for panes restored from exact history
-  snapshots. Newly opened panes and selection-only Find scopes still follow the
-  edits. Position capture now uses one filtered path shared with ordinary edits.
-  Release probes cover deletion, selection/line duplication and their separate
-  Undo/Redo stages at up to 1,000 cursors in one or two panes.
-
-- Completion benchmarks now cover multi-row ghost arrival, cycling, blink,
-  type-through, width reflow and on-screen CPU rendering. Fixtures assert that
-  previews remain projected and visible after viewport initialization; source
-  rewrapping is measured separately from ordinary projection updates.
-
-- Idle completion-context deduplication indexes each captured snippet once and
-  compares retained token ranges, eliminating repeated token-tree construction
-  for every pair. The exact similarity rule, recency order and capture limits
-  are unchanged. Token indexes stay runtime-local; request/cache payloads remain
-  text only. Completion benchmarks now cover idle fill/refresh, ordinary
-  observation and attachment at 8- and 32-snippet sizes.
-
-- Inline suggestions reuse normalized results from a worker-local LRU cache,
-  bounded to 256 entries and 8 MiB of retained source/result payload. Matching
-  context can replay after backspace/retype or return a compatible alternative's
-  remainder after typing/acceptance. Document, file, language, provider settings,
-  prefix and suffix are checked; cached replies use the current request snapshot.
-  Explicit requests still fetch a fresh result. Errors and empty results are not
-  cached, and no cache data is written to disk.
-
-- Find display scans for documents of at least 256 KiB run on a coalescing
-  background worker. Pending searches show “Searching…” and hide stale marks;
-  replies are checked against the document, buffer revision, query and scope.
-  Explicit navigation and replacement retain a fresh synchronous fallback when
-  current results are not ready.
-
+- Open very large source and SQL files without parsing them whole. A document
+  over 8 MiB in a highlighted language is now highlighted around the viewport
+  and re-highlighted as you scroll, instead of building a syntax tree for the
+  entire file. A 147 MiB SQL dump went from about 45 s of background work and
+  8 GiB of memory to about 0.2 s and 0.2 GiB; a 4.4 GiB dump opens in about
+  4 s. Outline, syntax folds and syntax-aware selection are not available for
+  such documents.
+- Fix highlight extraction rescanning a line from its start for every token.
+  A 7.8 MiB file with megabyte-long lines took 25 s to highlight; it now takes
+  0.75 s.
+- Stream literal Find queries over rope chunks and search regex and Unicode
+  case-insensitive queries directly over document ropes instead of copying the
+  entire document; patterns unsupported by the rope backend fall back to the
+  contiguous engine. Scoped searches no longer retain out-of-selection
+  matches.
+- Plain Find queries use a non-overlapping literal matcher when both query and
+  document are ASCII.
+  [Profiling](benchmark/2026-09-08-find-literals.md) measured dense
+  100,000-line cold scans at 3.4–3.5 ms, down from about 7.1 ms.
+- Halve Find match-offset storage on 64-bit systems for documents fitting
+  32-bit character offsets; larger documents retain full-width offsets.
+- Find computes overview lines only when needed, reusing rope chunk
+  coordinates. Scrollbar marks from Find and diagnostics share a per-pane
+  pixel-row cache across full and caret-only redraws.
+  [Before/after profiling](benchmark/2026-09-08-find-overview.md) measured
+  dense 100,000-line worker medians of 10.2–10.3 ms, down from 11.1–11.6 ms.
+- Multi-cursor edit batches index pristine offsets once per mapped position
+  set, replacing per-cursor scans through every edit with binary searches, and
+  reuse coordinate conversions when a caret and its selection endpoints
+  coincide. [Before/after profiling](benchmark/2026-09-08-multicursor.md)
+  measured two-pane line duplication at 1,000 cursors about one-third faster.
+- Undo/Redo skips per-edit cursor mapping for panes restored from exact
+  history snapshots, and cursor movement no longer copies undo/redo history.
+- Keep cursor-line, status-bar and Problems-panel redraws independent when
+  combined. Limit cursor movement and text edits to affected panes; the usages
+  popup no longer forces full-window repaints on cursor blink.
+- Prepare only visible Problems rows instead of copying the entire diagnostic
+  list on each repaint, and skip dock/tree layout preparation on narrow
+  redraws.
 - Range decorations reuse visible-row geometry and lazily prepared text across
-  highlights and diagnostics, visiting only intersecting wrapped rows. Tint and
-  stroke order is unchanged. The existing text-decoration timing stage now also
-  includes the range-decoration pass.
+  highlights and diagnostics, visiting only intersecting wrapped rows. Wrapped
+  rendering copies only the current visual segment.
+- Reuse syntax-worker document snapshots across parsing, incremental caches
+  and injection queries instead of making redundant whole-document copies.
+- Reduce CSV grid parsing allocations by reading directly from the document
+  rope, update record offsets logarithmically after a cell edit, and refresh
+  indexed cells directly during undo/redo.
+- Speed up line-ending detection when opening text files by searching rope
+  chunks for newlines.
+- Centred overlays skip backdrop blending behind opaque panel interiors.
 
-- Shared edit transactions skip old-position mapping for a pane whose carets
-  already have explicit final offsets. Typing and completion avoid mapping those
-  positions only to overwrite them. Paste distribution checks allocate no line
-  vector for one cursor and bound it by cursor count for multiple cursors.
+### Automation
 
-- Find computes overview lines only when needed, walking adjacent matches without
-  repeated whole-rope position lookups. Scrollbar marks from Find and diagnostics
-  share a per-pane pixel-row cache across full and caret-only redraws, refreshed
-  when search inputs, document content, diagnostics, wrapping or track size change.
+- Add window-local focus, pointer and pixel/line wheel input to the automation
+  bridge, CLI and MCP. State reports shared editor/scrollbar geometry for
+  targeting input without moving the system cursor.
+- Add bounded automation and MCP document-range reads for files of any size,
+  including Unicode character offsets and revision metadata for paged reads.
+- Automation reports `soft_wrap` and `visual_row_count`; the overlay snapshot
+  reports Find `status` and `options`. Screenshot scenarios accept
+  `soft_wrap`, `whole_word` and `use_regex`.
+- CLI and automation open acknowledgements wait for tab installation; `--wait`
+  still waits for those documents to close.
 
-### Changed
+### Command line
 
-- Bindable command names now derive from the command enum, so new actions such
-  as ToggleUsages and RestartLanguageServer cannot be omitted from YAML parsing.
-  Default keymaps share the embedded YAML registry and return independent
-  snapshots for user overrides; the duplicate hardcoded keymap is removed.
-  Save/Open/Quit remain as minimal emergency bindings for invalid embedded YAML.
+- Add `token --completions <shell>` to print shell completion scripts for
+  bash, zsh, fish, powershell and nu.
 
-- Loaded documents retain their original and resolved file identity. LSP
-  diagnostics and current-file Problems use the same snapshot without repeated
-  filesystem lookup, including differently named symlinks and missing targets.
-  File URI encoding preserves Unix filename bytes, roots and parent components;
-  malformed encodings and NUL paths are rejected. Async open/save integration
-  follows separately.
+### Platform and packaging
 
-- The LSP client decodes complete workspace-symbol responses, rejecting unusable
-  locations and bounding retained rows. Shared ranking removes duplicate symbols
-  independently of server response order. This protocol foundation does not yet
-  enable the Search Everywhere Symbols tab on its own.
+- Register Token as an available editor for supported text and source files in
+  Windows Explorer and Linux file managers, without changing existing
+  defaults.
+- Build Windows installers with WiX instead of the experimental MSI generator,
+  with a standard install-directory dialog, Start menu shortcut, and bundled
+  application/font licences. Resize the Windows executable icon to the ICO
+  format's supported dimensions so its icon and version resources are
+  embedded.
+- Keep copied text available on Linux desktops without a clipboard manager.
+  Copy and paste now share a persistent, ordered background worker instead of
+  dropping clipboard ownership after each operation.
+- Fix missing Janet and AppleScript scanner symbols when linking with GNU ld
+  on Linux.
 
-- Startup files use the same preparation and tab installation as later opens:
-  images get image tabs, binaries get placeholders, and duplicate/symlink paths
-  reuse one document. Successful tabs keep CLI order; failed paths remain visible
-  in the status message. CLI cursor positions clamp to the first successful file.
-  Workspace startup also records the workspace with recent files; recent entries
-  reuse prepared document identities without another filesystem lookup.
+### Website
 
-- Model construction no longer reads configuration, histories or file paths.
-  Rust callers use `AppModel::new(width, height, scale)` for an empty model or
-  `with_document` for prepared text. Runtime startup owns disk preparation.
+- Add an agent session browser at `/agent`: the 171 archived development
+  sessions are listed chronologically with filters for agent, turn count, tools
+  used, dates and files touched, and each opens as a rendered transcript. The
+  Built with AI page links to it instead of the Markdown exports on GitHub.
+- Build and run the website with Bun (`bun install`, `bun run build`); Markdown
+  formatting recipes use `bunx prettier`.
 
-- Removed the unused `TextEditMsg`/`EditContext` routing API and `RopeBuffer`
-  wrapper. Document, modal and CSV input continue through their existing message
-  handlers, sharing editing primitives without a second dispatch surface.
+### Development
 
-- Editor documents and small text fields now share cursor, position and selection
-  types. Duplicate definitions were removed while preserving selection direction,
-  half-open ranges, Unicode text extraction and desired-column behavior.
-
-- Dropdown settings now live under `completion.menu`: automatic opening,
-  minimum candidate word length and local-word policy. Turning automatic menus
-  off still allows Ctrl+Space, manual path continuation, signature help and
-  configured inline suggestions. The existing `completion.enabled` master switch
-  is unchanged. Legacy `completion.words` loads compatibly and is migrated on
-  save; explicit nested values win and unknown settings remain preserved.
-
-- Completion documentation scrolls independently from the suggestion list,
-  including long signatures and code examples. F1 expands/collapses it, and
-  Alt+PageUp/PageDown scrolls a page.
-  Cards wrap into available side space without covering the menu. Selection
-  changes reset the view; late local-path results preserve an unchanged server
-  item's position. Wheel events use current hit-test geometry after resizing.
-
-- Completion, hover and signature documentation use the preview's Markdown
-  parser for nested formatting, matching code fences, escaped text, reference
-  links, lists, quotes and tables. Code examples retain literal links and markup;
-  cards remain native text with no HTML execution or remote resource loading.
-
-- Context-aware file-path suggestions use the existing completion dropdown and
-  Undo transaction, alongside language-server results. Relative paths resolve
-  from the current file or workspace; directories continue into their children.
-  Markdown links encode spaces, Unicode filenames retain exact prefix matching,
-  and duplicate local/server insertions are shown once. Directory reads use a
-  bounded, replaceable worker separate from ordered saves; stale replies cannot
-  reopen a dismissed menu or edit a different document or pane.
-
-- Find and path completion share the latest-request worker lifecycle, including
-  cancellation, non-blocking shutdown and panic-to-failure replies. Find's
-  synchronous fallback and mid-scan interruption remain separate follow-ups.
-
-- Undo and Redo restore each existing pane's exact selections, cursor order,
-  active cursor and desired columns, including positions clipped by deletions
-  and overlapping selections merged while typing. History is tied to editor
-  identity rather than whichever split invokes Undo. Newly opened panes keep
-  mapped live positions; closed panes are not recreated.
-
-- Inline suggestions occupy real visual rows, including wrapped continuations,
-  and shift existing text after the cursor instead of painting over it. Explicit
-  requests can preview mid-line insertions; automatic requests retain the
-  configured end-of-line gate. Rendering, mouse placement, IME anchors and
-  scrolling share the same projection. Ghost clicks map to the insertion point;
-  source selections and diagnostics do not include the speculative text.
-  Compatible type-through keeps the inline suggestion instead of opening a
-  competing automatic dropdown. Escape and navigation remove the projection;
-  acceptance remains an undoable document edit.
-
-- Inline providers can opt into idle recency context from open text buffers.
-  File switches, saves and large cursor jumps queue bounded snippets; the ring
-  updates after 750 ms of editor inactivity and removes near-duplicates by token
-  similarity. llama.cpp receives native extra context; other transports receive
-  commented snippets for supported languages. Context is disabled by default,
-  stays in memory, and participates in result-cache identity and memory bounds.
-  Provider/workspace changes clear the ring; closed and renamed sources are evicted.
-
-- Inline providers can opt into raw FIM prompts with `prompt_format`: Qwen,
-  StarCoder, CodeLlama, DeepSeek, Codestral or Mellum, plus conservative model-name
-  inference. Ollama bypasses its template in raw mode; OpenAI-compatible requests
-  send the rendered prompt without a native suffix field. Native behavior remains
-  the default. Prompt construction and leaked-token cleanup share vocabulary data,
-  including DeepSeek's Unicode tokens. Unsupported combinations fail explicitly.
-
-- Inline suggestions apply syntax-aware bracket sanity and indentation filters
-  after cache lookup. Recognized strings/comments are preserved; ambiguous
-  parser recovery leaves candidates unchanged. Rust, Go, JavaScript, C and C++
-  indentation follows the document's tab/space tendency, retaining visual columns.
-  Other languages keep their indentation unchanged. Analysis uses a bounded,
-  local-only snapshot and a shared cooperative work budget, not extra HTTP context.
-  Partial cache replay matches the normalized text actually shown to the user.
-  Empty/rejected refreshes remove an older cached answer at the same context.
-
-- Completion rows distinguish methods (`M`) from functions (`f`) and modules
-  (`m`), preserving the language server's kind. Sources and rendering now share
-  one completion-kind type instead of mirrored enums and a conversion table.
-
-- Inline suggestions retain and cycle multiple provider results. OpenAI-compatible
-  providers accept `n: 1..8` (default 1); unsupported transports reject `n > 1`.
-  Alt+]/Alt+[ cycle compatible alternatives without editing or making a request.
-  Empty/duplicate results are omitted, and already typed or accepted text is
-  preserved when cycling. Ghost text shows the compatible choice position/count.
-  macOS Option shortcuts try the typed character first, then the layout's
-  unmodified key; unbound character input keeps its composed text. Chord state
-  advances once even when the event has both interpretations.
-
-- Inline suggestions support OpenAI-compatible native-suffix completions and
-  Mistral FIM through the existing cancelable HTTP/TLS worker. Optional bearer
-  credentials are referenced by environment-variable name (required for Mistral),
-  never stored as resolved values in editor configuration. Authenticated remote
-  endpoints require HTTPS; redirects remain disabled.
-
-- Settings and the Language Servers picker show live server states. Process
-  updates refresh their status without changing the query or selection.
-  Shared overlay rows keep a gap between their text and right-hand accessories.
-
-- Added searchable Settings (`Cmd+,` / “Open Settings”) as a separate preferences
-  page. General preset controls support keyboard cycling and clicks, save changes
-  immediately, and leave hand-written off-preset values untouched until a choice
-  is made. Theme selection opens the existing picker. Cursor blink “Off” keeps a
-  steady caret without a zero-delay event-loop wake cycle.
-  Sectioned overlays retain their first heading at the top; narrow footers fit
-  navigation hints and hide secondary text instead of overlapping it.
-
-- Find replacements now share ordinary editing's undo transaction and position
-  mapping. Replace All is one undo step, keeps split-pane carets aligned and
-  places the primary caret at the actual first replacement, including multiline
-  Unicode text. Selection-only bounds track edits and undo/redo, and
-  Replace-and-Find no longer skips adjacent matches. Identical replacements
-  preserve dirty state and redo history.
-
-- Character/word deletion, cut, line deletion, duplication and indentation now
-  use the shared edit transaction. Overlapping removals delete text once; all
-  carets follow same-line and multiline edits, and no-op deletes add no undo
-  entry. Backspace/Delete join CRLF lines in one operation. Non-contiguous line
-  deletion retains the active caret, and duplication captures every source before
-  editing so one cursor cannot change another's copied text. Copy/cut preserve
-  per-selection clipboard order and report character counts rather than bytes.
-
-- Typing, newline insertion and paste share one multi-cursor edit planner. They
-  replace each selection, keep same-line sibling carets aligned, and apply a batch
-  as one undo step. Surround preserves peer positions inside the selected text
-  and places the accepting caret correctly after Unicode text. Paste character
-  counts now report characters rather than UTF-8 bytes.
-
-- Ordinary edits now map other split panes' cursors and selection endpoints from
-  the actual edit operations, sharing completion and undo/redo mapping. This
-  fixes multiline paste columns, newline joins, selection replacement and batch
-  edits leaving peer positions behind. No-op edits preserve peer navigation state.
-
-- Open documents now share a boundary-resolved file identity across tab reuse,
-  navigation, LSP diagnostics and Problems scope. Differently named symlinks no
-  longer lose current-file Problems, and lookups do not recanonicalize files.
-  Successful saves/reloads refresh identity; stale replies and path changes
-  cannot keep using aliases belonging to an old file.
-
-- Configuration directory preparation, default-keymap creation and log selection
-  now run on the ordered file worker, sharing the normal file-open request/reply
-  path. Delayed config-file opens retain their original split and respect newer
-  tab choices; closed groups and duplicate replies cannot reveal a directory.
-
-- New-tab file reads, validation, alias lookup and image decoding run on the
-  ordered background file worker. Delayed opens retain their requesting split;
-  navigation converts and clamps coordinates only after the destination loads.
-  Newer tab/cursor choices are not displaced by an older open reply. Reusing an
-  image or binary file in another split preserves its viewer/placeholder mode.
-  Split image views share immutable decoded pixels instead of copying them.
-- Native file-dialog selections open in their original group, even if focus
-  moves while the dialog is open. CLI/automation open acknowledgements wait for
-  tab installation; `--wait` still waits for those documents to close.
-- Workspace edits prepare closed text files in the background before applying
-  edits or acknowledging success. Changed/closed targets and load failures
-  reject the deferred operation; code-action follow-up commands wait for edits.
-
-- Save, Save As and explicit reload replies are tied to the initiating document.
-  Switching tabs cannot apply them to another buffer, and a stale reload cannot
-  replace intervening edits. Save As keeps the document selected when its dialog
-  opened and changes its path only after a successful write.
-- Save and Save As share an ordered background writer, preventing older writes
-  from overtaking newer ones within a window. Save completion and undo/redo use
-  the saved text snapshot, preserving edits made during a save and distinguishing
-  different undo branches at the same history depth. LSP save notifications carry
-  the actual saved text.
-  File-reply tracing excludes buffer contents.
-- Save/Save As reject image and binary placeholders instead of writing their
-  placeholder text buffer over the file. Text-backed CSV editing remains savable.
-
-- Configuration-opening actions share one runtime preparation command. Keyboard
-  and palette log actions now follow the same path; preparation failures appear
-  in the status bar. Log selection ignores backup files and directories and
-  reports when no log is available.
-- Opening keybindings or logs now opens/reuses a normal tab, preserving the
-  previously focused buffer and unsaved edits in an already-open resource.
-  Default keymap creation uses exclusive creation and never replaces an existing
-  file, including an empty keymap or a symlink to a custom keymap.
-
-- Palette and context-menu shortcut hints now come from the loaded keymap,
-  respecting rebindings, unbinding, conditions and shadowed sequences. Keycaps
-  support platform modifier symbols/text.
-- User keymaps accept space-separated chords such as `ctrl+k ctrl+c`. Editor
-  dispatch resolves each keystroke once, fixing lost non-global chord completions.
-  Manual keymap changes load when reopening Settings → Keymap or restarting;
-  automatic file watching is not implemented.
-
-- Document cursor movement now shares one internal target/selection-policy path
-  for arrows, words, line/document boundaries and paging. Existing shortcuts,
-  selection behavior and wrapped navigation are unchanged.
+- Add a native UI gallery (`just ui-gallery`) with specimens for buttons,
+  fields, menus, tabs, docks, the file explorer, Problems, Usages, Search
+  Everywhere collections, scrollbars and editor decorations.
+- Add the `profile_open` binary, which times the phases of opening one text
+  file without a window (`cargo run --release --bin profile_open -- <file>`,
+  with `--load-only` to skip syntax work).
+- Add `just profile-render`. Multi-split render profiling now uses independent
+  documents, cycles supplied files correctly, activates CSV/TSV grid mode, and
+  uses real syntax highlights and mode-specific scrolling. Invalid input files
+  fail setup instead of yielding misleading measurements.
+- Add `just profile-workloads` and `just profile-workloads-debug` for
+  production-path timings, including focused cold Find and worker-computation
+  modes ([results](benchmark/2026-09-08-cold-find.md)), plus `just bench-wrap`,
+  `just gate-csv`, `just smoke-input` and `just reinstall`.
+- Bindable command names derive from the command enum, and default keymaps
+  share the embedded YAML registry; the duplicate hardcoded keymap is removed.
+  Save/Open/Quit remain as minimal emergency bindings for invalid embedded
+  YAML.
 - Rust integration callers must send messages through `update(model, Msg)`;
-  individual message handlers and internal LSP/syntax scheduling exports are no
-  longer public. Runtime/view helpers with existing callers remain available.
-
-### Added
-
-- Keymap preferences share the existing YAML parser and merge engine for base
-  presets, typed conflict checks and override serialization. Optional
-  `base: conventional` changes `cmd+p`, `cmd+shift+p` and `cmd+d`; user entries
-  still win. Chord parsing now shares one sequence parser, supports Unicode
-  character keys, literal `plus`/`literal_space` aliases and F1–F24, with bounded
-  keymap-file reads. Bindable names and the unassigned-command list derive from
-  the command enum rather than another registry.
-
-- Settings has a Keymap category with searchable merged bindings, shared
-  shortcut chips, context-aware exact/prefix conflict warnings, and explicit
-  four-stroke capture/save/cancel. Captured shortcuts do not execute editor or
-  debug commands. Saves update the live keymap and persist OS-local overrides;
-  sibling contexts, foreign-platform entries and unknown YAML keys are preserved.
-  Stale, invalid, read-only and linked files are not overwritten. The optional
-  Common base changes only Command+P, Shift+Command+P and Command+D;
-  user overrides retain precedence. YAML comments/formatting are not retained.
-
-- Search Everywhere searches workspace symbols from running, capable language
-  servers. The Symbols tab (or `@` on an empty query) offers keyboard/mouse
-  navigation; All includes a capped symbol group. Queries are debounced and
-  cancelled on change, with stale/restarted-server replies rejected. Results
-  are deduplicated, capped, and opened through shared UTF-16-aware navigation;
-  loading, partial failure and result-limit states are visible.
-
-- TabbyML inline completions through `transport: tabby`, using its native segments
-  API and the shared cancellation, bounded-response, credential, filtering and
-  acceptance pipeline. Model selection and generation limits stay server-side.
-
-- Local inline completion statistics record one outcome per offered response:
-  accepted (including partial acceptance), dismissed, or fully typed through.
-  Only configured provider names and aggregate counts are stored; no source,
-  suggestion text, connection settings, or network telemetry. Counts are merged
-  on the background file worker. “Open Inline Completion Statistics” opens the
-  JSON file; `completion.inline.statistics` and the corresponding Settings
-  control can disable collection.
-
-- Find Usages opens persistent, file-grouped results in the Usages dock panel.
-  Results stay available while navigating; Show Usages retains the transient
-  popup. The panel supports mouse and keyboard navigation, collapse/expand,
-  paging and scrolling, and can be reopened with View: Toggle Usages. Loading,
-  cancellation, unavailable servers, timeouts, empty results and the 200-result
-  limit are shown explicitly. Late responses do not steal focus or reopen a
-  closed panel.
-
-- Markdown preview renders fenced `mermaid` diagrams using the preview theme
-  and the bundled renderer. Invalid syntax keeps the source visible with an
-  explanation. Other code fences retain syntax highlighting. See
-  `samples/mermaid.md`, including diagram-local spacing for self-loop labels.
-
-- **Cancelable inline providers:** Ollama `/api/generate` joins llama.cpp
-  `/infill`, with model selection, configurable `keep_alive` (default `-1`),
-  and a clear error for models without suffix support. Both transports support
-  HTTPS with certificate validation. Superseding, dismissing, changing panes,
-  moving/selecting, disabling or reconfiguring the provider, losing focus, and
-  quitting cancel pending work. Replies are size-bounded and redirects are not
-  followed; canceled requests do not count toward failure backoff.
-
-- **Partial inline acceptance:** Cmd+Right (Ctrl+Right on Windows/Linux) accepts
-  the next leading word run while a suggestion is visible. “Accept Inline
-  Suggestion Line” accepts through the next newline and is available in the
-  palette, automation, and custom keybindings. Each portion is one undo step;
-  the remaining ghost text stays visible without another backend request.
-  Acceptance uses the active cursor and preserves other cursors and selections
-  in split panes. Full accept and dismiss are now palette-visible as well.
-
-- **Per-pane soft wrap**: Alt+Z or “Toggle Soft Wrap” in the command palette
-  wraps at whitespace without changing document text. Rendering, selection,
-  mouse placement, caret anchors, arrow/page movement, and scrolling use the
-  shared visual-row mapping. Continuation rows have gutter markers; wrapped
-  panes disable horizontal scrolling. Layout updates reuse unaffected lines
-  after edits, including edits seen by another split. Automation reports
-  `soft_wrap` and `visual_row_count`; screenshot files accept `soft_wrap`.
-
-- **Inline suggestions (ghost text)** (autocomplete Phase 2): a
-  `completion.inline` config block plus a `completion.providers` entry point
-  Token at a local llama.cpp server's `/infill` endpoint. Typing at the end
-  of a line schedules a debounced request on a worker thread; the reply
-  appears as dimmed ghost text after the cursor (multi-line suggestions show
-  the first line and a `⏎ +N lines` badge). Typing through it consumes it,
-  Backspace un-consumes, Tab accepts the rest as one undo step and chains
-  the next request, Escape dismisses, and ⌥\\ asks explicitly. Replies are
-  guarded by document, revision, and cursor; a menu completion wins over
-  ghost text. Backend errors are status transients, and auto-trigger pauses
-  after three consecutive failures until triggered manually. New theme key
-  `editor.ghost_text` (derived from foreground/background when absent),
-  `inline_suggestion` in the automation `state` snapshot, and an
-  `inline_suggestion` field in screenshot scenarios.
-
-- **Find options, match count, and selection scope:** the docked Find bar shows
-  "3 of 42", "No matches", or the regex error, with case, whole-word, regex,
-  and selection-scope controls. Selection scope captures the primary selection
-  when switched on and restricts navigation, highlights, replace, and replace-all
-  to it.
-  The automation overlay snapshot reports `status` and `options`, and
-  screenshot scenarios accept `whole_word` and `use_regex`.
-
-### Fixed
-
-- Modal pointer actions now preserve their returned runtime commands. Choice
-  saves, tab loads, row activation and outside-click theme restoration use one
-  path instead of silently replacing effects with a redraw.
-
-- Conditional chord prefixes now check the same context rules as completed
-  bindings. Inactive branches no longer capture keys or keep a pending sequence
-  alive; eligible alternatives and existing precedence are preserved. The
-  documented `sidebar_focused` keymap condition is now accepted by YAML parsing.
-
-- Typing a server-declared commit character accepts the selected LSP completion
-  and inserts the character in one Undo step, including auto-imports and snippet
-  caret placement. Punctuation remains visible during item resolution; later
-  typing, navigation, focus or file changes invalidate the pending acceptance.
-  Paste and multi-character keyboard text do not accept highlighted items.
-  Navigating the menu also withdraws an older Enter acceptance, and synchronous
-  resolve fallback preserves the final syntax-update revision.
-
-- LSP completion now retains auto-import and other `additionalTextEdits` sent
-  in the initial completion response, including when the server cannot resolve
-  items or a later resolve fails. Those edits apply with the primary completion
-  in the existing single-cursor transaction and undo step.
-
-- Context menus now highlight the row under the pointer and repaint immediately
-  when it changes or the pointer leaves. Completion, code-action and reference
-  popups share this hover state without changing keyboard selection. Separators
-  remain unselectable.
-
-- Multi-split render profiling now uses independent documents, cycles supplied
-  files correctly, activates CSV/TSV grid mode, and uses real syntax highlights
-  and mode-specific scrolling. Invalid input files fail setup instead of yielding
-  misleading measurements. Run it with `just profile-render`.
-
-- Dropdown completion no longer mixes buffer words or generic snippets into
-  member access (`.`, `::`, `->`). Local suggestions require a matching prefix;
-  code fallback excludes syntax-highlighted comments, strings and keywords,
-  ignores numbers/symbols, and prefers nearby identifiers. Empty local results
-  no longer prevent language-server requests or intercept editing keys. Server
-  relevance and preferred selection are retained, and method parameters/return
-  metadata are displayed when supplied by the server.
-
-- Completion now places every same-line cursor correctly and keeps split-pane
-  cursors and selections aligned. Overlapping word prefixes complete once.
-  LSP boundary inserts no longer get swallowed by the primary completion;
-  snippet caret placement is retained through redo. Planned edits preserve
-  selection direction, and undo/redo transform live positions in peer panes.
-
-- Cursor movement no longer copies undo/redo history. Find navigation, status,
-  highlights and overview marks share revision-checked search results; visible
-  highlights are filtered before position conversion. Wrapped rendering copies
-  only the current visual segment, avoiding repeated whole-line allocations.
-- Resize and font changes now size split-pane viewports from their actual group
-  rectangles. Configuration save failures are reported in the status bar.
-
-- Inline suggestions now show a status-bar progress glyph while a provider
-  request is running. Explicit requests obey the same paint-time tail limit
-  as automatic requests, hidden suggestions cannot intercept Tab, and debug
-  builds render ghost text on full redraws. Superseded replies cannot clear
-  a newer request's progress or replace its suggestion.
-- Configuration saves preserve unknown YAML keys, including nested keys,
-  without restoring deliberately removed known settings. Invalid or unreadable
-  existing files are left untouched. YAML comments and formatting are not retained.
+  individual message handlers and internal LSP/syntax scheduling exports are
+  no longer public. `AppModel::new(width, height, scale)` builds an empty
+  model and `with_document` one for prepared text, without reading
+  configuration, histories or file paths. The unused
+  `TextEditMsg`/`EditContext` routing API and `RopeBuffer` wrapper are
+  removed.
 
 ## v0.6.0 - 2026-09-02
 

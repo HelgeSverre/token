@@ -81,7 +81,7 @@ Customize its behavior in `pyproject.toml` or Ruff's configuration files, or cha
 the command/arguments to another stdin/stdout formatter.
 
 Formatting is undoable in one step. A missing executable, nonzero exit, invalid
-UTF-8, excessive output, or five-second command timeout leaves the buffer unchanged
+UTF-8, excessive output, or command timeout (`timeout_seconds`, 30 by default) leaves the buffer unchanged
 and reports an error. Token does not fall back to LSP after a configured command
 fails. Saves continue unformatted with a warning. Results for changed or closed
 buffers cannot overwrite newer edits.
@@ -92,9 +92,8 @@ entries stay removed after reloading.
 
 ### Auto-save
 
-Auto-save is off by default. The **Files & Session → Saving** group offers focus-loss, idle,
-and combined modes, along with delay presets. **Formatting** has the independent
-**Format on auto-save** switch:
+Auto-save is off by default. `auto_save.mode` selects focus-loss, idle or combined saving and `delay_ms`
+sets the idle delay. `format_on_save` is independent:
 
 ```yaml
 auto_save:
@@ -137,7 +136,7 @@ This confirmation is independent of auto-save; it is not crash recovery.
 
 ### Session restore
 
-The **Files & Session → Session** group controls two independent options, both enabled by default:
+The `session` block has two independent options, both enabled by default:
 
 ```yaml
 session:
@@ -197,7 +196,7 @@ panel is never overridden.
 ### External file changes
 
 `auto_reload: true` (the default) reloads open, unmodified text files when they
-change outside Token. Turn off **Files & Session → Reload external changes** to ask before
+change outside Token. Set `auto_reload: false` to ask before
 reloading even clean buffers. Checks run on filesystem notifications and window
 refocus, including files outside the workspace and ignored files.
 
@@ -210,9 +209,8 @@ another destination through the normal native dialog. Save or the **Resolve
 External File Change** command reopens a deferred conflict.
 
 CSV grids retain their mode on reload. Finish or cancel an active cell edit
-before resolving a conflict. Unreadable, binary, or oversized replacements leave
-the buffer intact and offer Keep Editing / Save As; text reads retain the normal
-50 MiB limit. Image and binary-placeholder tabs do not participate in automatic
+before resolving a conflict. Unreadable or binary replacements leave
+the buffer intact and offer Keep Editing / Save As. Image and binary-placeholder tabs do not participate in automatic
 text reload. These checks are not an atomic lock against concurrent writers.
 
 ### Usages

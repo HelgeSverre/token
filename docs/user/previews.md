@@ -34,7 +34,7 @@ implemented.
 ## Boundaries and compatibility
 
 Local resources are read through a directory capability on a background worker
-with a 32-request queue. Only regular files up to 50 MiB are served. Size is
+with a 32-request queue. Only regular files up to 256 MiB are served. Size is
 checked both before and during reading. Directory listings, special files, and
 malformed URL paths are rejected. Responses use MIME types, `nosniff`, and
 `no-store`, without permissive CORS headers.
