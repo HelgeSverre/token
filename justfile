@@ -1,6 +1,6 @@
 # token-editor task runner — `just --list` for grouped commands.
 # External tools: cargo-nextest, cargo-llvm-cov, bacon, flamegraph, samply,
-# cargo-bundle, cross, cargo-xwin, ImageMagick, and (for formatting) npx.
+# cargo-bundle, cross, cargo-xwin, ImageMagick, and (for formatting) bun.
 
 set shell := ["sh", "-cu"]
 
@@ -105,7 +105,7 @@ test-retry:
 [group('check')]
 fmt:
     cargo fmt --all
-    npx prettier --write "*.md"
+    bunx prettier --write "*.md"
 
 [group('check')]
 format: fmt
@@ -113,7 +113,7 @@ format: fmt
 [group('check')]
 fmt-check:
     cargo fmt --all -- --check
-    npx prettier --check "*.md"
+    bunx prettier --check "*.md"
 
 [group('check')]
 lint:

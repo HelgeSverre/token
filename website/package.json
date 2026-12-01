@@ -3,10 +3,11 @@
   "type": "module",
   "version": "1.0.0",
   "scripts": {
-    "dev": "astro dev",
-    "prebuild": "node scripts/generate-themes.mjs",
-    "build": "astro build",
-    "preview": "astro preview"
+    "dev": "bun --bun astro dev",
+    "prebuild": "bun scripts/generate-themes.mjs",
+    "build": "bun --bun astro build",
+    "preview": "bun --bun astro preview",
+    "dev:archive": "bun scripts/dev-agent-archive.mjs"
   },
   "dependencies": {
     "@astrojs/sitemap": "^3.7.6",
