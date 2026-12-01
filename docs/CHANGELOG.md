@@ -72,6 +72,17 @@ unchanged.
   name (`pub fn run`, `impl Display for Token`, `## Usage`) in the code font
   with the document's syntax colours, replacing the kind badges. Nested
   symbols get indent guides.
+- Extend the Outline to 47 more languages and fill gaps in the existing
+  ones. New: CSS, SCSS, JSON, TOML, INI, XML, KDL, HCL, CUE, GraphQL,
+  Dockerfile, Hurl, Typst, Tera, Astro, Pest, Bash, Fish, Nushell, Tcl, Awk,
+  Just, Make, CMake, SQL, Assembly, Forth, Nix, Dhall, Julia, Scheme, Common
+  Lisp, Clojure, Janet, Fennel, Haskell, OCaml, Standard ML, Erlang, Roc, D,
+  Objective-C, Odin, Zig, GLSL and Ada. Existing outlines now list members,
+  fields, constants, type aliases, enum values and similar declarations that
+  were missing (for example TypeScript abstract classes and namespaces, Rust
+  type aliases and macros, Go struct fields, C typedefs and macros, C#
+  properties, Kotlin classes). Variables local to a function body are not
+  listed.
 - Use the file explorer's chevrons (› and ⌄) for every collapsible row:
   Outline, Usages, Problems and the editor's fold gutter.
 - Add `outline_follow_caret` (off by default): when enabled, the symbol

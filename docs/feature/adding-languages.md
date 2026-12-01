@@ -130,6 +130,13 @@ containment nesting are reusable components, but node-kind and name semantics
 belong to the language implementation. Formats without meaningful declarations
 compose `NO_OUTLINE` explicitly.
 
+Extractors live in `src/outline/extract.rs` (mainstream languages and the
+shared engine) and one file per family under `src/outline/extract/`
+(`markup.rs`, `scripting.rs`, `functional.rs`, `systems.rs`). A language is
+either a `rule_outline_behavior!` table of node kinds or a `flat_outline!`
+custom extractor. Each language has one table test that asserts its whole
+outline through `outline_text`; add one with every new language.
+
 The Outline panel shows each symbol as its declaration text up to the name,
 painted with the document's syntax colours. That label is derived centrally: an
 extractor only has to pass `flat_sym` a name that borrows from the source
