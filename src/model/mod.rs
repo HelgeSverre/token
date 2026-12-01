@@ -31,7 +31,7 @@ pub mod workspace;
 pub use decorations::{
     best_mark, collect_line_marks, collect_projected_line_marks, diagnostic_mark, LineMarks, Mark,
 };
-pub use document::{Document, EditOperation};
+pub use document::{take_bom, Document, EditOperation, UTF8_BOM};
 pub use editor::{
     BinaryPlaceholderState, Cursor, EditorState, OccurrenceState, Position,
     RectangleSelectionState, ScrollRevealMode, Selection, SelectionSnapshot, TabContent,
@@ -211,6 +211,9 @@ pub struct ScaledMetrics {
     pub scale_factor: f64,
     /// Tab bar height in physical pixels
     pub tab_bar_height: usize,
+    /// The document tab bar takes no space; kept current by
+    /// `update::reconcile_tab_bar`.
+    pub document_tabs_hidden: bool,
     /// Splitter width in physical pixels
     pub splitter_width: f32,
     /// Gutter padding (after line numbers, before border) in physical pixels
@@ -280,6 +283,7 @@ impl ScaledMetrics {
         Self {
             scale_factor,
             tab_bar_height: (Self::BASE_TAB_BAR_HEIGHT * scale_factor).round() as usize,
+            document_tabs_hidden: false,
             splitter_width: (Self::BASE_SPLITTER_WIDTH * scale_factor) as f32,
             gutter_padding: (Self::BASE_GUTTER_PADDING * scale_factor) as f32,
             text_area_padding: (Self::BASE_TEXT_AREA_PADDING * scale_factor) as f32,
@@ -305,6 +309,9 @@ impl ScaledMetrics {
     /// line pitch. Keep the font-derived height when larger text needs more room;
     /// dock, terminal and preview headers retain their existing compact height.
     pub fn document_tab_bar_height(&self) -> usize {
+        if self.document_tabs_hidden {
+            return 0;
+        }
         self.tab_bar_height
             .max((32.0 * self.scale_factor).round() as usize)
     }
@@ -417,6 +424,9 @@ pub struct AppModel {
     pub char_width: f32,
     /// Scaled UI metrics for HiDPI support
     pub metrics: ScaledMetrics,
+    /// A `--single-file` window: no session, the tab bar hides while one
+    /// document is open, and closing the last document quits.
+    pub single_file: bool,
     /// Workspace with file tree sidebar (None if no directory opened)
     pub workspace: Option<Workspace>,
     /// Dock layout state (left/right/bottom panels)
@@ -521,6 +531,7 @@ impl AppModel {
             status_bar_height: geom.line_height,
             char_width: geom.char_width,
             metrics,
+            single_file: false,
             workspace: None,
             dock_layout: crate::panel::DockLayout::default(),
             non_docked_panels: crate::panel::NonDockedPanels::default(),
@@ -596,7 +607,10 @@ impl AppModel {
 
     /// Update scale factor and recalculate metrics
     pub fn set_scale_factor(&mut self, scale_factor: f64) {
-        self.metrics = ScaledMetrics::new(scale_factor);
+        self.metrics = ScaledMetrics {
+            document_tabs_hidden: self.metrics.document_tabs_hidden,
+            ..ScaledMetrics::new(scale_factor)
+        };
     }
 
     /// Recompute tab bar height based on current font metrics.

@@ -53,6 +53,7 @@ pub(super) fn update_layout(model: &mut AppModel, msg: LayoutMsg) -> Option<Cmd>
             group_id,
             None,
             crate::model::FileOpenPolicy::ExistingPreview,
+            false,
         ),
         LayoutMsg::FilePrepared { request, result } => finish_file_open(model, request, result),
 
@@ -123,6 +124,9 @@ pub(super) fn update_layout(model: &mut AppModel, msg: LayoutMsg) -> Option<Cmd>
         }
 
         LayoutMsg::CloseTab(tab_id) => {
+            if closes_single_file_window(model) {
+                return super::closing::request(model, CloseTarget::Quit);
+            }
             super::closing::request(model, CloseTarget::Tabs(vec![tab_id]))
         }
 
@@ -139,6 +143,9 @@ pub(super) fn update_layout(model: &mut AppModel, msg: LayoutMsg) -> Option<Cmd>
                 .and_then(|g| g.active_tab())
             {
                 let tab_id = tab.id;
+                if closes_single_file_window(model) {
+                    return super::closing::request(model, CloseTarget::Quit);
+                }
                 return super::closing::request(model, CloseTarget::Tabs(vec![tab_id]));
             }
             Some(Cmd::redraw_editor())
@@ -357,7 +364,40 @@ pub(super) fn open_file_in_group(
         group_id,
         position,
         crate::model::FileOpenPolicy::CreateOrOpen,
+        false,
     )
+}
+
+/// `open_file_in_group` for a `--read-only` request: the flag is applied
+/// when the open completes, whichever path it takes.
+pub(super) fn open_file_read_only(
+    model: &mut AppModel,
+    path: PathBuf,
+    position: Option<crate::model::OpenPosition>,
+) -> Option<Cmd> {
+    begin_file_open(
+        model,
+        crate::model::FileOpenSource::Path(path),
+        model.editor_area.focused_group_id,
+        position,
+        crate::model::FileOpenPolicy::CreateOrOpen,
+        true,
+    )
+}
+
+/// Honor a read-only open. A document with unsaved changes stays editable:
+/// silently freezing work in progress would be worse than ignoring the flag.
+fn mark_read_only(model: &mut AppModel, document_id: crate::model::editor_area::DocumentId) {
+    let Some(document) = model.editor_area.documents.get_mut(&document_id) else {
+        return;
+    };
+    if document.is_modified {
+        model
+            .ui
+            .set_status("Already open with unsaved changes; kept editable");
+    } else {
+        document.read_only = true;
+    }
 }
 
 pub(super) fn open_file_for_edit(model: &mut AppModel, path: PathBuf) -> Option<Cmd> {
@@ -367,6 +407,7 @@ pub(super) fn open_file_for_edit(model: &mut AppModel, path: PathBuf) -> Option<
         model.editor_area.focused_group_id,
         None,
         crate::model::FileOpenPolicy::ExistingText,
+        false,
     )
 }
 
@@ -380,6 +421,7 @@ pub(super) fn open_config_resource(
         model.editor_area.focused_group_id,
         None,
         crate::model::FileOpenPolicy::CreateOrOpen,
+        false,
     )
 }
 
@@ -389,6 +431,7 @@ fn begin_file_open(
     group_id: GroupId,
     position: Option<crate::model::OpenPosition>,
     policy: crate::model::FileOpenPolicy,
+    read_only: bool,
 ) -> Option<Cmd> {
     use crate::model::{PendingFileOpen, PreparedFile};
     let group = model.editor_area.groups.get(&group_id)?;
@@ -420,6 +463,7 @@ fn begin_file_open(
         position,
         origin,
         policy,
+        read_only,
         route_hint: if activates_tab {
             model.lsp.route_hint.take()
         } else {
@@ -611,6 +655,9 @@ fn finish_file_open(
             }
         }
     };
+    if target.read_only {
+        mark_read_only(model, document_id);
+    }
     let is_new = new_document.is_some();
     let Some((editor_id, created)) =
         install_file_tab(model, target.group_id, document_id, new_document, activate)
@@ -1055,6 +1102,18 @@ fn move_tab(model: &mut AppModel, tab_id: TabId, to_group: GroupId) {
 }
 
 /// Close a specific tab
+/// In a `--single-file` window, closing the only tab closes the window.
+fn closes_single_file_window(model: &AppModel) -> bool {
+    model.single_file
+        && model
+            .editor_area
+            .groups
+            .values()
+            .map(|group| group.tabs.len())
+            .sum::<usize>()
+            <= 1
+}
+
 fn close_tab(model: &mut AppModel, tab_id: TabId) -> Vec<crate::model::editor_area::DocumentId> {
     // Find the tab and its group
     let mut found = None;

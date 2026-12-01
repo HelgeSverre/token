@@ -82,6 +82,20 @@ impl EditorEditState {
     }
 }
 
+/// The UTF-8 byte order mark as it appears on disk.
+pub const UTF8_BOM: &[u8] = b"\xEF\xBB\xBF";
+
+/// Remove one leading byte order mark from freshly read file text and report
+/// whether there was one. Editing, rendering, parsing and language servers
+/// all work on text without it.
+pub fn take_bom(buffer: &mut Rope) -> bool {
+    let found = buffer.len_chars() > 0 && buffer.char(0) == '\u{feff}';
+    if found {
+        buffer.remove(0..1);
+    }
+    found
+}
+
 /// Document state - the text buffer and associated file metadata
 #[derive(Debug, Clone)]
 pub struct Document {
@@ -118,6 +132,13 @@ pub struct Document {
     pub file_text_preferences: super::TextPreferences,
     pub text_policy_generation: u64,
     pub detected_line_ending: super::LineEnding,
+    /// The file starts with a UTF-8 byte order mark. It is never part of
+    /// `buffer` or `saved_buffer`; the file worker strips it on read and
+    /// writes it back on save.
+    pub bom: bool,
+    /// Session-only view mode: text edits and Save are refused. External
+    /// reload, navigation, search, copy and Save As still work.
+    pub read_only: bool,
     pub file_policy: crate::editorconfig::FilePolicyState,
     pub folds: Option<std::sync::Arc<crate::folding::FoldCandidates>>,
     pub(crate) fold_policy_generation: u64,
@@ -173,6 +194,8 @@ impl Document {
             file_text_preferences: Default::default(),
             text_policy_generation: 0,
             detected_line_ending: Default::default(),
+            bom: false,
+            read_only: false,
             file_policy: Default::default(),
             folds: None,
             fold_policy_generation: 0,
@@ -241,8 +264,10 @@ impl Document {
     }
 
     /// Install a buffered worker read without another full-document allocation.
-    pub fn from_loaded_rope(buffer: Rope, identity: crate::util::FileIdentity) -> Self {
+    pub fn from_loaded_rope(mut buffer: Rope, identity: crate::util::FileIdentity) -> Self {
+        let bom = take_bom(&mut buffer);
         Self {
+            bom,
             file_path: Some(identity.source().to_path_buf()),
             saved_path: Some(identity.source().to_path_buf()),
             language: LanguageId::from_path(identity.source()),
@@ -304,6 +329,7 @@ impl Document {
             revision: self.revision,
             source_path: self.file_path.clone(),
             source_identity: self.file_identity().cloned(),
+            bom: self.bom,
             external_reload: false,
             file_policy: None,
             write_guard: super::FileWriteGuard {

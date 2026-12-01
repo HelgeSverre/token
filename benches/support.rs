@@ -36,6 +36,7 @@ pub fn make_model(lines: usize) -> AppModel {
         status_bar_height,
         char_width,
         metrics: token::model::ScaledMetrics::default(),
+        single_file: false,
         workspace: None,
         dock_layout: token::panel::DockLayout::default(),
         non_docked_panels: token::panel::NonDockedPanels::default(),

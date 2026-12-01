@@ -67,6 +67,10 @@ fn main() -> Result<()> {
         shell.write(&mut std::io::stdout());
         return Ok(());
     }
+    if let Err(error) = args.validate() {
+        eprintln!("token: {error}");
+        std::process::exit(2);
+    }
     if let Some(code) = launcher::maybe_hand_off(&args) {
         std::process::exit(code);
     }
@@ -174,6 +178,7 @@ mod tests {
             status_bar_height: 20,
             char_width: 10.0,
             metrics: token::model::ScaledMetrics::default(),
+            single_file: false,
             workspace: None,
             dock_layout: token::panel::DockLayout::default(),
             non_docked_panels: token::panel::NonDockedPanels::default(),
@@ -782,6 +787,7 @@ mod tests {
             status_bar_height: 20,
             char_width: 10.0,
             metrics: token::model::ScaledMetrics::default(),
+            single_file: false,
             workspace: None,
             dock_layout: token::panel::DockLayout::default(),
             non_docked_panels: token::panel::NonDockedPanels::default(),

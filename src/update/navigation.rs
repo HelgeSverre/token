@@ -94,11 +94,15 @@ pub fn open_path_at(
     path: PathBuf,
     line: Option<usize>,
     column: Option<usize>,
+    read_only: bool,
 ) -> Option<Cmd> {
     let position = line.map(|line| crate::model::OpenPosition::Char {
         line: line.saturating_sub(1),
         column: column.unwrap_or(1).saturating_sub(1),
     });
+    if read_only {
+        return super::layout::open_file_read_only(model, path, position);
+    }
     super::layout::open_file_in_group(model, path, model.editor_area.focused_group_id, position)
 }
 

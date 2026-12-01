@@ -498,6 +498,8 @@ pub enum AppMsg {
         target: crate::model::FileRequest,
         path: PathBuf,
         identity: Option<crate::util::FileIdentity>,
+        /// The file starts with a UTF-8 byte order mark (not part of `result`).
+        bom: bool,
         result: Result<ropey::Rope, String>,
     },
     /// Quit the application

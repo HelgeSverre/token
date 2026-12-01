@@ -387,6 +387,7 @@ fn closing_save_does_not_override_external_file_conflicts() {
         .unwrap()
         .external_change = Some(token::model::ExternalFileChange {
         observed: token::model::ObservedFile {
+            bom: false,
             content: token::model::DiskContent::Text("external".into()),
             identity: None,
         },

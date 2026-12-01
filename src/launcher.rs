@@ -148,6 +148,7 @@ fn plan(args: &CliArgs, stdin_file: Option<&Path>) -> LaunchPlan {
                     path: file.to_path_buf(),
                     line: None,
                     column: None,
+                    read_only: false,
                 },
                 None => continue,
             }
@@ -168,6 +169,19 @@ fn plan(args: &CliArgs, stdin_file: Option<&Path>) -> LaunchPlan {
     if args.new {
         child_args.push("--new".into());
     }
+    if args.read_only {
+        child_args.push("--read-only".into());
+        for file in &mut files {
+            file.read_only = true;
+        }
+    }
+    if args.single_file {
+        child_args.push("--single-file".into());
+    }
+    if args.new_window {
+        // The child decides from this whether its session is isolated.
+        child_args.push("--new-window".into());
+    }
     child_args.extend(dirs.iter().map(OsString::from));
     child_args.extend(files.iter().map(|file| {
         let mut arg = file.path.clone().into_os_string();
@@ -176,7 +190,8 @@ fn plan(args: &CliArgs, stdin_file: Option<&Path>) -> LaunchPlan {
         }
         arg
     }));
-    if args.new_window || !dirs.is_empty() {
+    // A single-file window is always its own process and never a hand-off.
+    if args.new_window || args.single_file || !dirs.is_empty() {
         let reuse_dir = match dirs.as_slice() {
             [dir] if !args.new_window => Some(dir.clone()),
             _ => None,
@@ -216,7 +231,7 @@ fn hand_off(files: Vec<OpenPath>, child_args: &[OsString], wait: bool) -> Option
     // recently focused one.
     let target = files
         .first()
-        .map_or(Target::Default, |file| Target::ForPath(file.path.clone()));
+        .map_or(Target::Editor, |file| Target::ForPath(file.path.clone()));
     let request = AutomationRequest::OpenPaths { paths: files, wait };
     let timeout = (!wait).then_some(Duration::from_secs(30));
     match automation::request_with_timeout(&target, request.clone(), timeout) {
@@ -320,6 +335,8 @@ mod tests {
             line: None,
             column: None,
             demo: false,
+            read_only: false,
+            single_file: false,
             new_window: false,
             foreground: false,
             completions: None,
@@ -348,6 +365,35 @@ mod tests {
             ),
             LaunchPlan::Foreground
         );
+    }
+
+    #[test]
+    fn single_file_always_starts_its_own_process_and_read_only_travels() {
+        let plan_for = |single_file| {
+            plan(
+                &CliArgs {
+                    single_file,
+                    read_only: true,
+                    ..args(&["missing/a.rs"])
+                },
+                None,
+            )
+        };
+        let LaunchPlan::NewProcess {
+            child_args,
+            reuse_dir,
+            ..
+        } = plan_for(true)
+        else {
+            panic!("expected a new process");
+        };
+        assert_eq!(reuse_dir, None);
+        assert!(child_args.contains(&"--single-file".into()));
+        assert!(child_args.contains(&"--read-only".into()));
+        let LaunchPlan::HandOff { files, .. } = plan_for(false) else {
+            panic!("expected a handoff");
+        };
+        assert!(files[0].read_only);
     }
 
     #[test]

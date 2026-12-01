@@ -657,7 +657,7 @@ impl SavedTab {
                 _ => return,
             };
             if editor.is_plain_text_mode() {
-                if let Ok(data) = crate::csv::parse_csv(&doc.buffer.to_string(), delimiter) {
+                if let Ok(data) = crate::csv::parse_csv_rope(&doc.buffer, delimiter) {
                     let mut csv = crate::csv::CsvState::new(data, delimiter);
                     csv.has_header_row = saved.header;
                     csv.selected_cell = crate::csv::CellPosition::new(saved.cell.0, saved.cell.1);

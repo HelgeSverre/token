@@ -107,8 +107,9 @@ fn update_app_inner(model: &mut AppModel, msg: AppMsg) -> Option<Cmd> {
             target,
             path,
             identity,
+            bom,
             result,
-        } => finish_load(model, target, path, identity, result),
+        } => finish_load(model, target, path, identity, bom, result),
 
         AppMsg::Quit => super::closing::request(model, crate::model::closing::CloseTarget::Quit),
 
@@ -330,6 +331,12 @@ pub(super) fn is_terminal_dock_focused(model: &AppModel) -> bool {
 pub(super) fn save_document(model: &mut AppModel) -> Option<Cmd> {
     let doc = model.try_document()?;
     let document_id = doc.id?;
+    if doc.read_only {
+        model
+            .ui
+            .set_status("Read-only: nothing to save. Save As writes an editable copy");
+        return Some(Cmd::redraw_status_bar());
+    }
     match doc.file_path.clone() {
         Some(path) => request_save(model, document_id, path, SaveReason::Manual),
         None => request_save_as(model, document_id),
@@ -565,6 +572,10 @@ fn finish_save(
     doc.file_io.check_again = true;
     let old_uri = doc.file_identity().map(|identity| identity.uri().clone());
     let old_path = doc.file_path.replace(path.clone());
+    if old_path.as_ref() != Some(&path) {
+        // Save As made a copy; the copy is an ordinary editable file.
+        doc.read_only = false;
+    }
     doc.set_file_identity(identity);
     if model.config.editorconfig {
         if let Some(policy) = target.file_policy {
@@ -619,6 +630,7 @@ pub(super) fn finish_load(
     target: crate::model::FileRequest,
     path: PathBuf,
     identity: Option<crate::util::FileIdentity>,
+    bom: bool,
     result: Result<ropey::Rope, String>,
 ) -> Option<Cmd> {
     let external = target.external_reload;
@@ -657,6 +669,7 @@ pub(super) fn finish_load(
             .is_some_and(|(old, current)| old != current.uri());
     doc.detected_line_ending = crate::model::LineEnding::detect_rope(&content);
     doc.buffer = content;
+    doc.bom = bom;
     doc.folds = None;
     doc.record_saved_buffer(doc.buffer.clone());
     doc.undo_stack.clear();
@@ -841,6 +854,21 @@ pub fn execute_command(model: &mut AppModel, cmd_id: CommandId) -> Option<Cmd> {
             update_ui(model, UiMsg::ToggleModal(ModalId::LspServers))
         }
         CommandId::SetLanguage => update_ui(model, UiMsg::ToggleModal(ModalId::LanguagePicker)),
+        CommandId::ToggleReadOnly => {
+            let doc = model.try_document_mut()?;
+            let message = if !doc.read_only && doc.is_modified {
+                "Save or revert changes before making this read-only"
+            } else {
+                doc.read_only = !doc.read_only;
+                if doc.read_only {
+                    "Read-only"
+                } else {
+                    "Editable"
+                }
+            };
+            model.ui.set_status(message);
+            Some(Cmd::redraw_status_bar())
+        }
         CommandId::ShowFileTextSettings => super::file_policy::show_details(model),
         #[cfg(debug_assertions)]
         CommandId::TogglePerformancePanel => super::dock::update_panel_placement(
@@ -889,6 +917,7 @@ mod tests {
             model,
             AppMsg::FileLoaded {
                 identity: None,
+                bom: false,
                 target,
                 path,
                 result,

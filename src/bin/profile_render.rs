@@ -289,6 +289,7 @@ fn create_model(args: &Args) -> Result<token::model::AppModel> {
         status_bar_height: line_height,
         char_width,
         metrics: token::model::ScaledMetrics::new(SCALE_FACTOR),
+        single_file: false,
         workspace: None,
         dock_layout: token::panel::DockLayout::default(),
         non_docked_panels: token::panel::NonDockedPanels::default(),

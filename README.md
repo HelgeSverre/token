@@ -60,16 +60,32 @@ installs and uninstalls the package, so run it only on a disposable Windows syst
 `token` returns to the shell right away and opens files in the editor that
 is already running; a folder always gets its own window.
 
-| Invocation                   | Effect                                                            |
-| ---------------------------- | ----------------------------------------------------------------- |
-| `token src/main.rs:42:7`     | Open at line 42, column 7 (`--line`/`--column` also work)         |
-| `token -w notes.md`          | Block until the tab is closed (or the editor exits)               |
-| `token -w`                   | Block until the editor exits                                      |
-| `token .`                    | Open the folder in its own window, reusing one already showing it |
-| `echo text \| token -`       | Open stdin in a new tab                                           |
-| `token --new-window file.rs` | Start a separate editor instead of reusing the running one        |
-| `token --foreground file.rs` | Run the editor in this process, logs on stderr                    |
-| `token automate instances`   | List running editors; `--instance <pid>` targets one              |
+| Invocation                    | Effect                                                            |
+| ----------------------------- | ----------------------------------------------------------------- |
+| `token src/main.rs:42:7`      | Open at line 42, column 7 (`--line`/`--column` also work)         |
+| `token -w notes.md`           | Block until the tab is closed (or the editor exits)               |
+| `token -w`                    | Block until the editor exits                                      |
+| `token .`                     | Open the folder in its own window, reusing one already showing it |
+| `echo text \| token -`        | Open stdin in a new tab                                           |
+| `token --new-window file.rs`  | Start a separate editor with only that file, outside the session  |
+| `token --read-only file.rs`   | Open the file read-only                                           |
+| `token --single-file file.rs` | Open one file in its own minimal window                           |
+| `token --foreground file.rs`  | Run the editor in this process, logs on stderr                    |
+| `token automate instances`    | List running editors; `--instance <pid>` targets one              |
+
+`--read-only` refuses edits and Save for the files it names; navigation,
+search, copy and Save As still work, and the file still reloads when it changes
+on disk. **Toggle Read-Only** in the command palette switches a document either
+way. A file that is already open with unsaved changes stays editable.
+
+`--single-file` takes exactly one file and gives it a window of its own: no
+session is restored or saved, the tab bar and panels start hidden, and closing
+the file quits. Nothing is disabled. Panels open with their usual shortcuts, and
+the tab bar appears when a second file opens (for example through Go to
+Definition). Later `token file` calls never land in such a window. The two flags
+combine: `token --single-file --read-only file` is a viewer, and
+`token --single-file file` a one-off editor, which suits a file manager's View
+and Edit actions.
 
 Use it as a blocking editor with `git config --global core.editor "token -w"`
 or `export EDITOR="token -w"`.

@@ -110,6 +110,7 @@ fn test_config_serialize_deserialize() {
         auto_reload: true,
         explorer_auto_reveal: false,
         outline_follow_caret: false,
+        tab_bar: Default::default(),
         status_bar_font_size: 12.0,
         lsp: token::config::LspConfig::default(),
         formatters: token::config::default_formatters(),

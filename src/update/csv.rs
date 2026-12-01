@@ -79,6 +79,11 @@ pub(super) fn update_csv(model: &mut AppModel, msg: CsvMsg) -> Option<Cmd> {
         CsvMsg::ScrollHorizontal(delta) => scroll_horizontal(model, delta),
 
         // Cell editing messages
+        CsvMsg::StartEditing | CsvMsg::StartEditingWithChar(_)
+            if model.try_document().is_some_and(|doc| doc.read_only) =>
+        {
+            super::refuse_read_only(model)
+        }
         CsvMsg::StartEditing => start_editing(model),
         CsvMsg::StartEditingWithChar(ch) => start_editing_with_char(model, ch),
         CsvMsg::ConfirmEdit => confirm_edit(model, 1), // Move down

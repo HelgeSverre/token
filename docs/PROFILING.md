@@ -46,7 +46,12 @@ time and resident memory after each phase.
 ```sh
 cargo run --release --bin profile_open -- path/to/dump.sql
 cargo run --release --bin profile_open -- --load-only path/to/dump.sql
+cargo run --release --bin profile_open -- --csv 2000 path/to/data.csv
 ```
+
+`--csv N` builds the CSV grid after loading and then reads `N` rows spread
+across the file, so the grid's memory and per-row decode cost show up as their
+own phases.
 
 
 If headless is fast but the live app is slow, the issue is in event handling, input, or windowing.

@@ -64,6 +64,10 @@ pub struct EditorConfig {
     #[serde(default)]
     pub outline_follow_caret: bool,
 
+    /// When the document tab bar is shown (default: always).
+    #[serde(default)]
+    pub tab_bar: TabBarVisibility,
+
     /// Status bar font size in logical px (default: 12, editor text is 14)
     #[serde(default = "default_status_bar_font_size")]
     pub status_bar_font_size: f32,
@@ -83,6 +87,18 @@ pub struct EditorConfig {
     /// Automatic saving of file-backed documents, off until enabled.
     #[serde(default)]
     pub auto_save: AutoSaveConfig,
+}
+
+/// When the document tab bar takes up space.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum TabBarVisibility {
+    /// Always shown.
+    #[default]
+    Always,
+    /// Hidden while the window holds a single tab; shown once a second
+    /// tab or a split exists.
+    Multiple,
 }
 
 /// Independent automatic save triggers.
@@ -191,6 +207,7 @@ impl Default for EditorConfig {
             auto_reload: true,
             explorer_auto_reveal: true,
             outline_follow_caret: false,
+            tab_bar: TabBarVisibility::default(),
             status_bar_font_size: default_status_bar_font_size(),
             lsp: LspConfig::default(),
             formatters: default_formatters(),

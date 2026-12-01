@@ -31,29 +31,32 @@ impl std::error::Error for ParseError {}
 ///
 /// Uses the csv crate for RFC 4180 compliant parsing.
 pub fn parse_csv(content: &str, delimiter: Delimiter) -> Result<CsvData, ParseError> {
-    parse_reader(content.as_bytes(), delimiter)
+    parse_reader(content.as_bytes(), delimiter, None)
 }
 
 /// Parse a document without flattening its rope into another full-size string.
 pub fn parse_csv_rope(content: &ropey::Rope, delimiter: Delimiter) -> Result<CsvData, ParseError> {
-    let mut data = parse_reader(RopeReader::new(content), delimiter)?;
-    data.source = Some(content.clone());
-    Ok(data)
+    parse_reader(RopeReader::new(content), delimiter, Some(content.clone()))
 }
 
-fn parse_reader(input: impl Read, delimiter: Delimiter) -> Result<CsvData, ParseError> {
-    let mut reader = csv::ReaderBuilder::new()
-        .delimiter(delimiter.char() as u8)
-        .has_headers(false)
-        .flexible(true)
-        .from_reader(input);
+/// With a `source` the grid keeps record positions only and decodes cells
+/// from it on demand; without one every row is stored.
+fn parse_reader(
+    input: impl Read,
+    delimiter: Delimiter,
+    source: Option<ropey::Rope>,
+) -> Result<CsvData, ParseError> {
+    let mut reader = CsvData::reader_builder(delimiter.char() as u8).from_reader(input);
 
-    let mut data = CsvData::new();
+    let mut data = CsvData::for_source(source, delimiter);
     let mut record = csv::StringRecord::new();
     loop {
         match reader.read_record(&mut record) {
             Ok(true) => data.push_record(&record, reader.position().byte() as usize),
-            Ok(false) => return Ok(data),
+            Ok(false) => {
+                data.finish();
+                return Ok(data);
+            }
             Err(error) => {
                 return Err(ParseError {
                     message: error.to_string(),
@@ -111,6 +114,37 @@ pub fn escape_csv_value(value: &str, delimiter: Delimiter) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn rows_decoded_on_demand_match_an_eager_parse() {
+        // Quoted delimiters, escaped quotes, a record spanning lines, blank
+        // lines the parser skips, ragged rows, CRLF and multi-byte text.
+        let mut content = String::from(
+            "id,name,note\r\n1,\"Acme, Inc.\",\"say \"\"hi\"\"\"\n\n2,æøå,\"two\nlines\"\r\n3\n\n4,🙂,,extra\n",
+        );
+        for row in 0..1_000 {
+            content.push_str(&format!("{row},name{row},\"n,{row}\"\n"));
+        }
+        let rope = ropey::Rope::from_str(&content);
+        let eager = parse_csv(&content, Delimiter::Comma).unwrap();
+        let lazy = parse_csv_rope(&rope, Delimiter::Comma).unwrap();
+        assert_eq!(lazy.row_count(), eager.row_count());
+        assert_eq!(lazy.column_count(), eager.column_count());
+        // Read backwards so nothing depends on visiting rows in order.
+        for row in (0..eager.row_count() + 2).rev() {
+            assert_eq!(
+                lazy.row_cells(row).collect::<Vec<_>>(),
+                eager.row_cells(row).collect::<Vec<_>>(),
+                "row {row}"
+            );
+        }
+
+        let mut lazy = parse_csv_rope(&rope, Delimiter::Comma).unwrap();
+        lazy.set(700, 1, "changed");
+        assert_eq!(lazy.get(700, 1), "changed");
+        assert_eq!(lazy.get(700, 2), eager.get(700, 2));
+        assert_eq!(lazy.get(701, 1), eager.get(701, 1));
+    }
 
     #[test]
     fn test_parse_simple_csv() {
@@ -189,6 +223,7 @@ mod tests {
         let data = parse_reader(
             OneByte("\"æ\tø\"\t\"a\"\"b\"\r\n\"x\ny\"\tå".as_bytes()),
             Delimiter::Tab,
+            None,
         )
         .unwrap();
         assert_eq!(data.row_count(), 2);
@@ -211,6 +246,7 @@ mod tests {
         let result = parse_reader(
             b"a,b\n".as_slice().chain(BrokenReader(error)),
             Delimiter::Comma,
+            None,
         )
         .unwrap_err();
         assert_eq!(result.line, Some(2));

@@ -193,6 +193,13 @@ contains the caret and scrolls it into view. It is off by default; set
 while the Outline panel has keyboard focus, so arrow-key navigation inside the
 panel is never overridden.
 
+### Tab bar
+
+`tab_bar` controls when the document tab bar is shown. `always` (the default)
+keeps it visible. `multiple` hides it while the window holds a single tab and
+shows it once a second tab or a split exists. A `--single-file` window behaves
+as `multiple` whatever the setting.
+
 ### External file changes
 
 `auto_reload: true` (the default) reloads open, unmodified text files when they

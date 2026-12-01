@@ -430,9 +430,14 @@ fn file_open_reusing_special_tabs_preserves_mode_in_another_split() {
 #[test]
 fn file_open_deferred_cli_position_is_clamped_against_the_destination() {
     let mut model = common::test_model("origin", 0, 0);
-    let cmd =
-        token::update::navigation::open_path_at(&mut model, "/target.rs".into(), Some(2), Some(99))
-            .unwrap();
+    let cmd = token::update::navigation::open_path_at(
+        &mut model,
+        "/target.rs".into(),
+        Some(2),
+        Some(99),
+        false,
+    )
+    .unwrap();
     let Cmd::PrepareFileOpen(request) = cmd else {
         panic!("pending")
     };

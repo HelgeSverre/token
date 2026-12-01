@@ -211,6 +211,16 @@ const optimizedSlides = await Promise.all(
       <p>Inspect diagnostics, jump to definitions, find usages, rename symbols, and format with your installed language server. Go uses gopls; Rust uses rust-analyzer.</p>
       <div class="feature-keys"><kbd>⌘</kbd>+<kbd>B</kbd> definition &nbsp; <kbd>F2</kbd> next diagnostic</div>
     </div>
+    <div class="feature-card wide">
+      <span class="feature-num">07</span>
+      <h3>A viewer and a one-off editor</h3>
+      <p><code>--single-file</code> opens one file in its own minimal window with no session; panels and the tab bar stay hidden until you need them. Add <code>--read-only</code> for a viewer. Made for a file manager's View and Edit actions and for <code>$EDITOR</code>.</p>
+      <div class="feature-demo compact">
+        <div class="demo-line"><span class="fn">token</span> --single-file --read-only report.csv</div>
+        <div class="demo-line"><span class="fn">token</span> --single-file notes.md</div>
+        <div class="demo-line"><span class="fn">token</span> -w COMMIT_EDITMSG</div>
+      </div>
+    </div>
   </div>
 </section>
 

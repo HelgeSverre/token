@@ -233,6 +233,7 @@ fn file_loaded_resets_view_mode_for_non_text_tab() {
         &mut model,
         Msg::App(AppMsg::FileLoaded {
             identity: None,
+            bom: false,
             target,
             path: path.clone(),
             result,

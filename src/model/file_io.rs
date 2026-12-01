@@ -137,6 +137,8 @@ pub(crate) struct PendingFileOpen {
     pub origin: Option<OpenOrigin>,
     pub route_hint: Option<(PathBuf, crate::lsp::LspServerId, PathBuf)>,
     pub policy: FileOpenPolicy,
+    /// Mark the document read-only once it is open (`--read-only`).
+    pub read_only: bool,
 }
 
 #[derive(Debug, Clone)]
@@ -179,6 +181,8 @@ pub struct FileRequest {
     pub source_path: Option<PathBuf>,
     /// Cached aliases captured before a Save As destination is resolved.
     pub source_identity: Option<crate::util::FileIdentity>,
+    /// Whether a write starts the file with a UTF-8 byte order mark.
+    pub bom: bool,
     /// Disk precondition for writes; unused by reads and dialogs.
     pub write_guard: FileWriteGuard,
     /// An explicit external reload retains the existing editor view mode.
@@ -209,8 +213,11 @@ pub enum DiskContent {
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ObservedFile {
+    /// Text never includes the file's byte order mark; see `bom`.
     pub content: DiskContent,
     pub identity: Option<crate::util::FileIdentity>,
+    /// The file on disk starts with a UTF-8 byte order mark.
+    pub bom: bool,
 }
 
 #[derive(Debug, Clone)]

@@ -201,6 +201,7 @@ impl FileJob {
             Self::Read { target, path } => {
                 let observed = observe_file(Some(&path), target.write_guard.saved.as_ref());
                 let identity = observed.identity;
+                let bom = observed.bom;
                 let result = match observed.content {
                     token::model::DiskContent::Text(text) => Ok(text),
                     token::model::DiskContent::Missing => Err("File no longer exists".into()),
@@ -210,6 +211,7 @@ impl FileJob {
                     target,
                     path,
                     identity,
+                    bom,
                     result,
                 })
             }
@@ -231,6 +233,7 @@ impl FileJob {
                 observed: token::model::ObservedFile {
                     content: token::model::DiskContent::Unavailable(error),
                     identity: None,
+                    bom: false,
                 },
             }),
             Self::Open(request) => Msg::Layout(LayoutMsg::FilePrepared {
@@ -252,6 +255,7 @@ impl FileJob {
                 target,
                 path,
                 identity: None,
+                bom: false,
                 result: Err(error),
             }),
         }
@@ -264,9 +268,10 @@ fn observe_file(path: Option<&Path>, saved: Option<&Rope>) -> token::model::Obse
         return ObservedFile {
             content: DiskContent::Unavailable("Document has no path".into()),
             identity: None,
+            bom: false,
         };
     };
-    let result = (|| -> io::Result<Rope> {
+    let result = (|| -> io::Result<(Rope, bool)> {
         let mut file = File::open(path)?;
         let metadata = file.metadata()?;
         if !metadata.is_file() {
@@ -278,26 +283,47 @@ fn observe_file(path: Option<&Path>, saved: Option<&Rope>) -> token::model::Obse
             Some(saved) => file_matches(&mut file, saved)?,
             None => false,
         };
-        let text = if let Some(saved) = saved.filter(|_| unchanged) {
-            saved.clone()
+        let (text, bom) = if let Some(saved) = saved.filter(|_| unchanged) {
+            (saved.clone(), starts_with_bom(&mut file)?)
         } else {
             file.seek(SeekFrom::Start(0))?;
-            Rope::from_reader(BufReader::new(file))?
+            let mut text = Rope::from_reader(BufReader::new(file))?;
+            let bom = token::model::take_bom(&mut text);
+            (text, bom)
         };
         if text.chunks().any(|chunk| chunk.contains('\0')) {
             return Err(io::Error::other("File is binary"));
         }
-        Ok(text)
+        Ok((text, bom))
     })();
-    let (content, identity) = match result {
-        Ok(text) => (
+    let (content, identity, bom) = match result {
+        Ok((text, bom)) => (
             DiskContent::Text(text),
             Some(token::util::FileIdentity::resolve(path.to_path_buf())),
+            bom,
         ),
-        Err(error) if error.kind() == io::ErrorKind::NotFound => (DiskContent::Missing, None),
-        Err(error) => (DiskContent::Unavailable(error.to_string()), None),
+        Err(error) if error.kind() == io::ErrorKind::NotFound => {
+            (DiskContent::Missing, None, false)
+        }
+        Err(error) => (DiskContent::Unavailable(error.to_string()), None, false),
     };
-    ObservedFile { content, identity }
+    ObservedFile {
+        content,
+        identity,
+        bom,
+    }
+}
+
+/// Whether the file starts with a UTF-8 byte order mark. Leaves the read
+/// position unspecified.
+fn starts_with_bom(file: &mut File) -> io::Result<bool> {
+    let mut head = [0u8; 3];
+    file.seek(SeekFrom::Start(0))?;
+    match file.read_exact(&mut head) {
+        Ok(()) => Ok(head == token::model::UTF8_BOM),
+        Err(error) if error.kind() == io::ErrorKind::UnexpectedEof => Ok(false),
+        Err(error) => Err(error),
+    }
 }
 
 /// Check the already-open file before truncating it. Reading and writing the
@@ -319,7 +345,7 @@ fn write_checked(path: &Path, content: &Rope, target: &FileRequest) -> io::Resul
                 .as_ref()
                 .is_some_and(|source| source.path() == destination.path());
         if !original {
-            return write_content(File::create(path)?, content);
+            return write_content(File::create(path)?, content, target.bom);
         }
     }
     let saved = &guard.saved;
@@ -333,6 +359,7 @@ fn write_checked(path: &Path, content: &Rope, target: &FileRequest) -> io::Resul
             return write_content(
                 File::options().write(true).create_new(true).open(path)?,
                 content,
+                target.bom,
             );
         }
         Err(error) if error.kind() == io::ErrorKind::NotFound => {
@@ -356,11 +383,15 @@ fn write_checked(path: &Path, content: &Rope, target: &FileRequest) -> io::Resul
     }
     file.seek(SeekFrom::Start(0))?;
     file.set_len(0)?;
-    write_content(file, content)
+    write_content(file, content, target.bom)
 }
 
-fn write_content(file: File, content: &Rope) -> io::Result<()> {
+/// `content` never contains the byte order mark; `bom` puts it back.
+fn write_content(file: File, content: &Rope, bom: bool) -> io::Result<()> {
     let mut writer = BufWriter::new(file);
+    if bom {
+        writer.write_all(token::model::UTF8_BOM)?;
+    }
     for chunk in content.chunks() {
         writer.write_all(chunk.as_bytes())?;
     }
@@ -369,11 +400,20 @@ fn write_content(file: File, content: &Rope) -> io::Result<()> {
 
 /// Exact byte comparison, bounded scratch space, no full-buffer conversion or
 /// reliance on mtime/size fingerprints. Same-length outside edits still differ.
+///
+/// `expected` is buffer text, which never holds the file's byte order mark,
+/// so a file that is exactly one mark longer is compared after that mark.
 fn file_matches(file: &mut File, expected: &Rope) -> io::Result<bool> {
-    if file.metadata()?.len() != expected.len_bytes() as u64 {
+    let len = file.metadata()?.len();
+    let expected_len = expected.len_bytes() as u64;
+    let skip = token::model::UTF8_BOM.len() as u64;
+    if len == expected_len {
+        file.seek(SeekFrom::Start(0))?;
+    } else if len == expected_len + skip && starts_with_bom(file)? {
+        file.seek(SeekFrom::Start(skip))?;
+    } else {
         return Ok(false);
     }
-    file.seek(SeekFrom::Start(0))?;
     // Compare a rope chunk at a time: slice equality instead of a per-byte
     // iterator keeps re-checking a multi-gigabyte file on focus regain cheap.
     let mut reader =
@@ -1024,6 +1064,67 @@ mod tests {
             request.policy = token::model::FileOpenPolicy::ExistingText;
             assert!(prepare_open(&request, None).is_err());
         }
+    }
+
+    #[test]
+    fn byte_order_mark_stays_out_of_the_buffer_and_survives_save_and_reload() {
+        use token::model::DiskContent;
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("bom.md");
+        std::fs::write(&path, "\u{feff}# Notes\n").unwrap();
+        let mut model = AppModel::new(800, 600, 1.0);
+        model.config.format_on_save = false;
+        prepare_startup_files(&mut model, vec![path.clone()]);
+        assert!(model.document().bom);
+        assert_eq!(model.document().buffer.to_string(), "# Notes\n");
+
+        // An unchanged file with a mark still matches the mark-free snapshot.
+        let observed = observe_file(Some(&path), Some(&model.document().buffer));
+        assert!(observed.bom);
+        assert!(
+            matches!(observed.content, DiskContent::Text(text) if text.is_instance(&model.document().buffer))
+        );
+
+        // Typing at the very start must not push the mark into the content.
+        model.document_mut().buffer.insert(0, "X");
+        let Cmd::SaveFile {
+            target,
+            path: save_path,
+            content,
+        } = update(&mut model, Msg::App(AppMsg::SaveFile)).unwrap()
+        else {
+            panic!("save command");
+        };
+        let reply = (FileJob::Write {
+            target,
+            path: save_path,
+            content,
+        })
+        .run(None);
+        assert!(matches!(
+            reply,
+            Msg::App(AppMsg::SaveCompleted { result: Ok(()), .. })
+        ));
+        update(&mut model, reply);
+        assert_eq!(
+            std::fs::read(&path).unwrap(),
+            "\u{feff}X# Notes\n".as_bytes()
+        );
+        assert!(!model.document().is_modified);
+
+        // A file rewritten outside without the mark reloads without it.
+        std::fs::write(&path, "plain\n").unwrap();
+        let observed = observe_file(Some(&path), Some(&model.document().buffer));
+        assert!(!observed.bom);
+        assert!(matches!(observed.content, DiskContent::Text(text) if text == "plain\n"));
+
+        // A mark typed by hand into a file without one is ordinary content.
+        let literal = dir.path().join("literal.txt");
+        std::fs::write(&literal, "\u{feff}\u{feff}a").unwrap();
+        let mut file = File::open(&literal).unwrap();
+        assert!(file_matches(&mut file, &Rope::from_str("\u{feff}a")).unwrap());
+        assert!(file_matches(&mut file, &Rope::from_str("\u{feff}\u{feff}a")).unwrap());
+        assert!(!file_matches(&mut file, &Rope::from_str("a")).unwrap());
     }
 
     #[test]

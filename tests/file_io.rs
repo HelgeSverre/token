@@ -48,6 +48,7 @@ fn load(model: &mut AppModel, path: &str, content: &str) -> Msg {
         panic!("expected read")
     };
     Msg::App(AppMsg::FileLoaded {
+        bom: false,
         identity: None,
         target,
         path,

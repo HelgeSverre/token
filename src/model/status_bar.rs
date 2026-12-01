@@ -481,6 +481,8 @@ pub fn sync_status_bar(model: &mut AppModel) {
         SegmentContent::Text("* Save failed".to_string())
     } else if model.document().is_modified {
         SegmentContent::Text("*".to_string())
+    } else if model.document().read_only {
+        SegmentContent::Text("Read-only".to_string())
     } else {
         SegmentContent::Empty
     };

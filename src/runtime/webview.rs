@@ -59,6 +59,11 @@ pub struct WebviewManager {
     navigation_tx: mpsc::SyncSender<NavigationEvent>,
     navigation_rx: mpsc::Receiver<NavigationEvent>,
     generation: u64,
+    /// Keeps the browser profile (WebView2's user data folder on Windows)
+    /// under the configuration directory. Without it WebView2 creates
+    /// `token.exe.WebView2` next to the executable, which escapes portable
+    /// mode and fails when the install location is read-only.
+    web_context: wry::WebContext,
 }
 
 impl WebviewManager {
@@ -79,6 +84,9 @@ impl WebviewManager {
             navigation_tx,
             navigation_rx,
             generation: 0,
+            web_context: wry::WebContext::new(
+                token::config_paths::config_dir().map(|dir| dir.join("webview")),
+            ),
         }
     }
 
@@ -256,7 +264,7 @@ impl WebviewManager {
         let new_window_tx = self.navigation_tx.clone();
         let new_window_wake = self.wake.clone();
         let result =
-            WebViewBuilder::new()
+            WebViewBuilder::new_with_web_context(&mut self.web_context)
                 .with_asynchronous_custom_protocol(
                     "token".to_string(),
                     move |_webview_id, request, responder| {

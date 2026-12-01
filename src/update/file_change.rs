@@ -131,6 +131,7 @@ fn apply_observation(
     // Treat an open cell editor as dirty rather than replacing its backing data.
     if let DiskContent::Text(text) = &observed.content {
         if !csv_edit && doc.buffer == *text {
+            doc.bom = observed.bom;
             doc.record_saved_buffer(text.clone());
             return Some(Cmd::Redraw);
         }
@@ -147,6 +148,7 @@ fn apply_observation(
                 target,
                 path,
                 observed.identity,
+                observed.bom,
                 Ok(text.clone()),
             );
         }

@@ -110,6 +110,39 @@ pub(crate) fn finish_test_file_opens(model: &mut AppModel, cmd: Option<Cmd>) -> 
 /// In debug builds, this wraps with tracing instrumentation.
 /// In release builds, it's a direct dispatch with zero overhead.
 #[inline]
+/// Hide the document tab bar while it has nothing to choose between: one
+/// tab in one group, when the `tab_bar` setting or a `--single-file`
+/// window asks for that. Opening a second tab or a split brings it back.
+///
+/// Startup calls this once before opening files, so the first `update` does
+/// not gain a redraw that callers matching on its command would trip over.
+pub fn reconcile_tab_bar(model: &mut AppModel) -> Option<Cmd> {
+    let wanted =
+        model.single_file || model.config.tab_bar == crate::config::TabBarVisibility::Multiple;
+    let tabs: usize = model
+        .editor_area
+        .groups
+        .values()
+        .map(|group| group.tabs.len())
+        .sum();
+    let hidden = wanted && tabs <= 1;
+    if model.metrics.document_tabs_hidden == hidden {
+        return None;
+    }
+    model.metrics.document_tabs_hidden = hidden;
+    model.resync_viewports();
+    Some(Cmd::Redraw)
+}
+
+/// Tell the user why an edit did nothing. Every refusal of an edit to a
+/// read-only document goes through here.
+pub(crate) fn refuse_read_only(model: &mut AppModel) -> Option<Cmd> {
+    model
+        .ui
+        .set_status("Read-only: use Toggle Read-Only to edit");
+    Some(Cmd::redraw_status_bar())
+}
+
 pub fn update(model: &mut AppModel, msg: Msg) -> Option<Cmd> {
     // A user's navigation/edit/fold choice cancels delayed session restoration.
     if matches!(&msg, Msg::Editor(_) | Msg::Document(_)) {
@@ -156,6 +189,7 @@ pub fn update(model: &mut AppModel, msg: Msg) -> Option<Cmd> {
         model.cancel_scroll_animations();
     }
     let result = merge_cmds(result, folding::reconcile(model));
+    let result = merge_cmds(result, reconcile_tab_bar(model));
     // Closed groups cannot retain obsolete activation choices.
     let area = &mut model.editor_area;
     // Retain closed-group tokens until the worker replies, so runtime waiters
@@ -243,6 +277,11 @@ fn update_inner(model: &mut AppModel, msg: Msg) -> Option<Cmd> {
             });
             if is_non_text {
                 return None;
+            }
+            if !matches!(m, DocumentMsg::Copy)
+                && model.try_document().is_some_and(|doc| doc.read_only)
+            {
+                return refuse_read_only(model);
             }
 
             // When in CSV mode, intercept document messages for cell editing
@@ -464,6 +503,7 @@ fn async_reply_trace_names_exclude_source_payloads() {
         identity: None,
         target,
         path: "/fixture/a.txt".into(),
+        bom: false,
         result: Ok(doc.buffer),
     });
     for message in [save, load] {

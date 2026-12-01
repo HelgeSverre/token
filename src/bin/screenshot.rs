@@ -97,6 +97,12 @@ struct Scenario {
     /// Tab to mark dirty through the normal document edit update path.
     #[serde(default)]
     dirty_tab: Option<usize>,
+    /// Render as a `--single-file` window (tab bar hidden for one tab).
+    #[serde(default)]
+    single_file: bool,
+    /// Mark the focused document read-only, as `--read-only` does.
+    #[serde(default)]
+    read_only: bool,
     #[serde(default)]
     split_direction: SplitDir,
     #[serde(default)]
@@ -378,6 +384,7 @@ fn create_model_from_scenario(scenario: &Scenario, theme: Theme) -> Result<AppMo
         status_bar_height: 0,
         char_width,
         metrics,
+        single_file: false,
         workspace: None,
         dock_layout: token::panel::DockLayout::default(),
         non_docked_panels: token::panel::NonDockedPanels::default(),
@@ -471,6 +478,13 @@ fn create_model_from_scenario(scenario: &Scenario, theme: Theme) -> Result<AppMo
         );
         update(&mut model, Msg::Layout(LayoutMsg::SwitchToTab(index)));
         update(&mut model, Msg::Document(DocumentMsg::InsertChar(' ')));
+    }
+    model.single_file = scenario.single_file;
+    model.document_mut().read_only = scenario.read_only;
+    if scenario.single_file || scenario.read_only {
+        // Any update reconciles tab bar visibility and the status bar.
+        let active = scenario.active_tab.unwrap_or(0);
+        update(&mut model, Msg::Layout(LayoutMsg::SwitchToTab(active)));
     }
     // Apply syntax highlighting synchronously
     apply_syntax_highlighting(&mut model);
@@ -807,6 +821,7 @@ fn apply_modal(model: &mut AppModel, config: &ModalConfig) -> Result<()> {
             let observed = token::model::ObservedFile {
                 content: token::model::DiskContent::Text("An externally changed version".into()),
                 identity: None,
+                bom: false,
             };
             model.document_mut().external_change = Some(token::model::ExternalFileChange {
                 observed: observed.clone(),

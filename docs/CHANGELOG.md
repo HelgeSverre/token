@@ -4,7 +4,42 @@ All notable changes to Token are documented in this file.
 
 ---
 
-## Unreleased
+## v0.7.1 - 2026-12-01
+
+### Added
+
+- Add `token --read-only <file>`: the named files open read-only, so edits and
+  Save are refused while navigation, search, copy, Save As and reload from disk
+  keep working. The status bar shows **Read-only**, and the new **Toggle
+  Read-Only** command switches the focused document either way.
+- Add `token --single-file <file>`: one file in its own window with no session,
+  the tab bar and panels hidden until needed, and quit on close. Such a window
+  never receives files from later `token` calls. Combine it with `--read-only`
+  for a viewer.
+- Add the `tab_bar` setting: `multiple` hides the document tab bar while a
+  window holds a single tab (default `always`).
+
+### Changed
+
+- Cut the CSV grid's memory use: the grid now keeps each record's position and
+  decodes cell text from the document as rows are viewed, instead of copying
+  every row. For a 1 GiB CSV with 12 million rows the grid went from 1.58 GiB
+  to 0.19 GiB on top of the 1.17 GiB text buffer, and building it from 1.8 s to
+  1.0 s.
+
+- Start `token --new-window <files>` with only those files: it no longer
+  restores the saved session's tabs alongside them, and closing it does not
+  overwrite that session.
+
+### Fixed
+
+- Stop treating a UTF-8 byte order mark as text. It was shown as a blank cell
+  before the first character, typing at the start of the file moved it into the
+  content on save, and it broke highlighting and Markdown headings on the first
+  line. The mark is now kept out of the buffer and written back on save.
+- Keep the Markdown/HTML preview's browser profile under the configuration
+  directory (`webview/`). On Windows it was created as `token.exe.WebView2`
+  next to the executable, which escaped portable mode.
 
 ### Development
 

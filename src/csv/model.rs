@@ -281,22 +281,78 @@ pub struct CellEdit {
     pub new_value: String,
 }
 
+/// Rows of one chunk of the row cache.
+const CACHE_CHUNK: usize = 256;
+
+type CachedRow = std::cell::OnceCell<Box<[u8]>>;
+
+/// Packed rows, filled in on first read. Chunks are allocated on demand, so
+/// a grid nobody has scrolled through costs a pointer per 256 rows.
+#[derive(Debug, Clone, Default)]
+struct RowCache {
+    chunks: Vec<std::cell::OnceCell<Box<[CachedRow]>>>,
+}
+
+impl RowCache {
+    fn with_rows(rows: usize) -> Self {
+        Self {
+            chunks: vec![Default::default(); rows.div_ceil(CACHE_CHUNK)],
+        }
+    }
+
+    fn new_chunk() -> Box<[CachedRow]> {
+        (0..CACHE_CHUNK).map(|_| CachedRow::new()).collect()
+    }
+
+    fn row(&self, row: usize) -> Option<&CachedRow> {
+        let chunk = self.chunks.get(row / CACHE_CHUNK)?;
+        Some(&chunk.get_or_init(Self::new_chunk)[row % CACHE_CHUNK])
+    }
+
+    fn row_mut(&mut self, row: usize) -> Option<&mut CachedRow> {
+        let chunk = self.chunks.get_mut(row / CACHE_CHUNK)?;
+        if chunk.get().is_none() {
+            let _ = chunk.set(Self::new_chunk());
+        }
+        chunk.get_mut().map(|rows| &mut rows[row % CACHE_CHUNK])
+    }
+}
+
+/// Join one record's cells with `CELL_DELIMITER`.
+fn pack_record(record: &csv::StringRecord) -> Box<[u8]> {
+    let mut row = Vec::with_capacity(record.as_slice().len() + record.len().saturating_sub(1));
+    for (index, cell) in record.iter().enumerate() {
+        if index > 0 {
+            row.push(CELL_DELIMITER);
+        }
+        row.extend_from_slice(cell.as_bytes());
+    }
+    row.into_boxed_slice()
+}
+
 /// Memory-efficient CSV data storage
 ///
-/// Instead of storing `Vec<Vec<String>>` which has significant overhead,
-/// each row is stored as a single byte buffer with cells delimited by 0xFF.
-/// This reduces memory allocations while still allowing O(1) row access.
+/// A grid parsed from a document keeps only each record's byte range in that
+/// document. Cell text is decoded from the document on first read and cached,
+/// so memory follows the rows actually looked at rather than the file size.
+/// A cached row is stored as one byte buffer with cells delimited by 0xFF.
 #[derive(Debug, Clone, Default)]
 pub struct CsvData {
     /// Valid UTF-8 cells separated by the non-UTF-8 byte CELL_DELIMITER.
-    rows: Vec<Vec<u8>>,
+    /// Complete for `from_rows` and source-less parses; otherwise holds the
+    /// rows read or edited so far.
+    rows: RowCache,
+    row_count: usize,
     /// Number of columns (max across all rows)
     column_count: usize,
     /// Parser record ranges, including terminators; never physical line numbers.
     record_ranges: Vec<std::ops::Range<usize>>,
     /// Fenwick tree of edit deltas: prefix sums shift parser offsets in O(log n).
+    /// Empty until the first edit.
     record_deltas: Vec<isize>,
+    /// The document text the ranges index into, and that rows decode from.
     pub(super) source: Option<ropey::Rope>,
+    delimiter: u8,
 }
 
 impl CsvData {
@@ -305,41 +361,70 @@ impl CsvData {
         Self::default()
     }
 
+    /// Empty data whose rows will be decoded from `source` on demand.
+    pub(super) fn for_source(source: Option<ropey::Rope>, delimiter: Delimiter) -> Self {
+        Self {
+            source,
+            delimiter: delimiter.char() as u8,
+            ..Self::default()
+        }
+    }
+
+    /// The parser configuration shared by the full parse and row decoding.
+    pub(super) fn reader_builder(delimiter: u8) -> csv::ReaderBuilder {
+        let mut builder = csv::ReaderBuilder::new();
+        builder
+            .delimiter(delimiter)
+            .has_headers(false)
+            .flexible(true);
+        builder
+    }
+
     /// Create CSV data from parsed rows
     pub fn from_rows(parsed_rows: Vec<Vec<String>>) -> Self {
         let column_count = parsed_rows.iter().map(|r| r.len()).max().unwrap_or(0);
-
-        let rows = parsed_rows
-            .into_iter()
-            .map(|row| {
-                row.iter()
-                    .map(|cell| cell.as_bytes())
-                    .collect::<Vec<_>>()
-                    .join(&CELL_DELIMITER)
-            })
-            .collect();
+        let mut rows = RowCache::with_rows(parsed_rows.len());
+        for (index, row) in parsed_rows.iter().enumerate() {
+            let packed = row
+                .iter()
+                .map(|cell| cell.as_bytes())
+                .collect::<Vec<_>>()
+                .join(&CELL_DELIMITER);
+            if let Some(slot) = rows.row_mut(index) {
+                *slot = CachedRow::from(packed.into_boxed_slice());
+            }
+        }
 
         Self {
             rows,
+            row_count: parsed_rows.len(),
             column_count,
             ..Self::default()
         }
     }
 
-    /// Append directly from the parser's reusable record, without per-cell strings.
+    /// Record one parsed row. With a source document only its position is
+    /// kept; without one the cells themselves are.
     pub(super) fn push_record(&mut self, record: &csv::StringRecord, end: usize) {
-        let mut row = Vec::with_capacity(record.as_slice().len() + record.len().saturating_sub(1));
-        for (index, cell) in record.iter().enumerate() {
-            if index > 0 {
-                row.push(CELL_DELIMITER);
+        let row = self.row_count;
+        self.row_count += 1;
+        if row.is_multiple_of(CACHE_CHUNK) {
+            self.rows.chunks.push(Default::default());
+        }
+        if self.source.is_none() {
+            if let Some(slot) = self.rows.row_mut(row) {
+                *slot = CachedRow::from(pack_record(record));
             }
-            row.extend_from_slice(cell.as_bytes());
         }
         self.column_count = self.column_count.max(record.len());
-        self.rows.push(row);
         self.record_ranges
             .push(record.position().expect("parser record position").byte() as usize..end);
-        self.record_deltas.push(0);
+    }
+
+    /// Release the over-allocation left by growing the index during a parse.
+    pub(super) fn finish(&mut self) {
+        self.record_ranges.shrink_to_fit();
+        self.rows.chunks.shrink_to_fit();
     }
 
     pub(crate) fn record_range(
@@ -348,6 +433,11 @@ impl CsvData {
         source: &ropey::Rope,
     ) -> Option<std::ops::Range<usize>> {
         self.source.as_ref().filter(|old| old.is_instance(source))?;
+        self.current_range(row)
+    }
+
+    /// The record's byte range in `self.source`, after edits.
+    fn current_range(&self, row: usize) -> Option<std::ops::Range<usize>> {
         let range = self.record_ranges.get(row)?;
         Some(
             range.start.checked_add_signed(self.record_shift(row))?
@@ -356,6 +446,9 @@ impl CsvData {
     }
 
     fn record_shift(&self, mut count: usize) -> isize {
+        if self.record_deltas.is_empty() {
+            return 0;
+        }
         let mut shift = 0;
         while count > 0 {
             shift += self.record_deltas[count - 1];
@@ -378,6 +471,9 @@ impl CsvData {
         inserted: usize,
         source: &ropey::Rope,
     ) {
+        if self.record_deltas.is_empty() {
+            self.record_deltas = vec![0; self.record_ranges.len()];
+        }
         let delta = inserted as isize - removed as isize;
         let mut index = row + 1;
         while index <= self.record_deltas.len() {
@@ -389,7 +485,7 @@ impl CsvData {
 
     /// Get number of rows
     pub fn row_count(&self) -> usize {
-        self.rows.len()
+        self.row_count
     }
 
     /// Get number of columns
@@ -402,32 +498,67 @@ impl CsvData {
         self.row_cells(row).nth(col).unwrap_or("")
     }
 
+    /// The packed row, decoded from the source document on first use.
+    fn packed_row(&self, row: usize) -> &[u8] {
+        if row >= self.row_count {
+            return &[];
+        }
+        match self.rows.row(row) {
+            Some(slot) => slot.get_or_init(|| self.decode_row(row)),
+            None => &[],
+        }
+    }
+
+    /// Parse one record out of the source document, exactly as the full
+    /// parse read it.
+    fn decode_row(&self, row: usize) -> Box<[u8]> {
+        let (Some(source), Some(range)) = (self.source.as_ref(), self.current_range(row)) else {
+            return Box::default();
+        };
+        if range.start > range.end || range.end > source.len_bytes() {
+            return Box::default();
+        }
+        let slice = source.byte_slice(range);
+        let mut text = Vec::with_capacity(slice.len_bytes());
+        for chunk in slice.chunks() {
+            text.extend_from_slice(chunk.as_bytes());
+        }
+        // The default 8 KiB read buffer would dominate the cost of a row.
+        let mut reader = Self::reader_builder(self.delimiter)
+            .buffer_capacity(text.len().max(1))
+            .from_reader(text.as_slice());
+        let mut record = csv::StringRecord::new();
+        match reader.read_record(&mut record) {
+            Ok(true) => pack_record(&record),
+            _ => Box::default(),
+        }
+    }
+
     /// Get entire row as iterator over cells
     pub fn row_cells(&self, row: usize) -> impl Iterator<Item = &str> {
-        self.rows
-            .get(row)
-            .map(Vec::as_slice)
-            .unwrap_or(&[])
+        self.packed_row(row)
             .split(|&byte| byte == CELL_DELIMITER)
             .map(|cell| std::str::from_utf8(cell).expect("packed cells originate from valid UTF-8"))
     }
 
     /// Set cell value at position
     pub fn set(&mut self, row: usize, col: usize, value: &str) {
-        if row >= self.rows.len() {
+        if row >= self.row_count {
             return;
         }
 
-        let mut new_cells: Vec<&[u8]> = self.rows[row]
-            .split(|&byte| byte == CELL_DELIMITER)
-            .collect();
+        let current = self.packed_row(row).to_vec();
+        let mut new_cells: Vec<&[u8]> = current.split(|&byte| byte == CELL_DELIMITER).collect();
 
         while new_cells.len() <= col {
             new_cells.push(&[]);
         }
 
         new_cells[col] = value.as_bytes();
-        self.rows[row] = new_cells.join(&CELL_DELIMITER);
+        let packed = new_cells.join(&CELL_DELIMITER).into_boxed_slice();
+        if let Some(slot) = self.rows.row_mut(row) {
+            *slot = CachedRow::from(packed);
+        }
 
         if col >= self.column_count {
             self.column_count = col + 1;
@@ -436,7 +567,7 @@ impl CsvData {
 
     /// Check if data is empty
     pub fn is_empty(&self) -> bool {
-        self.rows.is_empty()
+        self.row_count == 0
     }
 }
 

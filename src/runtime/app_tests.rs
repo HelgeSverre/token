@@ -36,6 +36,9 @@ fn empty_startup_config() -> StartupConfig {
         initial_position: None,
         restore_session: false,
         wait_mode: false,
+        read_only: false,
+        single_file: false,
+        isolated_session: false,
     }
 }
 
@@ -572,6 +575,48 @@ fn focused_outline_bypasses_editor_keymap_and_captures_navigation() {
 }
 
 #[test]
+fn single_file_read_only_startup_is_isolated_minimal_and_read_only() {
+    let directory = tempfile::tempdir().expect("temporary directory should be created");
+    let file = directory.path().join("view.rs");
+    std::fs::write(&file, "\u{feff}fn main() {}\n").expect("fixture should be written");
+    let config = StartupConfig {
+        mode: StartupMode::SingleFile(file.clone()),
+        initial_position: None,
+        restore_session: false,
+        wait_mode: false,
+        read_only: true,
+        single_file: true,
+        isolated_session: true,
+    };
+    let preparation = AppPreparation::start(800, 600, config.clone())
+        .expect("application preparation thread should start");
+    let mut app = App::new(800, 600, config, None, None, Some(preparation));
+
+    assert!(app.session.is_none());
+    assert!(app.model.single_file);
+    let docks = &app.model.dock_layout;
+    assert!(!docks.left.is_open && !docks.right.is_open && !docks.bottom.is_open);
+    let document = app.model.document();
+    assert_eq!(document.file_path.as_ref(), Some(&file));
+    assert!(document.read_only && document.bom);
+    assert_eq!(document.buffer.to_string(), "fn main() {}\n");
+    assert_eq!(app.model.metrics.document_tab_bar_height(), 0);
+    assert!(
+        crate::automation::EditorSnapshot::from_model(&app.model).single_file,
+        "discovery must be able to skip this window"
+    );
+
+    // The outline is closed, not disabled.
+    token::update::update(
+        &mut app.model,
+        Msg::Dock(token::messages::DockMsg::FocusOrTogglePanel(
+            token::panel::PanelId::OUTLINE,
+        )),
+    );
+    assert!(app.model.dock_layout.right.is_open);
+}
+
+#[test]
 fn multiple_startup_files_open_as_distinct_tabs() {
     let directory = tempfile::tempdir().expect("temporary directory should be created");
     let first = directory.path().join("first.rs");
@@ -583,6 +628,9 @@ fn multiple_startup_files_open_as_distinct_tabs() {
         initial_position: None,
         restore_session: false,
         wait_mode: false,
+        read_only: false,
+        single_file: false,
+        isolated_session: false,
     };
     let preparation = AppPreparation::start(800, 600, config.clone())
         .expect("application preparation thread should start");
@@ -624,6 +672,9 @@ fn startup_position_is_clamped_to_the_first_successful_document() {
             initial_position: Some((usize::MAX, usize::MAX)),
             restore_session: false,
             wait_mode: false,
+            read_only: false,
+            single_file: false,
+            isolated_session: false,
         },
     );
     assert_eq!(prepared.model.document().file_path.as_ref(), Some(&first));
@@ -653,6 +704,9 @@ fn startup_workspace_files_record_the_workspace_and_keep_an_empty_workspace_usab
                 initial_position: None,
                 restore_session: false,
                 wait_mode: false,
+                read_only: false,
+                single_file: false,
+                isolated_session: false,
             },
         );
         assert_eq!(
@@ -904,6 +958,7 @@ fn open_path(path: &std::path::Path, line: Option<usize>, column: Option<usize>)
         path: path.to_path_buf(),
         line,
         column,
+        read_only: false,
     }
 }
 

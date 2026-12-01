@@ -120,6 +120,8 @@ pub enum CommandId {
     ManageLanguageServers,
     /// "Set Language..." picker (session-pinned language override).
     SetLanguage,
+    /// Flip the focused document between read-only and editable.
+    ToggleReadOnly,
 
     // Application
     Quit,
@@ -590,6 +592,12 @@ pub static COMMANDS: &[CommandDef] = &[
         action: None,
         category: CommandCategory::System,
         label: "Set Language...",
+    },
+    CommandDef {
+        id: CommandId::ToggleReadOnly,
+        action: None,
+        category: CommandCategory::File,
+        label: "Toggle Read-Only",
     },
     CommandDef {
         id: CommandId::ShowFileTextSettings,

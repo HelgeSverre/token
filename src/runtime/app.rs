@@ -203,6 +203,9 @@ fn prepare_app(
     ensure_isolated_test_config_home();
 
     let restore = startup_config.restore_session;
+    let single_file = startup_config.single_file;
+    let isolated_session = startup_config.isolated_session;
+    let read_only = startup_config.read_only;
     let (demo_mode, file_paths, workspace_root) = match startup_config.mode {
         StartupMode::Demo => (true, Vec::new(), None),
         StartupMode::Empty => (false, Vec::new(), None),
@@ -220,7 +223,14 @@ fn prepare_app(
         model.open_workspace(root.clone());
     }
     model.resize(window_width, window_height);
-    let session = (!demo_mode)
+    // A single-file window starts with every dock closed; the usual commands
+    // still open them. An isolated window neither restores nor saves a session.
+    model.single_file = single_file;
+    if single_file {
+        model.dock_layout.close_all();
+    }
+    token::update::reconcile_tab_bar(&mut model);
+    let session = (!demo_mode && !isolated_session)
         .then(|| super::session::SessionStore::for_model(&model))
         .flatten();
     if restore && model.config.session.restore {
@@ -228,7 +238,19 @@ fn prepare_app(
             session.restore(&mut model);
         }
     }
+    let named_files = if read_only {
+        file_paths.clone()
+    } else {
+        Vec::new()
+    };
     super::file_io::prepare_startup_files(&mut model, file_paths);
+    for path in named_files {
+        if let Some(id) = model.editor_area.find_document_by_path(&path) {
+            if let Some(document) = model.editor_area.documents.get_mut(&id) {
+                document.read_only = true;
+            }
+        }
+    }
     if demo_mode {
         let document_id = model.document().id;
         *model.document_mut() = token::model::Document::with_text(DEMO_DOCUMENT);
@@ -5098,7 +5120,13 @@ impl App {
                     }
                     let mut opening = HashSet::new();
                     let mut commands = Vec::new();
-                    for crate::automation::OpenPath { path, line, column } in paths {
+                    for crate::automation::OpenPath {
+                        path,
+                        line,
+                        column,
+                        read_only,
+                    } in paths
+                    {
                         if path.is_dir() {
                             self.start_editor_for_directory(path);
                             continue;
@@ -5108,6 +5136,7 @@ impl App {
                             path,
                             line,
                             column,
+                            read_only,
                         ) {
                             collect_ids(&cmd, &mut opening);
                             commands.push(cmd);

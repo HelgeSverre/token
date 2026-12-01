@@ -46,7 +46,11 @@ fn deliver(model: &mut AppModel, target: FileRequest, content: DiskContent) {
         model,
         Msg::App(AppMsg::FileObserved {
             target,
-            observed: ObservedFile { content, identity },
+            observed: ObservedFile {
+                content,
+                identity,
+                bom: false,
+            },
         }),
     );
 }
@@ -146,6 +150,7 @@ fn external_change_manual_reload_rejects_intervening_edits_and_missing_files_off
             target,
             path,
             identity: None,
+            bom: false,
             result: Ok("outside".into()),
         }),
     );
@@ -232,6 +237,7 @@ fn external_change_tracks_a_retargeted_alias_even_when_contents_are_identical() 
             observed: ObservedFile {
                 content: DiskContent::Text("original".into()),
                 identity: Some(identity.clone()),
+                bom: false,
             },
         }),
     );

@@ -26,6 +26,10 @@ struct Args {
     /// Only load the file; skip the syntax worker's phases.
     #[arg(long)]
     load_only: bool,
+    /// Build the CSV grid after loading (implies `--load-only`), then read
+    /// this many rows spread across the file as scrolling would.
+    #[arg(long, value_name = "ROWS", num_args = 0..=1, default_missing_value = "0")]
+    csv: Option<usize>,
 }
 
 fn rss_mib() -> f64 {
@@ -81,6 +85,38 @@ fn main() -> Result<()> {
     document.language = language;
     phases.done("document", "");
 
+    if let Some(sample) = args.csv {
+        let delimiter = token::csv::Delimiter::from_extension(
+            args.file.extension().and_then(|e| e.to_str()).unwrap_or(""),
+        );
+        let data = token::csv::parse_csv_rope(&document.buffer, delimiter)
+            .map_err(|error| anyhow::anyhow!("{error}"))?;
+        phases.done(
+            "csv grid",
+            &format!(
+                "{} rows x {} columns",
+                data.row_count(),
+                data.column_count()
+            ),
+        );
+        let state = token::csv::CsvState::new(data, delimiter);
+        phases.done("csv state", "");
+        let rows = state.data.row_count();
+        let mut bytes = 0usize;
+        for index in 0..sample {
+            let row = index * rows / sample.max(1);
+            bytes += state.data.row_cells(row).map(str::len).sum::<usize>();
+        }
+        phases.done(
+            "csv read rows",
+            &format!("{sample} rows, {bytes} cell bytes"),
+        );
+        println!(
+            "total              {:>10.1} ms",
+            phases.started.elapsed().as_secs_f64() * 1000.0
+        );
+        return Ok(());
+    }
     if !args.load_only && token::syntax::window::is_windowed(&document) {
         let mut parser = token::syntax::ParserState::new();
         let lines = document.buffer.len_lines();

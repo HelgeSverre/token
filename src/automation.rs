@@ -173,6 +173,10 @@ pub(crate) struct OpenPath {
     pub line: Option<usize>,
     #[serde(default)]
     pub column: Option<usize>,
+    /// Open (or switch) the document read-only. A document that is already
+    /// open with unsaved changes stays editable.
+    #[serde(default)]
+    pub read_only: bool,
 }
 
 impl OpenPath {
@@ -186,6 +190,7 @@ impl OpenPath {
             path,
             line: position.map(|(line, _)| line),
             column: position.map(|(_, column)| column),
+            read_only: false,
         }
     }
 }
@@ -223,6 +228,9 @@ pub(crate) struct EditorSnapshot {
     /// (process start until then); `0` from `from_model`, the runtime
     /// fills it in. Discovery picks the largest value as the default.
     pub focused_at_ms: u64,
+    /// A `--single-file` window; see `InstanceInfo::single_file`.
+    #[serde(default)]
+    pub single_file: bool,
     pub window_width: u32,
     pub window_height: u32,
     pub document_name: String,
@@ -841,6 +849,7 @@ impl EditorSnapshot {
             instance_id: std::process::id(),
             workspace_root: model.workspace_root().cloned(),
             focused_at_ms: 0,
+            single_file: model.single_file,
             window_width: model.window_size.0,
             window_height: model.window_size.1,
             document_name: document.display_name(),
@@ -1291,6 +1300,8 @@ pub(crate) struct InstanceInfo {
     pub workspace_root: Option<PathBuf>,
     pub document_name: String,
     pub focused_at_ms: u64,
+    /// A `--single-file` window: never the target of a plain `token file`.
+    pub single_file: bool,
 }
 
 #[derive(Deserialize)]
@@ -1311,7 +1322,10 @@ pub(crate) enum Target {
     Instance(u32),
     /// The editor whose workspace contains the path, else the default.
     ForPath(PathBuf),
-    /// The most recently focused editor.
+    /// The most recently focused editor that takes new files, which
+    /// excludes `--single-file` windows.
+    Editor,
+    /// The most recently focused editor of any kind.
     Default,
 }
 
@@ -1392,11 +1406,12 @@ pub(crate) fn pick<'a>(instances: &'a [Instance], target: &Target) -> Option<&'a
             instances
                 .iter()
                 .filter(|instance| {
-                    instance
-                        .info
-                        .workspace_root
-                        .as_deref()
-                        .is_some_and(|root| path.starts_with(root))
+                    !instance.info.single_file
+                        && instance
+                            .info
+                            .workspace_root
+                            .as_deref()
+                            .is_some_and(|root| path.starts_with(root))
                 })
                 .max_by_key(|instance| {
                     instance
@@ -1405,8 +1420,12 @@ pub(crate) fn pick<'a>(instances: &'a [Instance], target: &Target) -> Option<&'a
                         .as_ref()
                         .map_or(0, |root| root.components().count())
                 })
-                .or_else(|| pick(instances, &Target::Default))
+                .or_else(|| pick(instances, &Target::Editor))
         }
+        Target::Editor => instances
+            .iter()
+            .filter(|instance| !instance.info.single_file)
+            .max_by_key(|instance| instance.info.focused_at_ms),
         Target::Default => instances
             .iter()
             .max_by_key(|instance| instance.info.focused_at_ms),
@@ -1932,6 +1951,7 @@ mod tests {
                 path: "/tmp/a.rs".into(),
                 line: Some(3),
                 column: None,
+                read_only: false,
             }]
         );
     }
@@ -1966,6 +1986,7 @@ mod tests {
                 workspace_root: root.map(std::path::PathBuf::from),
                 document_name: String::new(),
                 focused_at_ms,
+                single_file: false,
             },
             #[cfg(unix)]
             endpoint: super::Endpoint::Socket(std::path::PathBuf::from(format!("/{id}.sock"))),
@@ -1989,6 +2010,32 @@ mod tests {
         assert_eq!(pick(&instances, &target).unwrap().info.instance_id, 2);
         let target = Target::ForPath(root.join("top.rs"));
         assert_eq!(pick(&instances, &target).unwrap().info.instance_id, 1);
+    }
+
+    #[test]
+    fn single_file_windows_never_receive_handed_off_files() {
+        let mut viewer = instance(1, Some("/work"), 999);
+        viewer.info.single_file = true;
+        let instances = [viewer, instance(2, None, 5)];
+        let inside = Target::ForPath(std::path::PathBuf::from("/work/a.rs"));
+        assert_eq!(pick(&instances, &inside).unwrap().info.instance_id, 2);
+        assert_eq!(
+            pick(&instances, &Target::Editor).unwrap().info.instance_id,
+            2
+        );
+        assert!(pick(&instances[..1], &Target::Editor).is_none());
+        // Automation can still address the window itself.
+        assert_eq!(
+            pick(&instances, &Target::Default).unwrap().info.instance_id,
+            1
+        );
+        assert_eq!(
+            pick(&instances, &Target::Instance(1))
+                .unwrap()
+                .info
+                .instance_id,
+            1
+        );
     }
 
     #[test]

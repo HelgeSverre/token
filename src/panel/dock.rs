@@ -413,6 +413,14 @@ impl Default for DockLayout {
 }
 
 impl DockLayout {
+    /// Close every dock. Panels stay registered, so the usual commands
+    /// reopen them.
+    pub fn close_all(&mut self) {
+        for dock in [&mut self.left, &mut self.right, &mut self.bottom] {
+            dock.is_open = false;
+        }
+    }
+
     /// Get dock by position
     pub fn dock(&self, position: DockPosition) -> &Dock {
         match position {

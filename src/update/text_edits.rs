@@ -421,6 +421,11 @@ pub(crate) fn apply_planned_edits(
         return None;
     }
     let document = model.editor_area.documents.get(&document_id)?;
+    // Backstop for every edit source that is not a keystroke: replace,
+    // formatters, language-server edits, save cleanup, CSV cell commits.
+    if document.read_only {
+        return super::refuse_read_only(model);
+    }
     let old_line_count = document.line_count();
     let edit_line = planned
         .iter()

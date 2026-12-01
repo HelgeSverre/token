@@ -165,7 +165,7 @@ impl TokenMcp {
         let target = match (instance, paths.first()) {
             (Some(id), _) => Target::Instance(id),
             (None, Some(first)) => Target::ForPath(first.path.clone()),
-            (None, None) => Target::Default,
+            (None, None) => Target::Editor,
         };
         response(target, AutomationRequest::OpenPaths { paths, wait: false }).await
     }

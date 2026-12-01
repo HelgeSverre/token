@@ -48,6 +48,16 @@ pub struct CliArgs {
     #[arg(long)]
     pub new_window: bool,
 
+    /// Open the given files read-only: edits and Save are refused until
+    /// "Toggle Read-Only" is used
+    #[arg(long)]
+    pub read_only: bool,
+
+    /// Open one file in its own minimal window: no session, tab bar and
+    /// panels hidden until needed, and closing the file quits
+    #[arg(long)]
+    pub single_file: bool,
+
     /// Run the editor in this process (the launcher sets this on the
     /// detached child; useful for seeing logs in the terminal)
     #[arg(long, hide = true)]
@@ -146,11 +156,37 @@ pub struct StartupConfig {
     pub initial_position: Option<(usize, usize)>,
     /// Wait for files to close before process exits
     pub wait_mode: bool,
+    /// Mark the files named on the command line read-only.
+    pub read_only: bool,
+    /// Minimal one-document window; see `CliArgs::single_file`.
+    pub single_file: bool,
+    /// Neither restore nor save a session: the window holds only what the
+    /// command line named (`--single-file`, or `--new-window` with files).
+    pub isolated_session: bool,
 }
 
 impl CliArgs {
+    /// Reject flag combinations that have no sensible meaning, before any
+    /// process is started or contacted.
+    pub fn validate(&self) -> Result<(), String> {
+        if !self.single_file {
+            return Ok(());
+        }
+        if self.new {
+            return Err("--single-file cannot be combined with --new".to_string());
+        }
+        match self.paths.as_slice() {
+            [path] if split_position(path).0.is_dir() => {
+                Err("--single-file needs a file, not a directory".to_string())
+            }
+            [_] => Ok(()),
+            _ => Err("--single-file needs exactly one file".to_string()),
+        }
+    }
+
     /// Convert parsed CLI args into startup configuration
     pub fn into_config(self) -> Result<StartupConfig, String> {
+        self.validate()?;
         let (paths, positions): (Vec<PathBuf>, Vec<Option<(usize, usize)>>) =
             self.paths.iter().map(|p| split_position(p)).unzip();
         let first_position = positions.first().copied().flatten();
@@ -193,11 +229,22 @@ impl CliArgs {
             .or(first_position)
             .map(|(line, column)| (line.saturating_sub(1), column.saturating_sub(1)));
 
+        // A separate window asked for by name shows those files and nothing
+        // else, and must not overwrite the shared session when it closes.
+        let isolated_session = self.single_file
+            || (self.new_window
+                && matches!(
+                    mode,
+                    StartupMode::SingleFile(_) | StartupMode::MultipleFiles(_)
+                ));
         Ok(StartupConfig {
-            restore_session: !self.new && !self.demo,
+            restore_session: !self.new && !self.demo && !isolated_session,
             mode,
             initial_position,
             wait_mode: self.wait,
+            read_only: self.read_only,
+            single_file: self.single_file,
+            isolated_session,
         })
     }
 }
@@ -216,6 +263,8 @@ mod tests {
             column: None,
             demo: false,
             new_window: false,
+            read_only: false,
+            single_file: false,
             foreground: false,
             completions: None,
         };
@@ -234,6 +283,8 @@ mod tests {
             column: None,
             demo: false,
             new_window: false,
+            read_only: false,
+            single_file: false,
             foreground: false,
             completions: None,
         };
@@ -252,6 +303,8 @@ mod tests {
             column: None,
             demo: false,
             new_window: false,
+            read_only: false,
+            single_file: false,
             foreground: false,
             completions: None,
         };
@@ -269,6 +322,8 @@ mod tests {
             column: None,
             demo: false,
             new_window: false,
+            read_only: false,
+            single_file: false,
             foreground: false,
             completions: None,
         };
@@ -290,6 +345,8 @@ mod tests {
             column: Some(10),
             demo: false,
             new_window: false,
+            read_only: false,
+            single_file: false,
             foreground: false,
             completions: None,
         };
@@ -308,6 +365,8 @@ mod tests {
             column: None,
             demo: false,
             new_window: false,
+            read_only: false,
+            single_file: false,
             foreground: false,
             completions: None,
         };
@@ -326,6 +385,8 @@ mod tests {
             column: None,
             demo: false,
             new_window: false,
+            read_only: false,
+            single_file: false,
             foreground: false,
             completions: None,
         };
@@ -343,6 +404,8 @@ mod tests {
             column: None,
             demo: true,
             new_window: false,
+            read_only: false,
+            single_file: false,
             foreground: false,
             completions: None,
         };
@@ -389,6 +452,8 @@ mod tests {
             column: None,
             demo: false,
             new_window: false,
+            read_only: false,
+            single_file: false,
             foreground: false,
             completions: None,
         };
@@ -409,6 +474,42 @@ mod tests {
         }
         let args = CliArgs::try_parse_from(["token", "--completions", "nushell"]).unwrap();
         assert_eq!(args.completions, Some(CompletionShell::Nu));
+    }
+
+    #[test]
+    fn single_file_needs_exactly_one_file_and_skips_the_session() {
+        let parse = |args: &[&str]| CliArgs::try_parse_from(args).unwrap().into_config();
+        let config = parse(&["token", "--single-file", "--read-only", "missing.rs:3"]).unwrap();
+        assert!(config.single_file && config.read_only && !config.restore_session);
+        assert!(matches!(config.mode, StartupMode::SingleFile(_)));
+        assert_eq!(config.initial_position, Some((2, 0)));
+        let dir = tempfile::tempdir().unwrap();
+        let dir = dir.path().to_str().unwrap();
+        for bad in [
+            vec!["token", "--single-file"],
+            vec!["token", "--single-file", "a.rs", "b.rs"],
+            vec!["token", "--single-file", dir],
+            vec!["token", "--single-file", "--new", "a.rs"],
+        ] {
+            assert!(parse(&bad).is_err(), "{bad:?}");
+        }
+    }
+
+    #[test]
+    fn new_window_with_files_gets_an_isolated_session() {
+        let parse = |args: &[&str]| {
+            CliArgs::try_parse_from(args)
+                .unwrap()
+                .into_config()
+                .unwrap()
+        };
+        let config = parse(&["token", "--new-window", "missing.rs"]);
+        assert!(config.isolated_session && !config.restore_session);
+        // Without files there is nothing to isolate: restore as usual.
+        let config = parse(&["token", "--new-window"]);
+        assert!(!config.isolated_session && config.restore_session);
+        let config = parse(&["token", "missing.rs"]);
+        assert!(!config.isolated_session && config.restore_session);
     }
 
     #[test]

@@ -65,6 +65,7 @@ extern "C-unwind" fn open_urls(
             path: path.to_string().into(),
             line: None,
             column: None,
+            read_only: false,
         })
         .collect();
     let Some(sink) = SINK.get() else {
