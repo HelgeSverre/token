@@ -4,6 +4,17 @@ All notable changes to Token are documented in this file.
 
 ---
 
+## Unreleased
+
+### Changed
+
+- Indentation guides follow block depth instead of drawing one guide per
+  indent step of a line's whitespace. Aligned continuation lines (wrapped
+  argument lists, HTML attributes, multi-line CSS values) keep the guides of
+  the block they continue, and guides run through blank lines inside a block.
+
+---
+
 ## v0.7.1 - 2026-12-01
 
 ### Added

@@ -214,6 +214,9 @@ struct EditorTextBuffers {
     selection_spans: Vec<(usize, usize)>,
     bracket_visual_cols: [Option<usize>; 2],
     indentation_columns: usize,
+    /// Rows render top to bottom: resume the block-depth scan where the
+    /// previous row left it instead of rescanning from the lookback window.
+    indent_scan: Option<IndentScan>,
 }
 
 impl EditorTextBuffers {
@@ -224,6 +227,7 @@ impl EditorTextBuffers {
             selection_spans: Vec::with_capacity(8),
             bracket_visual_cols: [None, None],
             indentation_columns: 0,
+            indent_scan: None,
         }
     }
 }
@@ -310,6 +314,120 @@ fn document_indent_width(document: &Document) -> usize {
         .filter(|&width| increases[width] > 0)
         .max_by_key(|&width| (increases[width], std::cmp::Reverse(width)))
         .unwrap_or(TABULATOR_WIDTH)
+}
+
+/// How far back the block-depth scan starts when it has no earlier state.
+const INDENT_SCAN_LOOKBACK: usize = 64;
+/// Leading whitespace beyond this cannot change a guide in practice.
+const INDENT_SCAN_MAX_LEADING: usize = 1024;
+
+/// Visual width of a line's indentation, or `None` for a blank line.
+fn line_indent(document: &Document, doc_line: usize) -> Option<usize> {
+    let line = document.buffer.line(doc_line);
+    let leading = line
+        .chars()
+        .take(INDENT_SCAN_MAX_LEADING)
+        .take_while(|ch| matches!(ch, ' ' | '\t'))
+        .count();
+    if line
+        .get_char(leading)
+        .is_none_or(|ch| matches!(ch, '\r' | '\n'))
+    {
+        return None;
+    }
+    Some(
+        document
+            .text_settings
+            .tabs
+            .visual_width(line.chars().take(leading)),
+    )
+}
+
+/// Block depth after a non-blank line, given the depth before it.
+///
+/// A line more than one step deeper than its block is alignment (a hanging
+/// continuation or a wrapped argument list), not a new block, so it keeps
+/// the guides of the block it continues.
+fn structural_indent(indent: usize, previous: usize, step: usize) -> usize {
+    if indent > previous.saturating_add(step) {
+        previous
+    } else {
+        indent
+    }
+}
+
+/// Resumable forward scan of block depth over document lines.
+#[derive(Clone, Copy)]
+struct IndentScan {
+    /// First line not yet folded into `depth`.
+    next_line: usize,
+    /// Block depth of the last non-blank line before `next_line`.
+    depth: usize,
+    /// Next non-blank line after a blank run and its indent, so every blank
+    /// row of one run shares a single lookahead.
+    ahead: Option<(usize, Option<usize>)>,
+}
+
+/// Visual column where a line's indent guides end: its block depth, with
+/// blank lines bridged at the shallower depth of their neighbours.
+fn indent_guide_end(
+    document: &Document,
+    step: usize,
+    doc_line: usize,
+    scan: &mut Option<IndentScan>,
+) -> usize {
+    let mut state = match *scan {
+        Some(state)
+            if state.next_line <= doc_line
+                && doc_line - state.next_line <= INDENT_SCAN_LOOKBACK =>
+        {
+            state
+        }
+        _ => {
+            let start = doc_line.saturating_sub(INDENT_SCAN_LOOKBACK);
+            // Without earlier context, the first non-blank line is structural.
+            let depth = (start..doc_line)
+                .find_map(|line| line_indent(document, line))
+                .unwrap_or(0);
+            IndentScan {
+                next_line: start,
+                depth,
+                ahead: None,
+            }
+        }
+    };
+    for line in state.next_line..doc_line {
+        if let Some(indent) = line_indent(document, line) {
+            state.depth = structural_indent(indent, state.depth, step);
+        }
+    }
+    let end = match line_indent(document, doc_line) {
+        Some(indent) => {
+            state.depth = structural_indent(indent, state.depth, step);
+            state.depth
+        }
+        None => {
+            let ahead = match state.ahead {
+                Some(ahead @ (line, _)) if line > doc_line => ahead,
+                _ => {
+                    let lines = doc_line + 1..document.buffer.len_lines();
+                    lines
+                        .take(INDENT_SCAN_LOOKBACK)
+                        .find_map(|line| line_indent(document, line).map(|i| (line, Some(i))))
+                        // Nothing within reach: reuse the miss until past it.
+                        .unwrap_or((doc_line + INDENT_SCAN_LOOKBACK, None))
+                }
+            };
+            state.ahead = Some(ahead);
+            let next = ahead
+                .1
+                .map_or(0, |indent| structural_indent(indent, state.depth, step));
+            state.depth.min(next)
+        }
+    };
+    state.next_line = doc_line + 1;
+    *scan = Some(state);
+    end
 }
 
 impl<'a> TextEditorRenderer<'a> {
@@ -558,7 +676,19 @@ impl<'a> TextEditorRenderer<'a> {
                 .take(viewport_left.saturating_add(ctx.visible_columns))
                 .take_while(|ch| matches!(ch, ' ' | '\t'))
                 .count();
-            self.ctx.tabs.char_col_to_visual_col(&line_text, leading)
+            let leading = self.ctx.tabs.char_col_to_visual_col(&line_text, leading);
+            let end = indent_guide_end(
+                self.document,
+                self.indent_width,
+                line.doc_line,
+                &mut self.text_buffers.indent_scan,
+            );
+            // Blank lines carry their bridged depth; others stop at their text.
+            if line_text.trim().is_empty() {
+                end
+            } else {
+                leading.min(end)
+            }
         } else {
             0
         };
@@ -1420,12 +1550,35 @@ mod tests {
     }
 
     #[test]
+    fn indent_guides_stop_at_block_depth_and_bridge_blank_lines() {
+        let text = "def mix(a, b):\n    return join(a,\n                b)\n\n    if a:\n\n        x = (1 +\n                2)\n        y\n\n\ndef top():\n    pass\n";
+        let document = crate::model::Document::with_text(text);
+        let ends: Vec<_> = {
+            let mut scan = None;
+            (0..13)
+                .map(|line| super::indent_guide_end(&document, 4, line, &mut scan))
+                .collect()
+        };
+        assert_eq!(ends, [0, 4, 4, 4, 4, 4, 8, 8, 8, 0, 0, 0, 4]);
+        // Starting mid-document (no scan state) agrees with a full scan.
+        for (line, &end) in ends.iter().enumerate() {
+            assert_eq!(
+                super::indent_guide_end(&document, 4, line, &mut None),
+                end,
+                "line {line}"
+            );
+        }
+    }
+
+    #[test]
     fn indent_guides_follow_tab_columns_and_clip_without_marking_wrapped_text() {
         for text in ["\t  \tvalue", "        value", "  \t    value", "        "] {
             for left in [0, 2, 4, 7, 8] {
                 for enabled in [false, true] {
                     let mut model = make_text_model();
-                    model.document_mut().buffer = Rope::from_str(text);
+                    // Nest the line two blocks deep so its whole indent is structural.
+                    model.document_mut().buffer =
+                        Rope::from_str(&format!("a\n    b\n        c\n{text}\n        d\n"));
                     model.editor_mut().selections = vec![Selection::default()];
                     model.editor_mut().matched_brackets = None;
                     model.editor_mut().viewport.left_column = left;
@@ -1443,7 +1596,7 @@ mod tests {
                     );
                     // This test isolates visual tab expansion from detection.
                     renderer.indent_width = 4;
-                    let mut line = renderer.prepare_visible_line(0, 0).unwrap();
+                    let mut line = renderer.prepare_visible_line(3, 0).unwrap();
                     for continuation in [false, true] {
                         line.is_continuation = continuation;
                         renderer.collect_line_decorations(&line);
