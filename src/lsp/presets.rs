@@ -102,6 +102,16 @@ pub static SEMA: LspTemplate = LspTemplate {
     project_markers: &["sema.toml"],
 };
 
+pub static BLOOD: LspTemplate = LspTemplate {
+    id: "blood",
+    command: "blood",
+    args: &["lsp"],
+    languages: &[LanguageId::Blood],
+    initialization_options: None,
+    settings: None,
+    project_markers: &["workspace.blood", "package.blood"],
+};
+
 pub static DEFAULT_LSP_TEMPLATES: &[&LspTemplate] = &[
     &RUST_ANALYZER,
     &TYPESCRIPT_LANGUAGE_SERVER,
@@ -109,4 +119,5 @@ pub static DEFAULT_LSP_TEMPLATES: &[&LspTemplate] = &[
     &GOPLS,
     &PHPANTOM,
     &SEMA,
+    &BLOOD,
 ];

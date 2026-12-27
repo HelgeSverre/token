@@ -1450,6 +1450,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "fcg-tree-sitter-blood"
+version = "0.1.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "661873901a1b7e1c511d613d6a524cc2c09baa11be62d2388768a2bbc70c8c6a"
+dependencies = [
+ "cc",
+ "tree-sitter-language",
+]
+
+[[package]]
 name = "fdeflate"
 version = "0.3.7"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -4666,6 +4676,7 @@ dependencies = [
  "dirs 5.0.1",
  "divan",
  "ec4rs",
+ "fcg-tree-sitter-blood",
  "fontdb",
  "fontdue",
  "ignore",

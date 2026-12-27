@@ -1817,6 +1817,141 @@ rule_outline_behavior!(
     ]
 );
 
+// =============================================================================
+// Blood
+// =============================================================================
+
+scoped_outline!(BLOOD_OUTLINE, BLOOD_OUTLINE_IMPL, extract_blood, blood);
+
+fn blood<'tree>(
+    node: Node<'tree>,
+    cx: Cx<'tree>,
+    source: &str,
+    symbols: &mut Vec<FlatSymbol>,
+) -> Option<Scope> {
+    match node.kind() {
+        "namespace_item" => {
+            if let Some(name) = blood_namespace_path(node, source) {
+                symbols.push(flat_sym(OutlineKind::Namespace, name, &node));
+            }
+            None
+        }
+        "struct_item" => {
+            if let Some(name) = blood_field_path(node, "name", source) {
+                symbols.push(flat_sym(OutlineKind::Struct, name, &node));
+            }
+            Some(Scope::Type)
+        }
+        "enum_item" => {
+            if let Some(name) = blood_field_path(node, "name", source) {
+                symbols.push(flat_sym(OutlineKind::Enum, name, &node));
+            }
+            Some(Scope::Type)
+        }
+        "variant" if cx.scope == Scope::Type => {
+            emit_field(symbols, OutlineKind::EnumVariant, node, "name", source);
+            None
+        }
+        "field" if cx.scope == Scope::Type => {
+            emit_field(symbols, OutlineKind::Field, node, "name", source);
+            None
+        }
+        "trait_item" => {
+            if let Some(name) = blood_field_path(node, "name", source) {
+                symbols.push(flat_sym(OutlineKind::Trait, name, &node));
+            }
+            Some(Scope::Type)
+        }
+        "impl_item" => {
+            if let (Some(trait_node), Some(type_node)) = (
+                node.child_by_field_name("trait"),
+                node.child_by_field_name("type"),
+            ) {
+                let single_line = source
+                    .get(trait_node.start_byte()..type_node.end_byte())
+                    .map(str::trim)
+                    .filter(|span| !span.is_empty() && !span.contains('\n'));
+                if let Some(span) = single_line {
+                    symbols.push(flat_sym(OutlineKind::Impl, span, &node));
+                } else if let (Some(trait_name), Some(type_name)) =
+                    (text(trait_node, source), text(type_node, source))
+                {
+                    let label = format!("{trait_name} for {type_name}");
+                    symbols.push(flat_sym(OutlineKind::Impl, &label, &node));
+                }
+            }
+            Some(Scope::Type)
+        }
+        "service_item" => {
+            if let Some(name) = blood_field_path(node, "name", source) {
+                symbols.push(flat_sym(OutlineKind::Interface, name, &node));
+            }
+            Some(Scope::Type)
+        }
+        "layer_item" => {
+            if let Some(name) = blood_field_path(node, "name", source) {
+                symbols.push(flat_sym(OutlineKind::Impl, name, &node));
+            }
+            Some(Scope::Type)
+        }
+        "bundle_item" | "type_item" => {
+            if let Some(name) = blood_field_path(node, "name", source) {
+                symbols.push(flat_sym(OutlineKind::Interface, name, &node));
+            }
+            None
+        }
+        "const_item" if !cx.local() => {
+            if let Some(name) = blood_field_path(node, "name", source) {
+                symbols.push(flat_sym(OutlineKind::Constant, name, &node));
+            }
+            None
+        }
+        "let_member" if cx.scope == Scope::Type => {
+            emit_field(symbols, OutlineKind::Field, node, "name", source);
+            None
+        }
+        "fn_item" => {
+            if let Some(name) = blood_field_path(node, "name", source) {
+                let kind = cx.pick(OutlineKind::Method, OutlineKind::Function);
+                symbols.push(flat_sym(kind, name, &node));
+            }
+            Some(Scope::Local)
+        }
+        "test_item" => {
+            emit_field(symbols, OutlineKind::Function, node, "name", source);
+            Some(Scope::Local)
+        }
+        "block" => Some(Scope::Local),
+        _ => Some(cx.scope),
+    }
+}
+
+/// Slice a dotted Blood `_bare_path` stored under repeated `field` children
+/// (e.g. `Line.total`) directly from `source` so label derivation locates it.
+fn blood_field_path<'a>(node: Node<'_>, field: &str, source: &'a str) -> Option<&'a str> {
+    let parts = children_in_field(node, field);
+    let first = parts.first()?;
+    let last = parts.last()?;
+    let span = source.get(first.start_byte()..last.end_byte())?.trim();
+    (!span.is_empty()).then_some(span)
+}
+
+fn blood_namespace_path<'a>(node: Node<'_>, source: &'a str) -> Option<&'a str> {
+    let mut cursor = node.walk();
+    let mut first = None;
+    let mut last = None;
+    for child in node.named_children(&mut cursor) {
+        if matches!(child.kind(), "identifier" | "raw_identifier") {
+            if first.is_none() {
+                first = Some(child);
+            }
+            last = Some(child);
+        }
+    }
+    let span = source.get(first?.start_byte()..last?.end_byte())?.trim();
+    (!span.is_empty()).then_some(span)
+}
+
 #[cfg(test)]
 mod tests {
     use crate::outline::extract::tests::outline_text;
@@ -2400,6 +2535,70 @@ Interface service S
     }
 
     #[test]
+    fn blood_outline() {
+        let source = "namespace shop.cart
+pub type Percent = u64 where self <= 100
+pub const LIMIT: u64 = 10
+pub struct Line {
+    pub sku: str,
+    qty: u64 = 1,
+}
+pub enum Status {
+    Open,
+    Paid { at: u64 },
+}
+pub trait Priced {
+    fn total(self: Self) -> u64
+}
+impl Priced for Line {
+    fn total(self: Line) -> u64 {
+        let local = 1
+        local
+    }
+}
+pub service Clock {
+    fn now() -> u64
+}
+pub bundle AppServices = { Clock }
+pub layer FixedClock(t: u64) : Clock {
+    let start: u64 = t
+    fn now() -> u64 { start }
+}
+pub fn Line.describe(l: Line) -> str { l.sku }
+test \"cart totals\" {
+    assert true
+}
+prop \"monotonic\" (n: u64) {
+    assert n == n
+}
+";
+        let expected = "Namespace namespace shop.cart
+Interface pub type Percent
+Constant pub const LIMIT
+Struct pub struct Line
+  Field pub sku
+  Field qty
+Enum pub enum Status
+  EnumVariant Open
+  EnumVariant Paid
+Trait pub trait Priced
+  Method fn total
+Impl impl Priced for Line
+  Method fn total
+Interface pub service Clock
+  Method fn now
+Interface pub bundle AppServices
+Impl pub layer FixedClock
+  Field let start
+  Method fn now
+Function pub fn Line.describe
+Function test \"cart totals\"
+Function prop \"monotonic\"
+";
+        assert_eq!(outline_text(LanguageId::Blood, source), expected);
+    }
+
+    #[test]
     fn broken_sources_do_not_panic() {
         let source = "}{ (( :: struct enum = é\n@interface\n- (void)\ntype = object\nconst (\n\
                       fn (\nentity is port (\npackage body is\n'\"`\n";
@@ -2419,6 +2618,7 @@ Interface service S
             LanguageId::V,
             LanguageId::Pony,
             LanguageId::Protobuf,
+            LanguageId::Blood,
         ] {
             outline_text(language, source);
             outline_text(language, &source.repeat(3));

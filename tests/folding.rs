@@ -48,6 +48,23 @@ fn sema_folding_uses_balanced_forms_without_indentation() {
         [(0, 2)]
     );
 }
+
+#[test]
+fn blood_folding_uses_syntax_items_and_blocks() {
+    let mut document = Document::with_text(
+        "pub struct Line {\n    pub sku: str,\n}\n\npub fn greet(name: str) -> str {\n    \"Hi $name\"\n}\n",
+    );
+    document.language = LanguageId::Blood;
+    detect(&mut document, true);
+    let folds = &document.folds.as_ref().unwrap().regions;
+    assert_eq!(
+        folds
+            .iter()
+            .map(|region| (region.header, region.end))
+            .collect::<Vec<_>>(),
+        [(0, 3), (4, 7)]
+    );
+}
 fn model() -> AppModel {
     let mut model = common::test_model(fixture(), 0, 0);
     detect(model.document_mut(), false);

@@ -6,6 +6,12 @@ All notable changes to Token are documented in this file.
 
 ## Unreleased
 
+### Added
+
+- Add language support for Blood (`.blood`): Tree-sitter syntax highlighting,
+  outline extraction, structural selection, syntax-aware folding, and a default
+  `blood lsp` language server preset.
+
 ### Changed
 
 - Indentation guides follow block depth instead of drawing one guide per
