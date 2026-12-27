@@ -218,6 +218,8 @@ tree-sitter-sequel = "0.3.11"
 # crates.io 0.0.4 invokes Unix compiler/archive flags directly, even on MSVC.
 # Keep the released grammar source with a portable cc-rs build script.
 tree-sitter-v = { path = "vendor/tree-sitter-v" }
+# Published Rust binding for anomalyco/tree-sitter-blood (v0.1.0, rev 53868306).
+fcg-tree-sitter-blood = "0.1"
 
 streaming-iterator = "0.1"
 

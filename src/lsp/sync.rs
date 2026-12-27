@@ -38,6 +38,7 @@ pub fn language_id_str(language: LanguageId) -> Option<&'static str> {
         Python => "python",
         Php => "php",
         Sema => "sema",
+        Blood => "blood",
         PlainText => "plaintext",
         Markdown => "markdown",
         Bash => "shellscript",

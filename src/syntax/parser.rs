@@ -492,6 +492,7 @@ pub(crate) const CUE_HIGHLIGHTS: &str = include_str!("../../queries/cue/highligh
 pub(crate) const FENNEL_HIGHLIGHTS: &str = include_str!("../../queries/fennel/highlights.scm");
 pub(crate) const PEST_HIGHLIGHTS: &str = include_str!("../../queries/pest/highlights.scm");
 pub(crate) const PONY_HIGHLIGHTS: &str = include_str!("../../queries/pony/highlights.scm");
+pub(crate) const BLOOD_HIGHLIGHTS: &str = include_str!("../../queries/blood/highlights.scm");
 
 /// Thread-local parser state (tree-sitter parsers are !Sync)
 pub struct ParserState {
@@ -2204,6 +2205,10 @@ enabled: true
                 LanguageId::Pony,
                 include_str!("../../samples/syntax/sample.pony"),
             ),
+            (
+                LanguageId::Blood,
+                include_str!("../../samples/syntax/sample.blood"),
+            ),
         ];
         let mut state = ParserState::new();
 
@@ -2330,6 +2335,34 @@ enabled: true
         #[test]
         fn test_v_query_compiles() {
             assert_query_compiles("v", tree_sitter_v::LANGUAGE.into(), V_HIGHLIGHTS);
+        }
+
+        #[test]
+        fn test_blood_query_compiles() {
+            let lang: tree_sitter::Language = fcg_tree_sitter_blood::LANGUAGE.into();
+            assert_query_compiles("Blood", lang.clone(), BLOOD_HIGHLIGHTS);
+
+            let query = Query::new(&lang, BLOOD_HIGHLIGHTS).expect("Blood query compiles");
+            for &name in query.capture_names() {
+                assert!(
+                    highlight_id_for_name(name).is_some(),
+                    "Blood highlight capture @{name} does not map to a Token HighlightId"
+                );
+            }
+
+            let mut parser = Parser::new();
+            parser
+                .set_language(&lang)
+                .expect("Blood parser should load");
+            let sample = include_str!("../../samples/syntax/sample.blood");
+            let tree = parser
+                .parse(sample, None)
+                .expect("Blood sample should parse");
+            assert!(
+                !tree.root_node().has_error(),
+                "Blood sample should parse without syntax errors: {}",
+                tree.root_node().to_sexp()
+            );
         }
 
         #[test]

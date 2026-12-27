@@ -1,0 +1,80 @@
+/// Blood language syntax showcase: namespaces, ownership, effects, and tests.
+namespace shop.cart
+
+/// Percentage constrained by a refinement predicate.
+pub type Percent = u64 where self <= 100
+
+pub const DEFAULT_PAGE_SIZE: u64 = 25
+
+@derive(Copy, Eq, Show)
+pub enum Status {
+    Open,
+    Paid { at: u64 },
+}
+
+pub struct Line {
+    pub sku: str,
+    pub qty: u64 = 1,
+    priv unit_price: u64 = 100,
+}
+
+pub trait Priced {
+    fn total(self: Self) -> u64
+}
+
+impl Priced for Line {
+    fn total(self: Line) -> u64 {
+        self.qty * self.unit_price
+    }
+}
+
+pub service Clock {
+    fn now() -> u64
+}
+
+pub bundle AppServices = { Clock, std.sys.Fs }
+
+pub layer FixedClock(t: u64) : Clock {
+    let start: u64 = t
+
+    fn now() -> u64 {
+        start
+    }
+}
+
+/// Computes the page size from disk, falling back to `DEFAULT_PAGE_SIZE`.
+pub fn page_size(path: str) -> u64
+    needs { std.sys.Fs }
+    ensures { r => r > 0 }
+{
+    let text = std.sys.Fs.read_text(path) ?? ""
+    let parsed = std.num.parse_u64(text.trim()) ?? DEFAULT_PAGE_SIZE
+    if parsed == 0 { DEFAULT_PAGE_SIZE } else { parsed }
+}
+
+pub fn Line.describe(l: Line, status: Status) -> str {
+    let label = match status {
+        .Open => "open",
+        .Paid { at } => "paid at $at",
+    }
+    let raw = r#"sku="#
+    "${raw}${l.sku} (${label})\n"
+}
+
+pub fn sum_to(n: u64) -> u64 {
+    loop (i: u64 = 0, acc: u64 = 0) {
+        if i > n { break acc }
+        continue(i + 1, acc + i)
+    }
+}
+
+test "read page size with in-memory filesystem" {
+    provide { std.sys.MemFs } {
+        std.sys.write_text("page_size.txt", "50\n")?
+        assert page_size("page_size.txt") == 50
+    }
+}
+
+prop "sum_to is monotonic" (n: u64) where n < 1000 {
+    assert sum_to(n + 1) >= sum_to(n)
+}

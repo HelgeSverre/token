@@ -61,7 +61,7 @@ pub enum ServerState {
 }
 
 pub use presets::{
-    LspTemplate as LspServerDef, GOPLS, PHPANTOM, RUST_ANALYZER, SEMA, TY,
+    LspTemplate as LspServerDef, BLOOD, GOPLS, PHPANTOM, RUST_ANALYZER, SEMA, TY,
     TYPESCRIPT_LANGUAGE_SERVER,
 };
 

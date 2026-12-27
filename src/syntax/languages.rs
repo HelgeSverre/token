@@ -166,6 +166,7 @@ mod tests {
         assert_eq!(LanguageId::from_extension("svg"), LanguageId::Xml);
         assert_eq!(LanguageId::from_extension("vue"), LanguageId::Vue);
         assert_eq!(LanguageId::from_extension("svelte"), LanguageId::Svelte);
+        assert_eq!(LanguageId::from_extension("blood"), LanguageId::Blood);
         // Note: Blade is detected via from_path() not from_extension()
         // Unknown
         assert_eq!(LanguageId::from_extension("txt"), LanguageId::PlainText);
@@ -265,6 +266,19 @@ mod tests {
         );
         // Regular PHP files should still be PHP
         assert_eq!(LanguageId::from_path(Path::new("app.php")), LanguageId::Php);
+        // Blood source and manifest files
+        assert_eq!(
+            LanguageId::from_path(Path::new("main.blood")),
+            LanguageId::Blood
+        );
+        assert_eq!(
+            LanguageId::from_path(Path::new("package.blood")),
+            LanguageId::Blood
+        );
+        assert_eq!(
+            LanguageId::from_path(Path::new("workspace.blood")),
+            LanguageId::Blood
+        );
     }
 
     #[test]
@@ -288,6 +302,11 @@ mod tests {
         assert_eq!(LanguageId::Vue.display_name(), "Vue");
         assert_eq!(LanguageId::Just.display_name(), "Just");
         assert_eq!(LanguageId::AppleScript.display_name(), "AppleScript");
+        assert_eq!(LanguageId::Blood.display_name(), "Blood");
+        assert_eq!(
+            LanguageId::from_code_fence_info("blood"),
+            Some(LanguageId::Blood)
+        );
     }
 
     #[test]

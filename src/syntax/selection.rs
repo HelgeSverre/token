@@ -1160,6 +1160,7 @@ function toggleTag(tag: string) {
             (LanguageId::Fennel, "(fn greet [name] (.. \"Hi \" name))", "name", "fn greet"),
             (LanguageId::Pest, "identifier = { ASCII_ALPHA ~ ASCII_ALPHANUMERIC* }", "ASCII_ALPHA", "identifier ="),
             (LanguageId::Pony, "class Greeter\n  fun greet(name: String): String => name\nend", "name", "fun greet"),
+            (LanguageId::Blood, "pub fn greet(name: str) -> str {\n    \"Hi $name\"\n}\n", "name", "pub fn greet"),
         ];
 
         for (language, source, needle, owning_scope) in cases {

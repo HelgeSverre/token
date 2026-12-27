@@ -11,6 +11,21 @@ pub(crate) struct FoldingProfile(&'static [&'static str]);
 
 pub(crate) const fn profile(language: LanguageId) -> FoldingProfile {
     FoldingProfile(match language {
+        LanguageId::Blood => &[
+            "fn_item",
+            "struct_item",
+            "enum_item",
+            "trait_item",
+            "impl_item",
+            "service_item",
+            "layer_item",
+            "bundle_item",
+            "test_item",
+            "manifest_item",
+            "block",
+            "match_expr",
+            "block_string",
+        ],
         LanguageId::Rust => &[
             "function_item",
             "impl_item",
